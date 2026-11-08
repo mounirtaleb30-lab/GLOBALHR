@@ -55,6 +55,7 @@ export function RequestDialog({
   const t = useTranslations('leave');
   const tc = useTranslations('common');
   const label = useLabel();
+  const format = useFormatDate();
   const errorMessage = useApiErrorMessage();
   const queryClient = useQueryClient();
   const types = useQuery({ queryKey: leaveKeys.types, queryFn: leaveApi.types });
@@ -214,7 +215,7 @@ export function RequestDialog({
                   <p className="text-xs">
                     {t('excludedDays', {
                       list: excluded
-                        .map((x) => `${x.date} (${t(`excluded.${x.excluded}`)})`)
+                        .map((x) => `${format.date(x.date)} (${t(`excluded.${x.excluded}`)})`)
                         .join(', '),
                     })}
                   </p>

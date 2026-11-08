@@ -11,6 +11,14 @@
 .EXAMPLE
   $env:PGPASSWORD = '<mot de passe postgres>'
   .\infra\scripts\db-setup.ps1
+
+.EXAMPLE
+  # Service managé (ex. Aiven) : administrateur non superutilisateur, TLS obligatoire.
+  # psql ne sait pas vérifier le nom d'hôte des certificats Aiven (SAN IPv6) : verify-ca ici ;
+  # l'application (Node) utilise verify-full via les URL de .env.
+  $env:PGPASSWORD = '<mot de passe avnadmin>'
+  .\infra\scripts\db-setup.ps1 -PgHost <hôte> -Port <port> -SuperUser avnadmin `
+    -AdminDatabase defaultdb -SslMode verify-ca -SslRootCert .certs\aiven-ca.pem
 #>
 [CmdletBinding()]
 param(
@@ -18,7 +26,12 @@ param(
   [int]$Port = 5432,
   [string]$SuperUser = 'postgres',
   [string]$SuperUserPassword = $env:PGPASSWORD,
-  [string]$PgBin = ''
+  [string]$PgBin = '',
+  # Base de connexion de l'administrateur (postgres en local, defaultdb chez Aiven)
+  [string]$AdminDatabase = 'postgres',
+  # TLS (service managé) : disable | require | verify-ca | verify-full
+  [string]$SslMode = '',
+  [string]$SslRootCert = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,7 +93,9 @@ if (-not $ownerPw -or -not $appPw -or -not $workerPw -or -not $backupPw -or -not
 
 # 2. Rôles et bases
 $env:PGPASSWORD = $SuperUserPassword
-& $psql -h $PgHost -p $Port -U $SuperUser -d postgres -q `
+if ($SslMode) { $env:PGSSLMODE = $SslMode }
+if ($SslRootCert) { $env:PGSSLROOTCERT = (Resolve-Path $SslRootCert).Path }
+& $psql -h $PgHost -p $Port -U $SuperUser -d $AdminDatabase -q `
   -v "owner_pw=$ownerPw" -v "app_pw=$appPw" -v "worker_pw=$workerPw" -v "backup_pw=$backupPw" -v "platform_pw=$platformPw" `
   -f (Join-Path $root 'infra\postgres\setup-roles.sql')
 if ($LASTEXITCODE -ne 0) { throw "Échec de l'initialisation PostgreSQL (code $LASTEXITCODE)" }
