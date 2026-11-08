@@ -465,3 +465,106 @@ Toutes les vérifications passent : lint, typecheck, dépendances et formatage. 
 ### 8. Décision attendue
 
 Validez-vous l'incrément 6.5 ? Il complète le socle « Core HR » (organisation, dossier, cycle de vie, documents, imports). Si oui, l'incrément suivant est le module **Congés et absences**, comme prévu au plan de la Phase 6.
+
+---
+
+## Incrément 6.6 — Congés et absences, socle (T5-10)
+
+> Date : 2026-11-08 — Statut : **soumis à validation**.
+
+### 1. Synthèse
+
+Le module **Congés** (sous licence `leave`) est livré dans son socle :
+- **Paramétrage RH** : types de congé, horaires de travail, jours fériés par pays ou par établissement.
+- **Durée calculée par le serveur**, jamais par le navigateur, selon l'horaire et les jours fériés de l'établissement. La personne voit, avant d'envoyer : le nombre de jours décomptés, les jours exclus et leur motif (repos, férié), et son solde après la demande.
+- **Soldes tenus en grand livre** : chaque mouvement est une écriture datée, justifiée et non modifiable. Le solde se recalcule en base dans la même transaction.
+- **Demande** soumise au circuit de validation « Demande de congé ». La personne absente et le demandeur ne peuvent pas la valider.
+- **Saisie RH directe**, validée aussitôt, jamais pour sa propre absence.
+- **Calendrier d'équipe** mensuel, qui ne dévoile le type d'absence qu'aux gestionnaires.
+
+Deux absences qui se chevauchent sont **impossibles**, y compris en cas d'envois simultanés : la base de données elle-même les refuse.
+
+En parallèle, à votre demande, la base de développement a été **migrée vers Aiven** et vos données locales y ont été copiées (détail en §5).
+
+**559 tests automatisés** sont verts (535 après l'incrément 6.5).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Types de congé** | Catégorie (annuel, maladie, événement familial, sans solde, récupération, autorisation) ; décompte en jours ouvrés ou calendaires ; rémunéré ou non ; décompté d'un solde ; solde négatif autorisé (anticipation) ; demi-journées ; pays ; désactivation sans perte | Intégration + E2E |
+| **Horaires de travail** | Jour par jour, du lundi au dimanche : journée, matin seulement ou repos ; un horaire par défaut (à défaut : lundi au vendredi) ; horaire propre à un établissement | Unitaires + intégration + E2E |
+| **Jours fériés** | Calendrier par pays (un par défaut par pays) ou propre à un établissement ; jour férié entier ou l'après-midi seulement | Intégration + E2E |
+| **Calcul de durée** | Fonction serveur unique : demi-journées de début et de fin, jours de repos et fériés exclus et motivés ; aperçu en direct dans le formulaire ; période sans jour travaillé refusée | Unitaires (5) + intégration + E2E |
+| **Demandes** | Envoi en validation (circuit « Demande de congé », avec les variables durée, type, catégorie, rémunération, délai de prévenance, société) ; retrait tant qu'elle est en attente ; sans circuit actif : refus explicite | Intégration |
+| **Saisie RH** | Par un gestionnaire du dossier : validée aussitôt et débitée ; recherche du collaborateur dans son périmètre | Intégration + E2E |
+| **Soldes** | Grand livre : acquisition, report, prise, restitution, régularisation, expiration ; disponible = solde − demandes en attente ; contrôle identique pour une demande et une saisie RH ; écritures manuelles justifiées ; année civile | Intégration + E2E |
+| **Annulation** | Absence validée annulée par un gestionnaire (jamais la sienne) : jours restitués par une écriture tracée | Intégration + E2E |
+| **Calendrier d'équipe** | Mois par mois, dans le périmètre de lecture ; demi-journées et demandes en attente distinguées ; type masqué sans droit de gestion (un arrêt maladie reste discret) | Intégration + E2E |
+| Interface | Page « Congés » (onglets Mes congés / Équipe), page « Paramétrage des congés », entrée de menu, règles métier traduites ; FR/EN/AR | E2E |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Droits | 4 nouveaux droits : consulter, demander, gérer (avec périmètres) et paramétrer. Direction RH : tous ; gestionnaire RH : consulter, demander, gérer ; paie, managers, auditeurs : consulter ; collaborateur : consulter et demander, à attribuer avec le périmètre « soi-même » |
+| Séparation des tâches | Personne ne valide, ne saisit directement, n'annule ni ne régularise **sa propre** absence ou son propre solde. Les validateurs excluent le demandeur et la personne absente |
+| Grand livre | Écritures en ajout seul (modification et suppression interdites au rôle applicatif) ; solde recalculé par un déclencheur en base, jamais par l'application ; quantités par demi-journée et non nulles (CHECK) |
+| Chevauchement | Contrainte d'exclusion en base sur les demi-journées des demandes en attente ou validées d'un même emploi : deux envois simultanés ne peuvent pas passer tous les deux |
+| Discrétion | Le type d'absence n'apparaît dans le calendrier qu'aux gestionnaires et à la personne concernée |
+| Base de données | 8 nouvelles tables sous RLS forcée, clés étrangères composites, CHECK de cohérence (dates, demi-journées, statuts) ; contrôlé automatiquement |
+| Journal | Paramétrage, demandes, saisies, retraits, annulations et écritures manuelles audités |
+| Isolation | Routes vérifiées depuis la session d'un autre client (ISO-05) |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 109 (+5 : calcul de durée) | 151 (+7 : paramétrage, aperçu et durée, workflow et saisie RH, solde insuffisant et chevauchement, annulation et restitution, calendrier et discrétion, isolation) | — |
+| `@ghr/database` | 14 | 119 (+11 : garanties du grand livre, chevauchement, CHECK, privilèges, RLS) | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 86 | — | — |
+| `@ghr/e2e` | — | — | 32 (+1 : paramétrage, droits acquis, saisie RH avec week-end refusé et férié exclu, calendrier, annulation et restitution) |
+| **Total** | **249** | **278** | **32** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 162 chemins (+19).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Calendrier d'équipe | Pour un utilisateur ayant le périmètre « tout l'espace », la requête combinait `{}` et « soi-même » dans un OU que Prisma n'interprète pas comme « tout » : des absences manquaient (détecté par un test d'intégration) | Cas « tout l'espace » traité à part |
+| Tests à mettre à jour | Un test du concepteur de workflow vérifiait qu'un objet « Demande de congé » était refusé, faute de module ; le menu standard comprend désormais « Congés » | Le test vérifie maintenant un objet hors catalogue, et que les demandes de congé sont acceptées ; liste du menu mise à jour |
+| Traductions | Libellés du module de droits et de l'objet de workflow manquants (détecté par les tests de traduction) | Ajoutés en FR/EN/AR |
+| Sélecteurs E2E | Deux sélecteurs du nouveau scénario désignaient plusieurs éléments | Rendus exacts |
+| Journal | Le retrait d'une demande n'était tracé que dans l'historique du circuit de validation, pas dans le journal d'audit (relevé à la relecture du rapport) | Retrait audité (`leave.withdrawn`) ; le test d'intégration vérifie désormais les traces de demande, retrait, annulation et écriture manuelle |
+| **Migration vers Aiven** (à votre demande) | Administrateur `avnadmin` non superutilisateur : l'attribut `NOSUPERUSER` ne peut pas être écrit ; le droit `pg_read_all_data` (sauvegarde logique) est refusé par Aiven ; `psql` ne sait pas vérifier le nom d'hôte de leurs certificats | Script d'initialisation compatible : vérification explicite qu'aucun rôle n'est superutilisateur, avertissement sur le droit de sauvegarde ; connexions applicatives en `verify-full` avec l'autorité Aiven, `psql` en `verify-ca`. Copie des données locales vérifiée : 78 tables à l'empreinte identique, sécurité identique, journal d'audit vérifié sur les 3 tenants |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Pas encore d'acquisition mensuelle, de report ni d'expiration automatiques des droits : écritures manuelles des RH en attendant | 6.7 |
+| Pas de justificatif d'arrêt maladie (document C3) ni de règles propres aux absences maladie | 6.7 |
+| Le collaborateur ne peut pas demander l'annulation d'une absence déjà validée (seuls les RH l'annulent) | 6.7 |
+| Pas d'import des soldes, pas d'onglet Congés sur la fiche collaborateur, pas de notification (e-mail) | 6.7 / notifications |
+| Période de solde = année civile pour tous (pas encore de période de référence par pays, ex. juin → mai) | Selon besoin |
+| L'onglet « Équipe » s'affiche pour tout détenteur du droit de consultation, même limité à « soi-même » (il est alors vide) | Affinage d'interface |
+| Sauvegarde logique `infra/scripts/backup` indisponible sur Aiven (droit refusé) : s'appuyer sur les sauvegardes du fournisseur | Phase 8 |
+| Les tests automatisés restent sur votre PostgreSQL local (la latence vers Aiven, environ 80 ms par requête, rendrait les suites très lentes) | — |
+
+### 7. À faire de votre côté
+
+1. **Redémarrez votre `pnpm dev`** : il passe alors sur Aiven, qui contient vos données et le catalogue à jour.
+2. **Activez le module Congés** pour vos tenants « admin » et « beta » (SuperAdmin → tenant → Modules). Il n'est activé que pour « atlas ».
+3. Pour essayer :
+   - **Congés → Paramétrage** : créez un type (ex. « CP », décompté d'un solde), un horaire par défaut et le calendrier des jours fériés du Maroc ;
+   - **Congés → Équipe → Gestion RH** : choisissez un collaborateur, créditez son solde (« Soldes »), puis « Saisir une absence » et observez le calcul ;
+   - pour les demandes des collaborateurs, publiez et activez un workflow sur l'objet « Demande de congé ».
+4. Changez le mot de passe `avnadmin` dans la console Aiven : il a circulé en clair dans notre échange.
+5. Rappel : MinIO reste à installer pour les documents (incrément 6.4).
+
+### 8. Décision attendue
+
+Validez-vous l'incrément 6.6 ? Si oui, l'incrément 6.7 complète les congés : acquisition, report et expiration automatiques, arrêts maladie avec justificatif, demande d'annulation par le collaborateur, import des soldes, onglet Congés de la fiche collaborateur.

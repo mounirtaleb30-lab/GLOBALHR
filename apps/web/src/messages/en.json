@@ -657,7 +657,8 @@
       "organization": "Organization",
       "workflow": "Workflows",
       "builder": "Configuration",
-      "employee": "Employee administration"
+      "employee": "Employee administration",
+      "leave": "Leave and absences"
     }
   },
   "security": {
@@ -1712,7 +1713,8 @@
     "tab_instances": "Tracking",
     "subjects": {
       "ROLE_ASSIGNMENT": "Role assignment",
-      "EMPLOYEE_MOVEMENT": "Employee movement"
+      "EMPLOYEE_MOVEMENT": "Employee movement",
+      "LEAVE_REQUEST": "Leave request"
     },
     "enums": {
       "instance": {

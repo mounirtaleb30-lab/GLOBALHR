@@ -834,6 +834,125 @@ test('importe des intitulés de poste : modèle, refus de fichier, simulation, e
   await expect(page.getByText('Gestionnaire de paie')).toBeVisible();
 });
 
+test('congés : paramétrage, droits acquis, saisie RH calculée par le serveur, annulation', async () => {
+  // Semaine future du lundi au vendredi, dans une même année ; mercredi férié
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const today = new Date(`${iso(new Date())}T00:00:00Z`);
+  const monday = new Date(today);
+  monday.setUTCDate(today.getUTCDate() + ((8 - today.getUTCDay()) % 7 || 7));
+  if (new Date(monday.getTime() + 4 * 86_400_000).getUTCFullYear() !== monday.getUTCFullYear()) {
+    monday.setUTCDate(monday.getUTCDate() + 7);
+  }
+  const day = (offset: number) => iso(new Date(monday.getTime() + offset * 86_400_000));
+  const year = monday.getUTCFullYear();
+
+  // Paramétrage : type décompté d'un solde, horaire par défaut, calendrier férié du pays
+  await nav('Congés').click();
+  await expect(page.getByRole('heading', { name: 'Congés', exact: true })).toBeVisible();
+  await page.locator('main').getByRole('link', { name: 'Paramétrage' }).click();
+  const types = page.getByRole('region', { name: 'Types de congé' });
+  await types.getByRole('button', { name: 'Nouveau type' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Code', { exact: true }).fill('CP');
+  await dialog.getByLabel('Libellé (français)').fill('Congé payé');
+  await expect(dialog.getByLabel("Décompté d'un solde annuel")).toBeChecked();
+  await dialog.getByRole('button', { name: 'Créer' }).click();
+  await expect(types.getByText('Congé payé')).toBeVisible();
+
+  const schedules = page.getByRole('region', { name: 'Horaires de travail' });
+  await schedules.getByRole('button', { name: 'Nouvel horaire' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Code', { exact: true }).fill('STD');
+  await dialog.getByLabel('Libellé (français)').fill('Semaine standard');
+  await dialog.getByLabel('Horaire par défaut').check();
+  await dialog.getByRole('button', { name: 'Créer' }).click();
+  await expect(schedules.getByText('Semaine standard')).toBeVisible();
+  await expect(schedules.getByText('Par défaut', { exact: true })).toBeVisible();
+
+  const calendars = page.getByRole('region', { name: 'Jours fériés', exact: true });
+  await calendars.getByRole('button', { name: 'Nouveau calendrier' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Code', { exact: true }).fill('FERIES_MA');
+  await dialog.getByLabel('Libellé (français)').fill('Fériés Maroc');
+  await dialog.getByLabel('Pays', { exact: true }).fill('MA');
+  await dialog.getByRole('button', { name: 'Créer' }).click();
+  await expect(calendars.getByText('Fériés Maroc')).toBeVisible();
+  await calendars.getByRole('button', { name: 'Jours fériés', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Date', { exact: true }).fill(day(2));
+  await dialog.getByLabel('Libellé (français)').fill('Fête E2E');
+  await dialog.getByRole('button', { name: 'Ajouter' }).click();
+  await expect(page.getByText('Jour férié ajouté.')).toBeVisible();
+  await expect(dialog.getByText('Fête E2E')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('region', { name: 'Établissements' }).getByText('Siège Casablanca'),
+  ).toBeVisible();
+
+  // Gestion RH : 10 jours acquis pour Yasmine (écriture justifiée du grand livre)
+  await nav('Congés').click();
+  await page.getByRole('tab', { name: 'Équipe' }).click();
+  const desk = page.getByRole('region', { name: 'Gestion RH' });
+  await desk.getByLabel('Rechercher un collaborateur').fill('Yasmine');
+  await desk.getByRole('button', { name: /Yasmine Idrissi/ }).click();
+  await desk.getByRole('button', { name: 'Soldes', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Année du solde').fill(String(year));
+  await dialog.getByLabel('Jours', { exact: true }).fill('10');
+  await dialog.getByLabel("Date d'effet").fill(`${year}-01-01`);
+  await dialog.getByLabel('Justification').fill('Droits acquis E2E');
+  await dialog.getByRole('button', { name: "Enregistrer l'écriture" }).click();
+  await expect(page.getByText('Écriture enregistrée.')).toBeVisible();
+  await expect(dialog.getByText('10 jours disponibles')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Saisie RH : la durée vient du serveur (week-end refusé, mercredi férié non décompté)
+  await desk.getByRole('button', { name: 'Saisir une absence' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Du', { exact: true }).fill(day(5));
+  await dialog.getByLabel('Au', { exact: true }).fill(day(5));
+  await expect(
+    dialog.getByText('La période ne comporte aucun jour travaillé (repos ou jours fériés).'),
+  ).toBeVisible();
+  await dialog.getByLabel('Du', { exact: true }).fill(day(0));
+  await dialog.getByLabel('Au', { exact: true }).fill(day(4));
+  await expect(dialog.getByText('4 jours', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Non décomptés : .*\(férié\)/)).toBeVisible();
+  await expect(dialog.getByText('Disponible : 10 — après cette demande : 6')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Envoyer' }).click();
+  await expect(page.getByText('Absence enregistrée.')).toBeVisible();
+
+  const team = page.getByRole('region', { name: "Demandes de l'équipe" });
+  const request = team.getByRole('listitem').filter({ hasText: 'Yasmine Idrissi' });
+  await expect(request.getByText('Validée', { exact: true })).toBeVisible();
+  await expect(request.getByText('Saisie RH', { exact: true })).toBeVisible();
+
+  // Calendrier d'équipe du mois concerné : absence visible avec son type (droit de gestion)
+  const calendar = page.getByRole('region', { name: "Calendrier de l'équipe" });
+  const months =
+    (monday.getUTCFullYear() - today.getUTCFullYear()) * 12 +
+    monday.getUTCMonth() -
+    today.getUTCMonth();
+  for (let i = 0; i < months; i++) {
+    await calendar.getByRole('button', { name: 'Mois suivant' }).click();
+  }
+  await expect(calendar.getByRole('rowheader', { name: 'Yasmine Idrissi' })).toBeVisible();
+  await expect(calendar.getByText(`${day(0)} : Congé payé · journée`)).toBeAttached();
+  await expect(calendar.getByText(`${day(2)} :`)).toHaveCount(0);
+
+  // Annulation : jours restitués au solde (écriture de restitution)
+  await request.getByRole('button', { name: "Annuler l'absence" }).click();
+  await page.getByRole('dialog').getByRole('button', { name: "Annuler l'absence" }).click();
+  await expect(page.getByText('Absence annulée.')).toBeVisible();
+  await expect(request.getByText('Annulée', { exact: true })).toBeVisible();
+  await desk.getByRole('button', { name: 'Soldes', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('10 jours disponibles')).toBeVisible();
+  await dialog.getByText('3 écritures').click();
+  await expect(dialog.getByText(/Restitution/)).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
 test('le collaborateur ne voit que ce que son rôle permet', async ({ browser }) => {
   const context = await browser.newContext();
   const user = await context.newPage();

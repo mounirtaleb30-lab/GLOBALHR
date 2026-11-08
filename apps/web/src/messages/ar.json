@@ -657,7 +657,8 @@
       "organization": "التنظيم",
       "workflow": "مسارات العمل",
       "builder": "الإعداد",
-      "employee": "إدارة شؤون الموظفين"
+      "employee": "إدارة شؤون الموظفين",
+      "leave": "الإجازات والغياب"
     }
   },
   "security": {
@@ -1707,7 +1708,8 @@
     "tab_instances": "التتبع",
     "subjects": {
       "ROLE_ASSIGNMENT": "إسناد دور",
-      "EMPLOYEE_MOVEMENT": "تنقل موظف"
+      "EMPLOYEE_MOVEMENT": "تنقل موظف",
+      "LEAVE_REQUEST": "طلب إجازة"
     },
     "enums": {
       "instance": {

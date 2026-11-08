@@ -498,6 +498,19 @@ describe('Durée, contrôles et solde', () => {
       quantity: 4,
       comment: 'Report du séjour',
     });
+
+    // Journal : demande, retrait, annulation et écriture manuelle tracés sur le dossier
+    const logs = (
+      await t.browser.send('get', '/api/v1/audit/logs?action=leave.&limit=50').expect(200)
+    ).body.data.map((e: { action: string }) => e.action);
+    for (const action of [
+      'leave.requested',
+      'leave.withdrawn',
+      'leave.cancelled',
+      'leave.balance_adjusted',
+    ]) {
+      expect(logs, action).toContain(action);
+    }
   });
 
   it('sans circuit actif : seule la saisie RH directe est possible ; refusée pour soi-même', async () => {

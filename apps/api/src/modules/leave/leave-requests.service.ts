@@ -523,6 +523,11 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
         throw violation('LEAVE_NOT_CANCELLABLE', 'Only a pending request can be withdrawn.');
       }
       await this.workflows.cancel(tx, r.workflowInstanceId);
+      await this.audit(tx, 'leave.withdrawn', employeeId, {
+        requestId: id,
+        type: r.leaveType.code,
+        quantity: Number(r.quantity),
+      });
     });
     return this.get(id);
   }

@@ -657,7 +657,8 @@
       "organization": "Organisation",
       "workflow": "Workflows",
       "builder": "Paramétrage",
-      "employee": "Administration du personnel"
+      "employee": "Administration du personnel",
+      "leave": "Congés et absences"
     }
   },
   "security": {
@@ -1712,7 +1713,8 @@
     "tab_instances": "Suivi",
     "subjects": {
       "ROLE_ASSIGNMENT": "Attribution de rôle",
-      "EMPLOYEE_MOVEMENT": "Mouvement de collaborateur"
+      "EMPLOYEE_MOVEMENT": "Mouvement de collaborateur",
+      "LEAVE_REQUEST": "Demande de congé"
     },
     "enums": {
       "instance": {

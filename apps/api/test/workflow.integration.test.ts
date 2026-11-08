@@ -194,13 +194,22 @@ describe('Conception des workflows', () => {
     await t.browser
       .send('put', `${W}/definitions/${created.body.id}/draft`, { graph: manager })
       .expect(200);
+    // Objet hors catalogue (module non livré) : refusé ; les demandes de congé sont
+    // disponibles depuis ADR-057
     await t.browser
       .send('post', `${W}/definitions`, {
         code: 'YY',
         labels: L('Y'),
-        subjectType: 'LEAVE_REQUEST',
+        subjectType: 'PAYROLL_RUN',
       })
       .expect(400);
+    await t.browser
+      .send('post', `${W}/definitions`, {
+        code: 'ZZ',
+        labels: L('Z'),
+        subjectType: 'LEAVE_REQUEST',
+      })
+      .expect(201);
   });
 
   it('simule un parcours selon le contexte et les décisions', async () => {
