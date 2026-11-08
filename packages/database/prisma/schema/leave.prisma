@@ -1,0 +1,242 @@
+// =============================================================================
+// Congés et absences (T5-10, ADR-057) — schéma public, données tenant → RLS
+// Soldes en GRAND LIVRE : écritures signées en ajout seul ; le solde dénormalisé est tenu
+// par un trigger (jamais écrit par l'application).
+// =============================================================================
+
+/// Horaire de travail : demi-journées travaillées par jour, du lundi au dimanche (0, 1 ou 2)
+model WorkSchedule {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.Citext
+  labels    Json
+  dayHalves Int[]    @map("day_halves") @db.SmallInt
+  isDefault Boolean  @default(false) @map("is_default")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  establishments Establishment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  /// Un seul horaire par défaut par tenant
+  @@unique([tenantId], map: "ux_work_schedules_default", where: raw("is_default"))
+  @@map("work_schedules")
+  @@schema("public")
+}
+
+model HolidayCalendar {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  countryCode String   @map("country_code") @db.Char(2)
+  isDefault   Boolean  @default(false) @map("is_default")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  holidays       Holiday[]
+  establishments Establishment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  /// Un seul calendrier par défaut par pays
+  @@unique([tenantId, countryCode], map: "ux_holiday_calendars_default", where: raw("is_default"))
+  @@map("holiday_calendars")
+  @@schema("public")
+}
+
+model Holiday {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  calendarId String   @map("calendar_id") @db.Uuid
+  date       DateTime @db.Date
+  labels     Json
+  /// Après-midi seulement
+  halfDay    Boolean  @default(false) @map("half_day")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String?  @map("created_by") @db.Uuid
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  calendar HolidayCalendar @relation(fields: [tenantId, calendarId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_holidays_calendar")
+
+  @@unique([tenantId, calendarId, date])
+  @@map("holidays")
+  @@schema("public")
+}
+
+enum LeaveCategory {
+  ANNUAL
+  SICK
+  EXCEPTIONAL
+  UNPAID
+  RECOVERY
+  AUTHORIZATION
+
+  @@schema("public")
+}
+
+enum LeaveCountMethod {
+  WORKING_DAYS
+  CALENDAR_DAYS
+
+  @@schema("public")
+}
+
+model LeaveType {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  code          String           @db.Citext
+  labels        Json
+  category      LeaveCategory
+  countMethod   LeaveCountMethod @default(WORKING_DAYS) @map("count_method")
+  isPaid        Boolean          @default(true) @map("is_paid")
+  tracksBalance Boolean          @default(false) @map("tracks_balance")
+  allowNegative Boolean          @default(false) @map("allow_negative")
+  allowHalfDays Boolean          @default(true) @map("allow_half_days")
+  countryCode   String?          @map("country_code") @db.Char(2)
+  isActive      Boolean          @default(true) @map("is_active")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?          @map("created_by") @db.Uuid
+  updatedBy     String?          @map("updated_by") @db.Uuid
+
+  tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  balances LeaveBalance[]
+  requests LeaveRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("leave_types")
+  @@schema("public")
+}
+
+/// Solde d'un emploi pour un type et une période ; `balance` = somme des écritures (trigger)
+model LeaveBalance {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  employmentId String   @map("employment_id") @db.Uuid
+  leaveTypeId  String   @map("leave_type_id") @db.Uuid
+  periodStart  DateTime @map("period_start") @db.Date
+  /// Exclue
+  periodEnd    DateTime @map("period_end") @db.Date
+  balance      Decimal  @default(0) @db.Decimal(7, 2)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment         @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_balances_employment")
+  leaveType  LeaveType          @relation(fields: [tenantId, leaveTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_balances_type")
+  entries    LeaveLedgerEntry[]
+  requests   LeaveRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, employmentId, leaveTypeId, periodStart])
+  @@map("leave_balances")
+  @@schema("public")
+}
+
+enum LedgerEntryType {
+  ACCRUAL
+  CARRY_OVER
+  TAKEN
+  CANCELLED
+  ADJUSTMENT
+  EXPIRY
+
+  @@schema("public")
+}
+
+/// Écriture du grand livre (ajout seul) : quantité signée en jours
+model LeaveLedgerEntry {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  balanceId      String          @map("balance_id") @db.Uuid
+  entryType      LedgerEntryType @map("entry_type")
+  quantity       Decimal         @db.Decimal(7, 2)
+  effectiveDate  DateTime        @map("effective_date") @db.Date
+  leaveRequestId String?         @map("leave_request_id") @db.Uuid
+  comment        String?
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?         @map("created_by") @db.Uuid
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  balance LeaveBalance  @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_balance")
+  request LeaveRequest? @relation(fields: [tenantId, leaveRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_request")
+
+  @@index([tenantId, balanceId])
+  @@map("leave_ledger_entries")
+  @@schema("public")
+}
+
+enum LeaveRequestStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Demande d'absence ; créneaux en demi-journées (EXCLUDE : pas de chevauchement actif)
+model LeaveRequest {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  tenantId           String             @map("tenant_id") @db.Uuid
+  employmentId       String             @map("employment_id") @db.Uuid
+  leaveTypeId        String             @map("leave_type_id") @db.Uuid
+  balanceId          String?            @map("balance_id") @db.Uuid
+  startDate          DateTime           @map("start_date") @db.Date
+  startAfternoon     Boolean            @default(false) @map("start_afternoon")
+  endDate            DateTime           @map("end_date") @db.Date
+  endMorning         Boolean            @default(false) @map("end_morning")
+  /// Demi-journées depuis le 2000-01-01 : [start_slot, end_slot)
+  startSlot          Int                @map("start_slot")
+  endSlot            Int                @map("end_slot")
+  quantity           Decimal            @db.Decimal(6, 2)
+  status             LeaveRequestStatus
+  reason             String?
+  /// Saisie RH directe (sans circuit de validation)
+  directEntry        Boolean            @default(false) @map("direct_entry")
+  workflowInstanceId String?            @map("workflow_instance_id") @db.Uuid
+  requestedBy        String?            @map("requested_by") @db.Uuid
+  decidedAt          DateTime?          @map("decided_at") @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment         @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_employment")
+  leaveType  LeaveType          @relation(fields: [tenantId, leaveTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_type")
+  balance    LeaveBalance?      @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_balance")
+  days       LeaveRequestDay[]
+  entries    LeaveLedgerEntry[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employmentId, startDate])
+  @@index([tenantId, startDate, endDate])
+  @@map("leave_requests")
+  @@schema("public")
+}
+
+/// Détail jour par jour d'une demande (calendrier, futures variables de paie)
+model LeaveRequestDay {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  requestId String   @map("request_id") @db.Uuid
+  date      DateTime @db.Date
+  quantity  Decimal  @db.Decimal(3, 2)
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  request LeaveRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_request_days_request")
+
+  @@unique([tenantId, requestId, date])
+  @@index([tenantId, date])
+  @@map("leave_request_days")
+  @@schema("public")
+}

@@ -1,0 +1,445 @@
+// =============================================================================
+// Dossier COLLABORATEUR (schéma public, données tenant → RLS) — docs/06 §3.4, ADR-053
+// Personne (employees) ≠ relation de travail par société (employments) ≠ affectation datée
+// (employee_assignments). Historisation [valid_from, valid_to) sans chevauchement (GiST,
+// migration SQL). Données C3 chiffrées (enveloppe AES-256-GCM, DEK par tenant).
+// =============================================================================
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+
+  @@schema("public")
+}
+
+enum IdentityDocumentType {
+  NATIONAL_ID
+  PASSPORT
+  RESIDENCE_PERMIT
+  SOCIAL_SECURITY
+
+  @@schema("public")
+}
+
+model Employee {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  /// Compte utilisateur de la personne (périmètre « soi-même »)
+  userId           String?        @map("user_id") @db.Uuid
+  status           EmployeeStatus @default(ACTIVE)
+  /// Valeurs des champs personnalisés (définitions : custom_fields, objet EMPLOYEE)
+  customAttributes Json?          @map("custom_attributes")
+  /// Photo (C0) ré-encodée côté serveur (métadonnées EXIF supprimées)
+  photoFileId      String?        @map("photo_file_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?        @map("created_by") @db.Uuid
+  updatedBy        String?        @map("updated_by") @db.Uuid
+  version          Int            @default(1)
+
+  tenant            Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user              User?                      @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employees_user")
+  personalInfo      EmployeePersonalInfo[]
+  identityDocuments EmployeeIdentityDocument[]
+  employments       Employment[]
+  documents         EmployeeDocument[]
+  photo             StoredFile?                @relation("EmployeePhoto", fields: [tenantId, photoFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employees_photo")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId])
+  @@map("employees")
+  @@schema("public")
+}
+
+/// Identité historisée (nom d'usage, situation familiale…). Classes : docs/05 §1.3
+model EmployeePersonalInfo {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  employeeId      String    @map("employee_id") @db.Uuid
+  firstName       String    @map("first_name")
+  lastName        String    @map("last_name")
+  preferredName   String?   @map("preferred_name")
+  birthLastName   String?   @map("birth_last_name")
+  nationalityCode String?   @map("nationality_code") @db.Char(2)
+  /// C2
+  birthDate       DateTime? @map("birth_date") @db.Date
+  /// C2
+  gender          String?
+  /// C2
+  maritalStatus   String?   @map("marital_status")
+  /// C2
+  personalEmail   String?   @map("personal_email") @db.Citext
+  /// C2
+  personalPhone   String?   @map("personal_phone")
+  validFrom       DateTime  @map("valid_from") @db.Date
+  validTo         DateTime? @map("valid_to") @db.Date
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedBy       String?   @map("updated_by") @db.Uuid
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_personal_info_employee")
+
+  @@index([tenantId, employeeId, validFrom])
+  @@index([tenantId, lastName, firstName])
+  @@map("employee_personal_information")
+  @@schema("public")
+}
+
+/// Pièce d'identité : numéro C3 chiffré (jamais en clair en base) + index aveugle HMAC
+model EmployeeIdentityDocument {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  tenantId       String               @map("tenant_id") @db.Uuid
+  employeeId     String               @map("employee_id") @db.Uuid
+  docType        IdentityDocumentType @map("doc_type")
+  /// Chiffré AES-256-GCM (clé de données du tenant, version préfixée)
+  numberEnc      String               @map("number_enc")
+  /// HMAC-SHA256 du numéro normalisé : recherche exacte sans déchiffrer
+  numberBidx     Bytes                @map("number_bidx")
+  /// 4 derniers caractères (masquage partiel « •••• 4521 »)
+  numberLast4    String               @map("number_last4")
+  issuingCountry String               @map("issuing_country") @db.Char(2)
+  expiresOn      DateTime?            @map("expires_on") @db.Date
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?              @map("created_by") @db.Uuid
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_identity_documents_employee")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, numberBidx])
+  @@index([tenantId, employeeId])
+  @@map("employee_identity_documents")
+  @@schema("public")
+}
+
+/// Relation de travail avec UNE société ; statut déduit des dates (pré-embauche, actif, sorti)
+model Employment {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  employeeId      String    @map("employee_id") @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  /// Matricule, unique par société (séquence employee_number_sequences)
+  employeeNumber  String    @map("employee_number") @db.Citext
+  hireDate        DateTime  @map("hire_date") @db.Date
+  seniorityDate   DateTime  @map("seniority_date") @db.Date
+  /// Premier jour hors effectif (Phase 6.3 : départs)
+  terminationDate DateTime? @map("termination_date") @db.Date
+  isPrimary       Boolean   @default(true) @map("is_primary")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedBy       String?   @map("updated_by") @db.Uuid
+  version         Int       @default(1)
+
+  tenant         Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee       Employee              @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employments_employee")
+  company        Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employments_company")
+  assignments    EmployeeAssignment[]  @relation("EmploymentAssignments")
+  managedEntries EmployeeAssignment[]  @relation("ManagerEmployment")
+  movements      EmployeeMovement[]
+  contracts      EmployeeContract[]
+  terminations   EmployeeTermination[]
+  leaveBalances  LeaveBalance[]
+  leaveRequests  LeaveRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, companyId, employeeNumber])
+  /// Un seul emploi principal par personne
+  @@unique([tenantId, employeeId], map: "ux_employments_one_primary", where: raw("is_primary"))
+  @@index([tenantId, employeeId])
+  @@map("employments")
+  @@schema("public")
+}
+
+/// Affectation organisationnelle À DATE d'un emploi
+model EmployeeAssignment {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  employmentId        String    @map("employment_id") @db.Uuid
+  orgUnitId           String?   @map("org_unit_id") @db.Uuid
+  establishmentId     String?   @map("establishment_id") @db.Uuid
+  managerEmploymentId String?   @map("manager_employment_id") @db.Uuid
+  costCenterId        String?   @map("cost_center_id") @db.Uuid
+  jobId               String?   @map("job_id") @db.Uuid
+  fte                 Decimal   @default(1) @db.Decimal(5, 4)
+  /// Mouvement validé à l'origine de cette version (le cas échéant)
+  movementId          String?   @map("movement_id") @db.Uuid
+  validFrom           DateTime  @map("valid_from") @db.Date
+  validTo             DateTime? @map("valid_to") @db.Date
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy           String?   @map("created_by") @db.Uuid
+  updatedBy           String?   @map("updated_by") @db.Uuid
+
+  movement      EmployeeMovement?   @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_movement")
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment    Employment          @relation("EmploymentAssignments", fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_employment")
+  manager       Employment?         @relation("ManagerEmployment", fields: [tenantId, managerEmploymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_manager")
+  orgUnit       OrganizationalUnit? @relation(fields: [tenantId, orgUnitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_org_unit")
+  establishment Establishment?      @relation(fields: [tenantId, establishmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_establishment")
+  costCenter    CostCenter?         @relation(fields: [tenantId, costCenterId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_cost_center")
+  job           Job?                @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_assignments_job")
+
+  @@index([tenantId, employmentId, validFrom])
+  @@index([tenantId, orgUnitId, validFrom])
+  @@index([tenantId, managerEmploymentId])
+  @@index([tenantId, establishmentId])
+  @@map("employee_assignments")
+  @@schema("public")
+}
+
+/// Séquence de matricules par société (incrément transactionnel, verrou de ligne)
+model EmployeeNumberSequence {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  prefix    String   @default("")
+  padding   Int      @default(6)
+  nextValue BigInt   @default(1) @map("next_value")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_number_sequences_company")
+
+  @@id([tenantId, companyId])
+  @@map("employee_number_sequences")
+  @@schema("public")
+}
+
+/// Clés de données (DEK) du tenant, chiffrées par la clé maître (KEK) — ADR-009 / ADR-053
+model TenantDataKey {
+  tenantId   String   @map("tenant_id") @db.Uuid
+  version    Int
+  /// DEK chiffrée AES-256-GCM par la KEK (AAD : tenant + version)
+  wrappedKey String   @map("wrapped_key")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, version])
+  @@map("tenant_data_keys")
+  @@schema("public")
+}
+
+// =============================================================================
+// Contrats, mouvements, départs (T5-06 / T5-07 / T5-08, ADR-054)
+// =============================================================================
+
+enum MovementKind {
+  TRANSFER
+  PROMOTION
+  MANAGER_CHANGE
+  WORKING_TIME
+  OTHER
+
+  @@schema("public")
+}
+
+enum MovementStatus {
+  PENDING_APPROVAL
+  APPLIED
+  REJECTED
+  CANCELLED
+  FAILED
+
+  @@schema("public")
+}
+
+/// Demande de changement d'affectation datée (change_set), soumise au workflow s'il est actif
+model EmployeeMovement {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  tenantId           String         @map("tenant_id") @db.Uuid
+  employmentId       String         @map("employment_id") @db.Uuid
+  kind               MovementKind
+  effectiveDate      DateTime       @map("effective_date") @db.Date
+  reason             String?
+  /// Changements proposés (champs d'affectation), figés à la demande
+  changeSet          Json           @map("change_set")
+  status             MovementStatus
+  workflowInstanceId String?        @map("workflow_instance_id") @db.Uuid
+  failureReason      String?        @map("failure_reason")
+  requestedBy        String?        @map("requested_by") @db.Uuid
+  appliedAt          DateTime?      @map("applied_at") @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment  Employment           @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_movements_employment")
+  assignments EmployeeAssignment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employmentId, effectiveDate])
+  @@map("employee_movements")
+  @@schema("public")
+}
+
+model ContractType {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  /// À durée déterminée : date de fin obligatoire
+  isFixedTerm Boolean  @map("is_fixed_term")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  contracts EmployeeContract[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("contract_types")
+  @@schema("public")
+}
+
+enum ContractStatus {
+  ACTIVE
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Contrat d'un emploi ; période [start_date, end_date), sans chevauchement (hors annulés)
+model EmployeeContract {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  employmentId     String         @map("employment_id") @db.Uuid
+  contractTypeId   String         @map("contract_type_id") @db.Uuid
+  reference        String
+  startDate        DateTime       @map("start_date") @db.Date
+  endDate          DateTime?      @map("end_date") @db.Date
+  probationEndDate DateTime?      @map("probation_end_date") @db.Date
+  status           ContractStatus @default(ACTIVE)
+  renewedFromId    String?        @map("renewed_from_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?        @map("created_by") @db.Uuid
+  updatedBy        String?        @map("updated_by") @db.Uuid
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment   Employment          @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_contracts_employment")
+  contractType ContractType        @relation(fields: [tenantId, contractTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_contracts_type")
+  renewedFrom  EmployeeContract?   @relation("ContractRenewals", fields: [tenantId, renewedFromId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_contracts_renewed_from")
+  renewals     EmployeeContract[]  @relation("ContractRenewals")
+  amendments   ContractAmendment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employmentId, startDate])
+  @@index([tenantId, endDate])
+  @@map("employee_contracts")
+  @@schema("public")
+}
+
+enum ContractAmendmentKind {
+  EXTENSION
+  PROBATION_CHANGE
+  OTHER
+  /// Fin anticipée par un départ (annulée avec lui)
+  TERMINATION
+
+  @@schema("public")
+}
+
+/// Avenant (ajout seul) : trace de chaque modification du contrat
+model ContractAmendment {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  tenantId      String                @map("tenant_id") @db.Uuid
+  contractId    String                @map("contract_id") @db.Uuid
+  kind          ContractAmendmentKind
+  effectiveDate DateTime              @map("effective_date") @db.Date
+  description   String
+  previousValue String?               @map("previous_value")
+  newValue      String?               @map("new_value")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?               @map("created_by") @db.Uuid
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  contract EmployeeContract @relation(fields: [tenantId, contractId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_contract_amendments_contract")
+
+  @@index([tenantId, contractId])
+  @@map("contract_amendments")
+  @@schema("public")
+}
+
+model TerminationReason {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  countryCode String?  @map("country_code") @db.Char(2)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  terminations EmployeeTermination[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("termination_reasons")
+  @@schema("public")
+}
+
+enum TerminationStatus {
+  PLANNED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Départ d'un emploi (un seul non annulé par emploi) ; « réalisé » se déduit de la date
+model EmployeeTermination {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  employmentId     String            @map("employment_id") @db.Uuid
+  reasonId         String            @map("reason_id") @db.Uuid
+  noticeDate       DateTime?         @map("notice_date") @db.Date
+  lastWorkingDay   DateTime          @map("last_working_day") @db.Date
+  /// Premier jour hors effectif
+  terminationDate  DateTime          @map("termination_date") @db.Date
+  rehireEligible   Boolean           @default(true) @map("rehire_eligible")
+  comment          String?
+  status           TerminationStatus @default(PLANNED)
+  accessDisabledAt DateTime?         @map("access_disabled_at") @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?           @map("created_by") @db.Uuid
+  updatedBy        String?           @map("updated_by") @db.Uuid
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment        @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_terminations_employment")
+  reason     TerminationReason @relation(fields: [tenantId, reasonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_terminations_reason")
+  tasks      OffboardingTask[]
+
+  @@unique([tenantId, id])
+  /// Un seul départ non annulé par emploi : contrainte d'EXCLUSION en SQL (ex_employee_terminations_one_active),
+  /// un @@unique ferait croire à Prisma à une relation 1-1
+  @@index([tenantId, employmentId])
+  @@index([tenantId, terminationDate])
+  @@map("employee_terminations")
+  @@schema("public")
+}
+
+/// Tâche de la checklist de départ
+model OffboardingTask {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  terminationId String    @map("termination_id") @db.Uuid
+  code          String
+  doneAt        DateTime? @map("done_at") @db.Timestamptz(6)
+  doneBy        String?   @map("done_by") @db.Uuid
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  termination EmployeeTermination @relation(fields: [tenantId, terminationId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_offboarding_tasks_termination")
+
+  @@unique([tenantId, terminationId, code])
+  @@map("offboarding_tasks")
+  @@schema("public")
+}

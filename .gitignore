@@ -1,0 +1,41 @@
+# Dépendances
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+.next/
+.next-e2e/
+out/
+*.tsbuildinfo
+.turbo/
+
+# Code généré
+packages/database/src/generated/
+apps/web/next-env.d.ts
+
+# Environnement — ne JAMAIS versionner de secrets
+.env
+.env.*
+!.env.example
+infra/secrets/
+
+# Tests / couverture
+coverage/
+playwright-report/
+test-results/
+
+# Logs & sauvegardes
+logs/
+*.log
+backups/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Identifiants générés par les tests E2E (compte de test)
+apps/e2e/.auth/

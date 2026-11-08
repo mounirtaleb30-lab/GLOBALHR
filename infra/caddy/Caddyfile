@@ -1,0 +1,24 @@
+# Reverse proxy : point d'entrée HTTPS unique (même origine pour le web et l'API)
+# docs/03-architecture-technique.md §4 — certificat local auto-signé par la CA interne de Caddy
+{
+	admin off
+}
+
+{$GHR_PUBLIC_HOST:hr.localhost} {
+	tls internal
+	encode zstd gzip
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}

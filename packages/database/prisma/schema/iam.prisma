@@ -1,0 +1,235 @@
+// =============================================================================
+// Domaine IDENTITÉ & ACCÈS (schéma public, données tenant → RLS)
+// Sessions, refresh tokens, MFA et historique de connexion sont ajoutés en Phase 4
+// avec le code d'authentification qui les utilise.
+// =============================================================================
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  LOCKED
+  DISABLED
+
+  @@schema("public")
+}
+
+/// État d'une attribution : en attente tant que son workflow d'approbation n'est pas terminé
+enum AssignmentStatus {
+  ACTIVE
+  PENDING_APPROVAL
+  REJECTED
+
+  @@schema("public")
+}
+
+enum ScopeType {
+  TENANT
+  COUNTRY
+  COMPANY
+  ESTABLISHMENT
+  ORG_UNIT_TREE
+  MANAGED_DIRECT
+  MANAGED_ALL
+  POPULATION
+  SELF
+
+  @@schema("public")
+}
+
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  tenantId          String     @map("tenant_id") @db.Uuid
+  email             String     @db.Citext
+  /// Argon2id — NULL tant que l'invitation n'est pas acceptée (ou compte SSO)
+  passwordHash      String?    @map("password_hash")
+  displayName       String     @map("display_name")
+  status            UserStatus @default(INVITED)
+  locale            String?
+  timezone          String?
+  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  failedLoginCount  Int        @default(0) @map("failed_login_count")
+  lockedUntil       DateTime?  @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(6)
+  /// Secret TOTP chiffré (AES-256-GCM) — en attente tant que mfa_enabled_at est NULL
+  mfaSecretEnc      String?    @map("mfa_secret_enc")
+  mfaEnabledAt      DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
+  /// Dernier pas TOTP accepté (anti-rejeu)
+  mfaLastUsedStep   BigInt?    @map("mfa_last_used_step")
+  /// Valeurs des champs personnalisés (définitions : custom_fields) ; NULL = aucune
+  customAttributes  Json?      @map("custom_attributes")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?    @map("created_by") @db.Uuid
+  updatedBy         String?    @map("updated_by") @db.Uuid
+  version           Int        @default(1)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  roleAssignments     UserRoleAssignment[]
+  invitations         UserInvitation[]
+  sessions            UserSession[]
+  challenges          UserAuthChallenge[]
+  recoveryCodes       UserRecoveryCode[]
+  passwordHistory     PasswordHistory[]
+  employee            Employee?
+  delegationsGiven    Delegation[]         @relation("DelegationsGiven")
+  delegationsReceived Delegation[]         @relation("DelegationsReceived")
+  imports             ImportJob[]          @relation("ImportAuthor")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, email])
+  @@index([tenantId, status])
+  @@map("users")
+  @@schema("public")
+}
+
+/// Objet d'un lien à usage unique : activation d'un compte invité, ou réinitialisation du
+/// mot de passe d'un compte actif (lien émis par un administrateur)
+enum InvitationPurpose {
+  ACTIVATION
+  PASSWORD_RESET
+
+  @@schema("public")
+}
+
+/// Lien à usage unique : invitation d'un utilisateur (ex. administrateur client créé par le
+/// SuperAdmin) ou réinitialisation de mot de passe. Le jeton n'est transmis qu'une fois ;
+/// seul son SHA-256 est stocké.
+model UserInvitation {
+  id                      String            @id @default(uuid(7)) @db.Uuid
+  tenantId                String            @map("tenant_id") @db.Uuid
+  userId                  String            @map("user_id") @db.Uuid
+  purpose                 InvitationPurpose @default(ACTIVATION)
+  tokenHash               Bytes             @unique @map("token_hash")
+  expiresAt               DateTime          @map("expires_at") @db.Timestamptz(6)
+  acceptedAt              DateTime?         @map("accepted_at") @db.Timestamptz(6)
+  revokedAt               DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy               String?           @map("created_by") @db.Uuid
+  createdByPlatformUserId String?           @map("created_by_platform_user_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "fk_user_invitations_user")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, userId])
+  @@map("user_invitations")
+  @@schema("public")
+}
+
+/// Politique de sécurité par tenant (valeurs par défaut : docs/07-strategie-securite.md §3.1)
+model SecurityPolicy {
+  tenantId                  String   @id @map("tenant_id") @db.Uuid
+  passwordMinLength         Int      @default(12) @map("password_min_length")
+  passwordHistoryCount      Int      @default(5) @map("password_history_count")
+  requireMfaForPrivileged   Boolean  @default(true) @map("require_mfa_for_privileged")
+  requireMfaForAll          Boolean  @default(false) @map("require_mfa_for_all")
+  lockoutThreshold          Int      @default(5) @map("lockout_threshold")
+  lockoutDurationMinutes    Int      @default(15) @map("lockout_duration_minutes")
+  sessionIdleTimeoutMinutes Int      @default(30) @map("session_idle_timeout_minutes")
+  refreshTokenTtlHours      Int      @default(8) @map("refresh_token_ttl_hours")
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy                 String?  @map("created_by") @db.Uuid
+  updatedBy                 String?  @map("updated_by") @db.Uuid
+  version                   Int      @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("security_policies")
+  @@schema("public")
+}
+
+model Role {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  code         String   @db.Citext
+  labels       Json
+  description  String?
+  /// Rôle système : créé au provisioning, non modifiable (dupliquer pour personnaliser)
+  isSystem     Boolean  @default(false) @map("is_system")
+  /// Rôle privilégié : MFA obligatoire, attribution soumise à double validation
+  isPrivileged Boolean  @default(false) @map("is_privileged")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  version      Int      @default(1)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  permissions RolePermission[]
+  assignments UserRoleAssignment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("roles")
+  @@schema("public")
+}
+
+model RolePermission {
+  tenantId       String   @map("tenant_id") @db.Uuid
+  roleId         String   @map("role_id") @db.Uuid
+  permissionCode String   @map("permission_code")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?  @map("created_by") @db.Uuid
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade, map: "fk_role_permissions_role")
+  permission Permission @relation(fields: [permissionCode], references: [code], onDelete: Restrict)
+
+  @@id([roleId, permissionCode])
+  @@index([tenantId, roleId])
+  @@map("role_permissions")
+  @@schema("public")
+}
+
+/// Attribution d'un rôle à un utilisateur, datée et limitée par des périmètres (ABAC)
+model UserRoleAssignment {
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  tenantId           String           @map("tenant_id") @db.Uuid
+  userId             String           @map("user_id") @db.Uuid
+  roleId             String           @map("role_id") @db.Uuid
+  validFrom          DateTime         @map("valid_from") @db.Date
+  validTo            DateTime?        @map("valid_to") @db.Date
+  grantedBy          String?          @map("granted_by") @db.Uuid
+  /// Seules les attributions ACTIVE accordent des droits
+  status             AssignmentStatus @default(ACTIVE)
+  /// Workflow d'approbation (double validation), s'il y en a un
+  workflowInstanceId String?          @map("workflow_instance_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?          @map("created_by") @db.Uuid
+  updatedBy          String?          @map("updated_by") @db.Uuid
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User              @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "fk_user_role_assignments_user")
+  role   Role              @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, map: "fk_user_role_assignments_role")
+  scopes AssignmentScope[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, userId])
+  @@index([tenantId, roleId])
+  @@map("user_role_assignments")
+  @@schema("public")
+}
+
+/// Périmètre d'une attribution. ref_id est polymorphe (société, unité, population…)
+/// selon scope_type : son existence est contrôlée par le service, pas par une FK.
+model AssignmentScope {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  assignmentId String    @map("assignment_id") @db.Uuid
+  scopeType    ScopeType @map("scope_type")
+  refId        String?   @map("ref_id") @db.Uuid
+  refCode      String?   @map("ref_code")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?   @map("created_by") @db.Uuid
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignment UserRoleAssignment @relation(fields: [tenantId, assignmentId], references: [tenantId, id], onDelete: Cascade, map: "fk_assignment_scopes_assignment")
+
+  @@index([tenantId, assignmentId])
+  @@map("assignment_scopes")
+  @@schema("public")
+}

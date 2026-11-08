@@ -1,0 +1,182 @@
+// =============================================================================
+// Domaine WORKFLOW (schéma public, données tenant → RLS) — docs/06 §3.6, ADR-049
+// Définition → versions (brouillon unique, versions publiées IMMUABLES) → instances →
+// tâches (décisions) et événements (historique).
+// =============================================================================
+
+enum WorkflowVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+
+  @@schema("public")
+}
+
+enum WorkflowInstanceStatus {
+  RUNNING
+  APPROVED
+  REJECTED
+  CANCELLED
+  ERROR
+
+  @@schema("public")
+}
+
+enum WorkflowTaskStatus {
+  OPEN
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@schema("public")
+}
+
+model WorkflowDefinition {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  /// Type d'objet traité (catalogue fermé, @ghr/contracts : WORKFLOW_SUBJECTS)
+  subjectType String   @map("subject_type")
+  /// Une définition inactive ne démarre plus de nouvelles instances
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  versions WorkflowVersion[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, subjectType])
+  @@map("workflow_definitions")
+  @@schema("public")
+}
+
+model WorkflowVersion {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  tenantId      String                @map("tenant_id") @db.Uuid
+  definitionId  String                @map("definition_id") @db.Uuid
+  versionNumber Int                   @map("version_number")
+  status        WorkflowVersionStatus @default(DRAFT)
+  /// Nœuds et transitions (validés par @ghr/workflow-engine) ; immuable une fois publié
+  graph         Json
+  publishedAt   DateTime?             @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?               @map("published_by") @db.Uuid
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?               @map("created_by") @db.Uuid
+  updatedBy     String?               @map("updated_by") @db.Uuid
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  definition WorkflowDefinition @relation(fields: [tenantId, definitionId], references: [tenantId, id], onDelete: Cascade, map: "fk_workflow_versions_definition")
+  instances  WorkflowInstance[]
+
+  @@unique([tenantId, id])
+  @@unique([definitionId, versionNumber])
+  /// Un seul brouillon par définition (déclaré ici pour que les migrations générées le conservent)
+  @@unique([definitionId], map: "ux_workflow_versions_one_draft", where: raw("status = 'DRAFT'"))
+  @@index([tenantId, definitionId, status])
+  @@map("workflow_versions")
+  @@schema("public")
+}
+
+model WorkflowInstance {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  tenantId        String                 @map("tenant_id") @db.Uuid
+  versionId       String                 @map("version_id") @db.Uuid
+  subjectType     String                 @map("subject_type")
+  subjectId       String                 @map("subject_id") @db.Uuid
+  initiatorUserId String?                @map("initiator_user_id") @db.Uuid
+  status          WorkflowInstanceStatus @default(RUNNING)
+  /// État de la machine (@ghr/workflow-engine InstanceState)
+  state           Json
+  /// Données de l'objet figées au démarrage (conditions déterministes)
+  context         Json
+  /// Utilisateurs exclus des validations (séparation des tâches)
+  excludedUserIds String[]               @map("excluded_user_ids") @db.Uuid
+  error           String?
+  startedAt       DateTime               @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt     DateTime?              @map("completed_at") @db.Timestamptz(6)
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  version WorkflowVersion @relation(fields: [tenantId, versionId], references: [tenantId, id], onDelete: Restrict, map: "fk_workflow_instances_version")
+  tasks   WorkflowTask[]
+  events  WorkflowEvent[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, subjectType, subjectId])
+  @@index([tenantId, status, startedAt(sort: Desc)])
+  @@map("workflow_instances")
+  @@schema("public")
+}
+
+model WorkflowTask {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  instanceId     String             @map("instance_id") @db.Uuid
+  nodeKey        String             @map("node_key")
+  assigneeUserId String             @map("assignee_user_id") @db.Uuid
+  status         WorkflowTaskStatus @default(OPEN)
+  dueAt          DateTime?          @map("due_at") @db.Timestamptz(6)
+  decidedAt      DateTime?          @map("decided_at") @db.Timestamptz(6)
+  /// Auteur réel de la décision (délégataire le cas échéant) ; null : le destinataire
+  decidedBy      String?            @map("decided_by") @db.Uuid
+  comment        String?
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  instance WorkflowInstance @relation(fields: [tenantId, instanceId], references: [tenantId, id], onDelete: Cascade, map: "fk_workflow_tasks_instance")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, assigneeUserId, status, dueAt])
+  @@index([tenantId, instanceId])
+  @@map("workflow_tasks")
+  @@schema("public")
+}
+
+/// Historique d'une instance (démarrage, tâches, décisions, fin) — ajout seul
+model WorkflowEvent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  instanceId  String   @map("instance_id") @db.Uuid
+  type        String
+  nodeKey     String?  @map("node_key")
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  payload     Json?
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  instance WorkflowInstance @relation(fields: [tenantId, instanceId], references: [tenantId, id], onDelete: Cascade, map: "fk_workflow_events_instance")
+
+  @@index([tenantId, instanceId, occurredAt])
+  @@map("workflow_events")
+  @@schema("public")
+}
+
+/// Délégation (T3-11, ADR-054) : le délégataire peut traiter les tâches de validation du
+/// délégant pendant la période (jamais en cascade, jamais sur ce qui le concerne)
+model Delegation {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  fromUserId String    @map("from_user_id") @db.Uuid
+  toUserId   String    @map("to_user_id") @db.Uuid
+  startsAt   DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt     DateTime  @map("ends_at") @db.Timestamptz(6)
+  reason     String?
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String?   @map("created_by") @db.Uuid
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  fromUser User   @relation("DelegationsGiven", fields: [tenantId, fromUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_delegations_from_user")
+  toUser   User   @relation("DelegationsReceived", fields: [tenantId, toUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_delegations_to_user")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, toUserId, startsAt])
+  @@index([tenantId, fromUserId, startsAt])
+  @@map("delegations")
+  @@schema("public")
+}

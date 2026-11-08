@@ -1,0 +1,98 @@
+// =============================================================================
+// Imports de masse (T5-05, ADR-056) — schéma public, données tenant → RLS
+// La table des imports sert aussi de FILE D'ATTENTE (bail + battement de cœur) : un import
+// interrompu (redémarrage) est repris par n'importe quelle instance de l'API.
+// =============================================================================
+
+enum ImportKind {
+  EMPLOYEES
+  ASSIGNMENT_CHANGES
+  ORG_UNITS
+  JOBS
+  CONTRACT_TYPES
+  TERMINATION_REASONS
+  DOCUMENT_TYPES
+
+  @@schema("public")
+}
+
+enum ImportStatus {
+  SIMULATING
+  SIMULATED
+  QUEUED
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  CANCELLED
+  FAILED
+
+  @@schema("public")
+}
+
+enum ImportRowStatus {
+  PENDING
+  VALID
+  INVALID
+  APPLIED
+  FAILED
+  SKIPPED
+
+  @@schema("public")
+}
+
+model ImportJob {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  kind        ImportKind
+  status      ImportStatus
+  fileName    String       @map("file_name")
+  totalRows   Int          @map("total_rows")
+  /// Instance de l'API qui traite l'import (bail) et dernier signe de vie
+  lockedBy    String?      @map("locked_by")
+  heartbeatAt DateTime?    @map("heartbeat_at") @db.Timestamptz(6)
+  /// Erreur interne ayant interrompu l'import (FAILED)
+  error       String?
+  simulatedAt DateTime?    @map("simulated_at") @db.Timestamptz(6)
+  startedAt   DateTime?    @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime?    @map("completed_at") @db.Timestamptz(6)
+  /// Données des lignes effacées (minimisation) après le délai de conservation
+  purgedAt    DateTime?    @map("purged_at") @db.Timestamptz(6)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Auteur : chaque ligne est exécutée avec SES droits et périmètres
+  createdBy   String       @map("created_by") @db.Uuid
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  author User        @relation("ImportAuthor", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_import_jobs_author")
+  rows   ImportRow[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("import_jobs")
+  @@schema("public")
+}
+
+model ImportRow {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  jobId       String          @map("job_id") @db.Uuid
+  /// Numéro de ligne dans le fichier (en-tête = 1)
+  rowNumber   Int             @map("row_number")
+  /// Valeurs brutes par colonne (texte) — effacées après le délai de conservation
+  data        Json
+  /// Libellé d'identification (code, nom) sans donnée confidentielle
+  label       String
+  status      ImportRowStatus @default(PENDING)
+  errors      Json            @default("[]")
+  entityId    String?         @map("entity_id") @db.Uuid
+  processedAt DateTime?       @map("processed_at") @db.Timestamptz(6)
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  job    ImportJob @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_import_rows_job")
+
+  @@unique([tenantId, jobId, rowNumber])
+  @@index([tenantId, jobId, status])
+  @@map("import_rows")
+  @@schema("public")
+}

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+packages/database/src/generated
+.env
+.env.*
+!.env.example
+backups
+logs
+.git
+docs

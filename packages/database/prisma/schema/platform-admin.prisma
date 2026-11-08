@@ -1,0 +1,176 @@
+// =============================================================================
+// Domaine ADMINISTRATION PLATEFORME (schéma `platform`) — Phase 3
+// Comptes SuperAdmin, sessions, MFA, journal d'administration, paramètres globaux.
+// Accès : rôle ghr_platform uniquement (ghr_app / ghr_worker n'y ont AUCUN droit).
+// =============================================================================
+
+enum PlatformRole {
+  /// Toutes les opérations de la plateforme
+  SUPERADMIN
+  /// Lecture seule (support, supervision)
+  SUPPORT
+
+  @@schema("platform")
+}
+
+enum PlatformUserStatus {
+  ACTIVE
+  DISABLED
+
+  @@schema("platform")
+}
+
+enum AuthChallengeStage {
+  MFA_SETUP
+  MFA_VERIFY
+  PASSWORD_CHANGE
+
+  @@schema("platform")
+}
+
+enum PlatformAuditOutcome {
+  SUCCESS
+  DENIED
+  FAILURE
+
+  @@schema("platform")
+}
+
+model PlatformUser {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  email              String             @unique @db.Citext
+  displayName        String             @map("display_name")
+  /// Argon2id
+  passwordHash       String             @map("password_hash")
+  role               PlatformRole       @default(SUPERADMIN)
+  status             PlatformUserStatus @default(ACTIVE)
+  /// Secret TOTP chiffré (AES-256-GCM) — NULL tant que la MFA n'est pas activée
+  mfaSecretEnc       String?            @map("mfa_secret_enc")
+  mfaEnabledAt       DateTime?          @map("mfa_enabled_at") @db.Timestamptz(6)
+  /// Dernier pas de temps TOTP accepté : un même code ne peut pas être rejoué
+  mfaLastUsedStep    BigInt?            @map("mfa_last_used_step")
+  failedLoginCount   Int                @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?          @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt        DateTime?          @map("last_login_at") @db.Timestamptz(6)
+  passwordChangedAt  DateTime?          @map("password_changed_at") @db.Timestamptz(6)
+  mustChangePassword Boolean            @default(true) @map("must_change_password")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?            @map("created_by") @db.Uuid
+  updatedBy          String?            @map("updated_by") @db.Uuid
+
+  sessions      PlatformSession[]
+  recoveryCodes PlatformRecoveryCode[]
+  challenges    PlatformAuthChallenge[]
+
+  @@map("platform_users")
+  @@schema("platform")
+}
+
+model PlatformRecoveryCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// SHA-256 du code (codes à usage unique, affichés une seule fois)
+  codeHash  Bytes     @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("platform_recovery_codes")
+  @@schema("platform")
+}
+
+/// Étape intermédiaire de connexion (MFA, changement de mot de passe) : jeton à usage
+/// unique, de courte durée, stocké haché. Aucune session n'existe avant la dernière étape.
+model PlatformAuthChallenge {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  userId     String             @map("user_id") @db.Uuid
+  tokenHash  Bytes              @unique @map("token_hash")
+  stage      AuthChallengeStage
+  attempts   Int                @default(0)
+  expiresAt  DateTime           @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime?          @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("platform_auth_challenges")
+  @@schema("platform")
+}
+
+model PlatformSession {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  ip                String?   @db.Inet
+  userAgent         String?   @map("user_agent")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason      String?   @map("revoke_reason")
+  /// Dernière authentification complète (connexion ou ré-authentification) : actions critiques
+  reauthenticatedAt DateTime  @default(now()) @map("reauthenticated_at") @db.Timestamptz(6)
+
+  user          PlatformUser           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens PlatformRefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@map("platform_sessions")
+  @@schema("platform")
+}
+
+/// Jeton de rafraîchissement opaque, RENOUVELÉ à chaque usage. La réutilisation d'un
+/// jeton déjà consommé révoque toute la session (détection de vol).
+model PlatformRefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash Bytes     @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session PlatformSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("platform_refresh_tokens")
+  @@schema("platform")
+}
+
+/// Journal d'administration de la plateforme — APPEND-ONLY (trigger + privilèges)
+model PlatformAuditLog {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  occurredAt  DateTime             @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorUserId String?              @map("actor_user_id") @db.Uuid
+  actorEmail  String?              @map("actor_email") @db.Citext
+  ip          String?              @db.Inet
+  requestId   String?              @map("request_id")
+  action      String
+  entityType  String?              @map("entity_type")
+  entityId    String?              @map("entity_id")
+  tenantId    String?              @map("tenant_id") @db.Uuid
+  outcome     PlatformAuditOutcome
+  beforeData  Json?                @map("before_data")
+  afterData   Json?                @map("after_data")
+  rowHash     Bytes                @map("row_hash")
+
+  @@index([occurredAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@index([actorUserId, occurredAt(sort: Desc)])
+  @@index([tenantId, occurredAt(sort: Desc)])
+  @@map("platform_audit_logs")
+  @@schema("platform")
+}
+
+/// Paramètres globaux typés (clés déclarées et validées dans le code)
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("platform_settings")
+  @@schema("platform")
+}

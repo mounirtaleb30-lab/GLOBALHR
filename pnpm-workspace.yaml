@@ -1,0 +1,24 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  '@parcel/watcher': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  '@swc/core': true
+  esbuild: true
+  prisma: true
+# Smart App Control (Windows) bloque les binaires natifs trop récents (ADR-035) : @swc/core
+# 1.16.21 / 1.16.22 refusés le 2026-11-08 ; 1.16.13 vérifié (chargement réel) avant épinglage.
+# Une seule version pour tout le dépôt (next-intl exige ~1.16.0).
+overrides:
+  '@swc/core': 1.16.13
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core@5.106.1'
+  - '@tanstack/react-query@5.106.1'
+  - jsdom@31.0.0
+  - lucide-react@1.69.0
+  - '@hookform/resolvers@7.0.3'
+  - '@playwright/test@1.65.0'
+  - playwright-core@1.65.0
+  - playwright@1.65.0

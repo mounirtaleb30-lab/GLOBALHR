@@ -1,0 +1,146 @@
+# =============================================================================
+# GLOBAL HR PLATFORM — Docker Compose (environnement local complet)
+#
+#   docker compose -f infra/compose/docker-compose.yml --env-file .env up --build
+#   + PostgreSQL conteneurisé :  ... --profile db up --build
+#
+# Par défaut, les conteneurs utilisent le PostgreSQL INSTALLÉ sur l'hôte
+# (host.docker.internal). Avec le profil `db`, un PostgreSQL 18 conteneurisé est utilisé :
+# définir alors COMPOSE_PG_HOST=postgres.
+#
+# Seuls les services réellement utilisés sont déclarés : MinIO (documents) et ClamAV
+# (antivirus) depuis la Phase 6.4 ; Redis (files) et Mailpit (e-mails) seront ajoutés avec
+# les fonctionnalités qui les exploitent (docs/09-roadmap-backlog.md).
+# =============================================================================
+name: global-hr-platform
+
+x-db-urls: &db-urls
+  DATABASE_URL: postgresql://ghr_app:${GHR_APP_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
+  WORKER_DATABASE_URL: postgresql://ghr_worker:${GHR_WORKER_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
+  DATABASE_MIGRATION_URL: postgresql://ghr_owner:${GHR_OWNER_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
+  PLATFORM_DATABASE_URL: postgresql://ghr_platform:${GHR_PLATFORM_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  extra_hosts: ['host.docker.internal:host-gateway']
+  restart: unless-stopped
+  networks: [internal]
+
+services:
+  postgres:
+    profiles: [db]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?définir POSTGRES_SUPERUSER_PASSWORD pour le profil db}
+      GHR_OWNER_PASSWORD: ${GHR_OWNER_PASSWORD}
+      GHR_APP_PASSWORD: ${GHR_APP_PASSWORD}
+      GHR_WORKER_PASSWORD: ${GHR_WORKER_PASSWORD}
+      GHR_BACKUP_PASSWORD: ${GHR_BACKUP_PASSWORD}
+      GHR_PLATFORM_PASSWORD: ${GHR_PLATFORM_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ../postgres/setup-roles.sql:/docker-entrypoint-initdb.d/setup-roles.sql.inc:ro
+      - ../postgres/docker-init.sh:/docker-entrypoint-initdb.d/10-ghr-init.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      retries: 10
+    networks: [internal]
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: migrate }
+    environment: *db-urls
+    extra_hosts: ['host.docker.internal:host-gateway']
+    networks: [internal]
+    restart: 'no'
+
+  api:
+    <<: *hardening
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: api }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *db-urls
+      NODE_ENV: production
+      API_PORT: '4000'
+      TRUST_PROXY: 'uniquelocal'
+      WEB_ORIGIN: https://${GHR_PUBLIC_HOST:-hr.localhost}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      AUTH_JWT_PRIVATE_KEY: ${AUTH_JWT_PRIVATE_KEY:?générer avec infra/scripts/generate-secrets.mjs}
+      AUTH_JWT_PREVIOUS_PUBLIC_KEYS: ${AUTH_JWT_PREVIOUS_PUBLIC_KEYS:-}
+      PLATFORM_ENCRYPTION_KEY: ${PLATFORM_ENCRYPTION_KEY:?générer avec infra/scripts/generate-secrets.mjs}
+      AUTH_COOKIE_SECURE: 'true'
+      # Documents (ADR-055) : stockage S3 et antivirus internes au réseau Docker
+      STORAGE_S3_ENDPOINT: http://minio:9000
+      STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-ghr-files}
+      STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY:?définir STORAGE_S3_ACCESS_KEY (compte MinIO)}
+      STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY:?définir STORAGE_S3_SECRET_KEY (compte MinIO)}
+      ANTIVIRUS_MODE: clamav
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: '3310'
+
+  # Stockage objet des documents (ADR-016 / ADR-055) — jamais exposé hors du réseau interne.
+  # Le contenu y est déjà chiffré par l'application. Épingler une version RELEASE en production.
+  minio:
+    image: quay.io/minio/minio:latest
+    command: ['server', '/data']
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_S3_ACCESS_KEY:?définir STORAGE_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STORAGE_S3_SECRET_KEY:?définir STORAGE_S3_SECRET_KEY}
+    volumes:
+      - miniodata:/data
+    security_opt: ['no-new-privileges:true']
+    networks: [internal]
+    restart: unless-stopped
+
+  # Antivirus des fichiers déposés (clamd sur 3310, signatures mises à jour par freshclam)
+  clamav:
+    image: clamav/clamav:stable
+    volumes:
+      - clamavdata:/var/lib/clamav
+    security_opt: ['no-new-privileges:true']
+    networks: [internal]
+    restart: unless-stopped
+
+  worker:
+    <<: *hardening
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: worker }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *db-urls
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+  web:
+    <<: *hardening
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: web }
+    depends_on: [api]
+    environment:
+      API_INTERNAL_URL: http://api:4000
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on: [web, api]
+    ports: ['443:443', '80:80']
+    environment:
+      GHR_PUBLIC_HOST: ${GHR_PUBLIC_HOST:-hr.localhost}
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks: [internal]
+    restart: unless-stopped
+
+networks:
+  internal: {}
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  miniodata: {}
+  clamavdata: {}

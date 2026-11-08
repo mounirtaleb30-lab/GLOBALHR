@@ -1,0 +1,106 @@
+// =============================================================================
+// Authentification des utilisateurs clients (schéma public, données tenant → RLS)
+// Mêmes principes que l'espace SuperAdmin (docs/07 §3), paramétrés par la
+// politique de sécurité de chaque tenant.
+// =============================================================================
+
+enum UserAuthStage {
+  MFA_SETUP
+  MFA_VERIFY
+  PASSWORD_CHANGE
+
+  @@schema("public")
+}
+
+model UserSession {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  ip                String?   @db.Inet
+  userAgent         String?   @map("user_agent")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason      String?   @map("revoke_reason")
+  /// Dernière authentification complète (connexion ou ré-authentification) : actions critiques
+  reauthenticatedAt DateTime  @default(now()) @map("reauthenticated_at") @db.Timestamptz(6)
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user          User               @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "fk_user_sessions_user")
+  refreshTokens UserRefreshToken[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, userId, revokedAt])
+  @@map("user_sessions")
+  @@schema("public")
+}
+
+/// Jeton de rafraîchissement opaque, renouvelé à chaque usage (réutilisation ⇒ révocation)
+model UserRefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash Bytes     @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  session UserSession @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Cascade, map: "fk_user_refresh_tokens_session")
+
+  @@index([tenantId, sessionId])
+  @@map("user_refresh_tokens")
+  @@schema("public")
+}
+
+model UserAuthChallenge {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  userId     String        @map("user_id") @db.Uuid
+  tokenHash  Bytes         @unique @map("token_hash")
+  stage      UserAuthStage
+  attempts   Int           @default(0)
+  expiresAt  DateTime      @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime?     @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "fk_user_auth_challenges_user")
+
+  @@index([tenantId, userId])
+  @@map("user_auth_challenges")
+  @@schema("public")
+}
+
+model UserRecoveryCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  Bytes     @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "fk_user_recovery_codes_user")
+
+  @@unique([tenantId, userId, codeHash])
+  @@map("user_recovery_codes")
+  @@schema("public")
+}
+
+/// Empreintes des anciens mots de passe (réutilisation interdite selon la politique)
+model PasswordHistory {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade, map: "fk_password_history_user")
+
+  @@index([tenantId, userId, createdAt(sort: Desc)])
+  @@map("password_history")
+  @@schema("public")
+}

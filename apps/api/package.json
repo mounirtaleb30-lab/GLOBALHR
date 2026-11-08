@@ -1,0 +1,63 @@
+{
+  "name": "@ghr/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "API REST NestJS — GLOBAL HR PLATFORM",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "concurrently -k -n tsc,api -c blue,green \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch-path=dist --enable-source-maps dist/main.js\"",
+    "start": "node --enable-source-maps dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "openapi:export": "node --enable-source-maps dist/openapi-export.js",
+    "platform:user": "node --enable-source-maps dist/cli/platform-user.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1164.0",
+    "@ghr/contracts": "workspace:*",
+    "@ghr/database": "workspace:*",
+    "@ghr/expression-engine": "workspace:*",
+    "@ghr/server-kit": "workspace:*",
+    "@ghr/workflow-engine": "workspace:*",
+    "@nestjs/common": "^12.3.3",
+    "@nestjs/core": "^12.3.3",
+    "@nestjs/platform-express": "^12.3.3",
+    "@nestjs/swagger": "^12.1.0",
+    "@nestjs/throttler": "^6.7.1",
+    "@node-rs/argon2": "2.2.2",
+    "cookie-parser": "1.4.7",
+    "exceljs": "^4.4.0",
+    "helmet": "^8.3.0",
+    "jose": "6.2.15",
+    "jpeg-js": "^0.4.4",
+    "nestjs-pino": "^5.3.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "pngjs": "^7.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.3.3",
+    "@standard-schema/spec": "^1.1.0",
+    "@swc/core": "1.16.13",
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/supertest": "^6.0.3",
+    "concurrently": "^9.2.0",
+    "pino-pretty": "^13.0.0",
+    "supertest": "^7.3.1",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.0"
+  }
+}

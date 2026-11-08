@@ -1,0 +1,14 @@
+node_modules
+dist
+.next
+.next-e2e
+coverage
+pnpm-lock.yaml
+packages/database/src/generated
+packages/database/prisma/migrations
+docs
+apps/web/next-env.d.ts
+backups
+
+# Identifiants générés par les tests E2E (compte de test)
+apps/e2e/.auth/

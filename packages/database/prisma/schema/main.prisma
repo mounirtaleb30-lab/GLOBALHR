@@ -1,0 +1,27 @@
+// =============================================================================
+// GLOBAL HR PLATFORM — Schéma Prisma (multi-fichiers, un fichier par domaine)
+//
+// Conventions (docs/06-modele-donnees.md §1) :
+//  - UUID v7 générés par l'application, tables/colonnes snake_case (@map / @@map)
+//  - Toute donnée client porte tenant_id + UNIQUE (tenant_id, id) + RLS (migration SQL)
+//  - Les relations entre tables tenant sont COMPOSITES (tenant_id, x_id) → (tenant_id, id)
+//    ⇒ impossible de lier deux tenants, même par erreur applicative
+//  - Dates d'effet [valid_from, valid_to) ; valid_to NULL = période en cours
+//  - Les éléments non exprimables en Prisma (RLS, EXCLUDE, CHECK, triggers) sont dans
+//    les migrations SQL et vérifiés par les tests d'intégration
+// =============================================================================
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../../src/generated/prisma"
+  moduleFormat           = "esm"
+  runtime                = "nodejs"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+  previewFeatures        = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["platform", "public"]
+}

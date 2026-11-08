@@ -1,0 +1,234 @@
+// =============================================================================
+// Domaine ORGANISATION (schéma public, données tenant → RLS)
+// Historisation à date d'effet : org_unit_versions [valid_from, valid_to)
+// Contrainte d'exclusion anti-chevauchement : migration SQL (ex_org_unit_versions_no_overlap)
+// =============================================================================
+
+/// Société = entité légale (employeur)
+model Company {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  code                 String    @db.Citext
+  legalName            String    @map("legal_name")
+  tradeName            String?   @map("trade_name")
+  countryCode          String    @map("country_code") @db.Char(2)
+  currencyCode         String    @map("currency_code") @db.Char(3)
+  timezone             String
+  /// RC, SIREN…
+  registrationNumber   String?   @map("registration_number")
+  /// ICE, IF, n° TVA…
+  taxId                String?   @map("tax_id")
+  /// N° d'affiliation employeur (CNSS…)
+  socialSecurityNumber String?   @map("social_security_number")
+  validFrom            DateTime  @map("valid_from") @db.Date
+  validTo              DateTime? @map("valid_to") @db.Date
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy            String?   @map("created_by") @db.Uuid
+  updatedBy            String?   @map("updated_by") @db.Uuid
+  version              Int       @default(1)
+
+  tenant                  Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  country                 Country                  @relation(fields: [countryCode], references: [code])
+  currency                Currency                 @relation(fields: [currencyCode], references: [code])
+  establishments          Establishment[]
+  orgUnits                OrganizationalUnit[]
+  costCenters             CostCenter[]
+  employments             Employment[]
+  employeeNumberSequences EmployeeNumberSequence[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, countryCode])
+  @@map("companies")
+  @@schema("public")
+}
+
+model Establishment {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  code              String    @db.Citext
+  name              String
+  addressLine1      String?   @map("address_line1")
+  addressLine2      String?   @map("address_line2")
+  postalCode        String?   @map("postal_code")
+  city              String?
+  countryCode       String    @map("country_code") @db.Char(2)
+  timezone          String
+  validFrom         DateTime  @map("valid_from") @db.Date
+  validTo           DateTime? @map("valid_to") @db.Date
+  /// Horaire et calendrier de jours fériés propres (sinon : défauts du tenant / du pays) — ADR-057
+  workScheduleId    String?   @map("work_schedule_id") @db.Uuid
+  holidayCalendarId String?   @map("holiday_calendar_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?   @map("created_by") @db.Uuid
+  updatedBy         String?   @map("updated_by") @db.Uuid
+  version           Int       @default(1)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company             Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, map: "fk_establishments_company")
+  country             Country              @relation(fields: [countryCode], references: [code])
+  employeeAssignments EmployeeAssignment[]
+  workSchedule        WorkSchedule?        @relation(fields: [tenantId, workScheduleId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_establishments_work_schedule")
+  holidayCalendar     HolidayCalendar?     @relation(fields: [tenantId, holidayCalendarId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_establishments_holiday_calendar")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, companyId, code])
+  @@map("establishments")
+  @@schema("public")
+}
+
+model CostCenter {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  code      String    @db.Citext
+  labels    Json
+  validFrom DateTime  @map("valid_from") @db.Date
+  validTo   DateTime? @map("valid_to") @db.Date
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedBy String?   @map("updated_by") @db.Uuid
+  version   Int       @default(1)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company             Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, map: "fk_cost_centers_company")
+  orgUnitVersions     OrgUnitVersion[]
+  employeeAssignments EmployeeAssignment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, companyId, code])
+  @@map("cost_centers")
+  @@schema("public")
+}
+
+/// Type d'unité paramétrable par client (Direction, Département, Service, Équipe…)
+model OrgUnitType {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.Citext
+  labels    Json
+  /// Ordre hiérarchique indicatif (1 = plus haut niveau)
+  rank      Int
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  versions OrgUnitVersion[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("org_unit_types")
+  @@schema("public")
+}
+
+/// Identité stable d'une unité organisationnelle ; ses attributs datés sont dans OrgUnitVersion
+model OrganizationalUnit {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String   @db.Citext
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company             Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, map: "fk_organizational_units_company")
+  versions            OrgUnitVersion[]     @relation("UnitVersions")
+  childVersions       OrgUnitVersion[]     @relation("ParentUnit")
+  descendants         OrgUnitClosure[]     @relation("ClosureAncestor")
+  ancestors           OrgUnitClosure[]     @relation("ClosureDescendant")
+  employeeAssignments EmployeeAssignment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, companyId, code])
+  @@map("organizational_units")
+  @@schema("public")
+}
+
+model OrgUnitVersion {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  orgUnitId    String    @map("org_unit_id") @db.Uuid
+  parentId     String?   @map("parent_id") @db.Uuid
+  unitTypeId   String    @map("unit_type_id") @db.Uuid
+  labels       Json
+  costCenterId String?   @map("cost_center_id") @db.Uuid
+  validFrom    DateTime  @map("valid_from") @db.Date
+  validTo      DateTime? @map("valid_to") @db.Date
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  orgUnit    OrganizationalUnit  @relation("UnitVersions", fields: [tenantId, orgUnitId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "fk_org_unit_versions_unit")
+  parent     OrganizationalUnit? @relation("ParentUnit", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "fk_org_unit_versions_parent")
+  unitType   OrgUnitType         @relation(fields: [tenantId, unitTypeId], references: [tenantId, id], onDelete: Restrict, map: "fk_org_unit_versions_type")
+  costCenter CostCenter?         @relation(fields: [tenantId, costCenterId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "fk_org_unit_versions_cost_center")
+
+  @@index([tenantId, parentId, validFrom])
+  @@index([tenantId, orgUnitId], map: "ix_org_unit_versions_current", where: raw("valid_to IS NULL"))
+  @@map("org_unit_versions")
+  @@schema("public")
+}
+
+/// Table de fermeture de la structure EN VIGUEUR à `org_closure_states.as_of` (ADR-052) :
+/// toute paire ancêtre → descendant (profondeur 0 = l'unité elle-même). Sert aux contrôles
+/// de périmètre « unité et sous-unités » sans récursion à chaque requête. Recalculée dans la
+/// transaction de chaque changement de structure, et par le worker au changement de date.
+model OrgUnitClosure {
+  tenantId     String @map("tenant_id") @db.Uuid
+  ancestorId   String @map("ancestor_id") @db.Uuid
+  descendantId String @map("descendant_id") @db.Uuid
+  depth        Int
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  ancestor   OrganizationalUnit @relation("ClosureAncestor", fields: [tenantId, ancestorId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_org_unit_closure_ancestor")
+  descendant OrganizationalUnit @relation("ClosureDescendant", fields: [tenantId, descendantId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_org_unit_closure_descendant")
+
+  @@id([tenantId, ancestorId, descendantId])
+  @@index([tenantId, descendantId])
+  @@map("org_unit_closure")
+  @@schema("public")
+}
+
+/// Intitulé de poste (emploi-type) du catalogue de l'organisation
+model Job {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.Citext
+  labels    Json
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignments EmployeeAssignment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("jobs")
+  @@schema("public")
+}
+
+/// Date à laquelle la table de fermeture a été calculée (une ligne par tenant)
+model OrgClosureState {
+  tenantId    String   @id @map("tenant_id") @db.Uuid
+  asOf        DateTime @map("as_of") @db.Date
+  refreshedAt DateTime @default(now()) @map("refreshed_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("org_closure_states")
+  @@schema("public")
+}

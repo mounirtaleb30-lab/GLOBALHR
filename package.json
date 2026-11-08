@@ -1,0 +1,38 @@
+{
+  "name": "global-hr-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GLOBAL HR PLATFORM — SIRH multi-tenant Enterprise",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --filter=@ghr/api --filter=@ghr/worker --filter=@ghr/web",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration --concurrency=1",
+    "test:e2e": "pnpm build && pnpm --filter @ghr/e2e test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "depcruise": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "db:generate": "pnpm --filter @ghr/database generate",
+    "db:migrate": "pnpm --filter @ghr/database migrate:deploy",
+    "db:migrate:dev": "pnpm --filter @ghr/database migrate:dev",
+    "db:seed": "pnpm --filter @ghr/database seed",
+    "db:reset": "pnpm --filter @ghr/database migrate:reset"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "dependency-cruiser": "^18.7.2",
+    "eslint": "^10.14.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.9.10",
+    "turbo": "^2.11.10",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.1"
+  }
+}

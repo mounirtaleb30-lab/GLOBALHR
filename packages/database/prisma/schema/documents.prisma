@@ -1,0 +1,101 @@
+// =============================================================================
+// Fichiers et documents RH (GED, T5-09, ADR-055) — schéma public, données tenant → RLS
+// Contenu dans le stockage objet (S3 / MinIO) sous `tenants/{tenantId}/files/{fileId}`,
+// CHIFFRÉ côté application (AES-256-GCM, clé de données du tenant) ; ici les métadonnées.
+// =============================================================================
+
+enum FilePurpose {
+  EMPLOYEE_DOCUMENT
+  EMPLOYEE_PHOTO
+
+  @@schema("public")
+}
+
+/// CLEAN : analysé par l'antivirus ; NOT_SCANNED : antivirus désactivé (hors production)
+enum FileScanStatus {
+  CLEAN
+  NOT_SCANNED
+
+  @@schema("public")
+}
+
+/// Métadonnées d'un objet stocké (immuable : jamais modifié, seulement supprimé)
+model StoredFile {
+  id           String         @id @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  purpose      FilePurpose
+  storageKey   String         @map("storage_key")
+  /// Nom d'origine (affichage et téléchargement uniquement)
+  originalName String         @map("original_name")
+  /// Type RÉEL détecté (signature du contenu), jamais celui déclaré par le navigateur
+  mimeType     String         @map("mime_type")
+  /// Taille du contenu en clair (octets)
+  size         Int
+  /// SHA-256 du contenu en clair (intégrité, détection de doublons)
+  sha256       Bytes
+  scanStatus   FileScanStatus @map("scan_status")
+  /// Version de la clé de données du tenant ayant chiffré le contenu
+  keyVersion   Int            @map("key_version")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?        @map("created_by") @db.Uuid
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  document EmployeeDocument? @relation("DocumentFile")
+  photoOf  Employee[]        @relation("EmployeePhoto")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, storageKey])
+  @@map("files")
+  @@schema("public")
+}
+
+/// Type de document RH (contrat signé, diplôme, certificat médical…) et sa confidentialité
+model DocumentType {
+  id                     String          @id @default(uuid(7)) @db.Uuid
+  tenantId               String          @map("tenant_id") @db.Uuid
+  code                   String          @db.Citext
+  labels                 Json
+  /// Confidentialité proposée par défaut (C1 à C3)
+  defaultConfidentiality DataSensitivity @map("default_confidentiality")
+  /// Date d'expiration obligatoire (titre de séjour, visite médicale…)
+  requiresExpiry         Boolean         @default(false) @map("requires_expiry")
+  isActive               Boolean         @default(true) @map("is_active")
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy              String?         @map("created_by") @db.Uuid
+  updatedBy              String?         @map("updated_by") @db.Uuid
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  documents EmployeeDocument[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("document_types")
+  @@schema("public")
+}
+
+/// Document du dossier collaborateur ; lisible selon sa confidentialité (C1 / C2 / C3)
+model EmployeeDocument {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  employeeId      String          @map("employee_id") @db.Uuid
+  documentTypeId  String          @map("document_type_id") @db.Uuid
+  fileId          String          @map("file_id") @db.Uuid
+  title           String
+  confidentiality DataSensitivity
+  expiresOn       DateTime?       @map("expires_on") @db.Date
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy       String?         @map("created_by") @db.Uuid
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee     Employee     @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_employee")
+  documentType DocumentType @relation(fields: [tenantId, documentTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_type")
+  file         StoredFile   @relation("DocumentFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_file")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, fileId])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, expiresOn])
+  @@map("employee_documents")
+  @@schema("public")
+}

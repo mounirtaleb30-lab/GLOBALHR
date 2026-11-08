@@ -1,0 +1,102 @@
+// =============================================================================
+// Domaine TRANSVERSE : audit, événements de domaine (Outbox)
+// =============================================================================
+
+enum AuditActorType {
+  USER
+  SYSTEM
+  API_CLIENT
+  SUPPORT
+
+  @@schema("public")
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILURE
+
+  @@schema("public")
+}
+
+/// Journal d'audit tenant — APPEND-ONLY :
+///  - ghr_app / ghr_worker : INSERT + SELECT uniquement (UPDATE/DELETE révoqués)
+///  - trigger trg_audit_logs_immutable : refuse toute modification, même par le propriétaire
+///  - row_hash : SHA-256 du contenu canonique (`auditRowHash`, version `hash_version`)
+///  - scellé par blocs chaînés (audit_seals), vérifiable (ADR-046)
+/// Partitionnement mensuel prévu en Phase 8 (cf. docs/06-modele-donnees.md §5).
+model AuditLog {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  tenantId    String         @map("tenant_id") @db.Uuid
+  occurredAt  DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorUserId String?        @map("actor_user_id") @db.Uuid
+  actorType   AuditActorType @map("actor_type")
+  sessionId   String?        @map("session_id") @db.Uuid
+  requestId   String?        @map("request_id")
+  ip          String?        @db.Inet
+  module      String
+  action      String
+  entityType  String?        @map("entity_type")
+  entityId    String?        @map("entity_id") @db.Uuid
+  outcome     AuditOutcome
+  beforeData  Json?          @map("before_data")
+  afterData   Json?          @map("after_data")
+  rowHash     Bytes          @map("row_hash")
+  /// 2 = empreinte canonique recalculable ; 1 = lignes antérieures (contrôlées par le sceau seul)
+  hashVersion Int            @default(2) @map("hash_version") @db.SmallInt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, entityType, entityId, occurredAt(sort: Desc)])
+  @@index([tenantId, actorUserId, occurredAt(sort: Desc)])
+  @@index([tenantId, occurredAt(sort: Desc)])
+  @@map("audit_logs")
+  @@schema("public")
+}
+
+/// Sceau d'un bloc du journal d'audit d'un tenant — APPEND-ONLY, posé par le worker.
+/// Couvre les lignes de la période ]period_start ; period_end] (triées par occurred_at, id) :
+/// nombre, empreinte de la suite des row_hash, et chaînage au sceau précédent.
+/// Toute ligne modifiée, supprimée ou insérée après coup, ou tout sceau retiré, est détecté.
+model AuditSeal {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  seq         Int
+  periodStart DateTime? @map("period_start") @db.Timestamptz(6)
+  periodEnd   DateTime  @map("period_end") @db.Timestamptz(6)
+  rowCount    Int       @map("row_count")
+  rowsDigest  Bytes     @map("rows_digest")
+  prevHash    Bytes?    @map("prev_hash")
+  sealHash    Bytes     @map("seal_hash")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, seq])
+  @@map("audit_seals")
+  @@schema("public")
+}
+
+/// Événements de domaine écrits dans la MÊME transaction que la modification métier,
+/// publiés ensuite par le worker (outbox relay) → garantie at-least-once.
+/// Lecture inter-tenant réservée au rôle ghr_worker (politique RLS dédiée outbox_relay).
+model OutboxEvent {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  eventType     String    @map("event_type")
+  payload       Json
+  occurredAt    DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  availableAt   DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([availableAt], map: "ix_outbox_events_pending", where: raw("published_at IS NULL"))
+  @@index([tenantId, aggregateType, aggregateId])
+  @@map("outbox_events")
+  @@schema("public")
+}

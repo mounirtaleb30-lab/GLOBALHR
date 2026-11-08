@@ -1,0 +1,136 @@
+// =============================================================================
+// Paramétrage no-code (schéma public, données tenant → RLS) — docs/03 §8.4, ADR-050
+// Le Builder ne produit jamais de SQL : uniquement des DÉFINITIONS validées, interprétées
+// par le runtime (valeurs dans la colonne JSON `custom_attributes` des objets).
+// =============================================================================
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+  COMPUTED
+
+  @@schema("public")
+}
+
+enum CustomFormVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+
+  @@schema("public")
+}
+
+/// Cibles d'une entrée de menu (pages personnalisées et rapports : avec leurs builders)
+enum MenuTargetType {
+  SYSTEM_PAGE
+  EXTERNAL_LINK
+
+  @@schema("public")
+}
+
+model CustomField {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  /// Objet porteur (catalogue fermé, @ghr/contracts : CUSTOM_FIELD_ENTITIES)
+  entityType  String          @map("entity_type")
+  /// Clé technique, immuable (clé dans custom_attributes)
+  key         String
+  labels      Json
+  fieldType   CustomFieldType @map("field_type")
+  /// Paramètres propres au type (longueur, bornes, choix, expression…)
+  options     Json
+  sensitivity DataSensitivity @default(C1)
+  isRequired  Boolean         @default(false) @map("is_required")
+  /// Archivé : masqué, les valeurs déjà saisies sont conservées
+  isActive    Boolean         @default(true) @map("is_active")
+  position    Int             @default(0)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+  version     Int             @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, entityType, key])
+  @@index([tenantId, entityType, isActive, position])
+  @@map("custom_fields")
+  @@schema("public")
+}
+
+/// Formulaire de la fiche d'un objet (un par objet) ; mise en page versionnée
+model CustomForm {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  entityType String   @map("entity_type")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy  String?  @map("created_by") @db.Uuid
+
+  tenant   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  versions CustomFormVersion[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, entityType])
+  @@map("custom_forms")
+  @@schema("public")
+}
+
+model CustomFormVersion {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  tenantId      String                  @map("tenant_id") @db.Uuid
+  formId        String                  @map("form_id") @db.Uuid
+  versionNumber Int                     @map("version_number")
+  status        CustomFormVersionStatus @default(DRAFT)
+  /// Sections, champs, conditions d'affichage (immuable une fois publié)
+  layout        Json
+  publishedAt   DateTime?               @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?                 @map("published_by") @db.Uuid
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?                 @map("created_by") @db.Uuid
+  updatedBy     String?                 @map("updated_by") @db.Uuid
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  form   CustomForm @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: Cascade, map: "fk_custom_form_versions_form")
+
+  @@unique([tenantId, id])
+  @@unique([formId, versionNumber])
+  /// Un seul brouillon par formulaire (déclaré ici pour que les migrations générées le conservent)
+  @@unique([formId], map: "ux_custom_form_versions_one_draft", where: raw("status = 'DRAFT'"))
+  @@map("custom_form_versions")
+  @@schema("public")
+}
+
+/// Menu de navigation personnalisé (T4-07) : groupes (cible nulle) et entrées, 2 niveaux.
+/// Remplacé en bloc à chaque enregistrement ; aucune ligne = menu standard.
+model CustomMenu {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  /// Groupe parent (un groupe ne contient que des entrées)
+  parentId           String?         @map("parent_id") @db.Uuid
+  labels             Json?
+  /// Nulle pour un groupe
+  targetType         MenuTargetType? @map("target_type")
+  /// Code de page système (catalogue fermé) ou adresse HTTPS
+  targetRef          String?         @map("target_ref")
+  /// Permission supplémentaire exigée pour voir l'entrée
+  requiredPermission String?         @map("required_permission")
+  position           Int
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy          String?         @map("created_by") @db.Uuid
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  parent   CustomMenu?  @relation("CustomMenuTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Cascade, map: "fk_custom_menus_parent")
+  children CustomMenu[] @relation("CustomMenuTree")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, parentId, position])
+  @@map("custom_menus")
+  @@schema("public")
+}

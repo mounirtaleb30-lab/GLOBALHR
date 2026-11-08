@@ -1,0 +1,304 @@
+// =============================================================================
+// Domaine PLATEFORME (schéma `platform`) — niveau 1 : éditeur / SuperAdmin
+// Pas de RLS : ces tables ne contiennent pas de données RH. Le rôle ghr_app n'y a
+// qu'un accès en LECTURE (vérification du statut tenant, des modules, des licences).
+// =============================================================================
+
+enum TenantEnvironment {
+  PRODUCTION
+  SANDBOX
+  UAT
+
+  @@schema("platform")
+}
+
+enum TenantStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+
+  @@schema("platform")
+}
+
+enum TenantDbStrategy {
+  SHARED
+  DEDICATED
+
+  @@schema("platform")
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+
+  @@schema("platform")
+}
+
+enum LicenseStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+
+  @@schema("platform")
+}
+
+enum TextDirection {
+  LTR
+  RTL
+
+  @@schema("platform")
+}
+
+enum DataSensitivity {
+  C0
+  C1
+  C2
+  C3
+
+  @@schema("platform")
+}
+
+/// Client commercial (facturation). Un client peut posséder plusieurs tenants (prod, sandbox, recette).
+model Client {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  name         String
+  legalName    String       @map("legal_name")
+  countryCode  String       @map("country_code") @db.Char(2)
+  billingEmail String?      @map("billing_email") @db.Citext
+  status       ClientStatus @default(ACTIVE)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?      @map("created_by") @db.Uuid
+  updatedBy    String?      @map("updated_by") @db.Uuid
+
+  country Country  @relation(fields: [countryCode], references: [code])
+  tenants Tenant[]
+
+  @@map("clients")
+  @@schema("platform")
+}
+
+/// Espace de données isolé (unité d'isolation multi-tenant).
+model Tenant {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  clientId         String            @map("client_id") @db.Uuid
+  slug             String            @unique @db.Citext
+  name             String
+  environment      TenantEnvironment @default(PRODUCTION)
+  status           TenantStatus      @default(PROVISIONING)
+  dbStrategy       TenantDbStrategy  @default(SHARED) @map("db_strategy")
+  defaultLocale    String            @default("fr") @map("default_locale")
+  defaultTimezone  String            @default("Africa/Casablanca") @map("default_timezone")
+  defaultCurrency  String            @default("MAD") @map("default_currency") @db.Char(3)
+  dataRegion       String?           @map("data_region")
+  activatedAt      DateTime?         @map("activated_at") @db.Timestamptz(6)
+  suspendedAt      DateTime?         @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason String?           @map("suspension_reason")
+  archivedAt       DateTime?         @map("archived_at") @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy        String?           @map("created_by") @db.Uuid
+  updatedBy        String?           @map("updated_by") @db.Uuid
+
+  client   Client         @relation(fields: [clientId], references: [id])
+  currency Currency       @relation(fields: [defaultCurrency], references: [code])
+  language Language       @relation(fields: [defaultLocale], references: [code])
+  licenses License[]
+  modules  TenantModule[]
+
+  // Données tenant (schéma public)
+  users                     User[]
+  securityPolicy            SecurityPolicy?
+  roles                     Role[]
+  companies                 Company[]
+  orgUnitTypes              OrgUnitType[]
+  auditLogs                 AuditLog[]
+  auditSeals                AuditSeal[]
+  workflowDefinitions       WorkflowDefinition[]
+  workflowVersions          WorkflowVersion[]
+  workflowInstances         WorkflowInstance[]
+  workflowTasks             WorkflowTask[]
+  workflowEvents            WorkflowEvent[]
+  customFields              CustomField[]
+  customForms               CustomForm[]
+  customFormVersions        CustomFormVersion[]
+  customMenus               CustomMenu[]
+  outboxEvents              OutboxEvent[]
+  rolePermissions           RolePermission[]
+  userRoleAssignments       UserRoleAssignment[]
+  assignmentScopes          AssignmentScope[]
+  establishments            Establishment[]
+  costCenters               CostCenter[]
+  organizationalUnits       OrganizationalUnit[]
+  orgUnitVersions           OrgUnitVersion[]
+  orgUnitClosure            OrgUnitClosure[]
+  orgClosureState           OrgClosureState?
+  userInvitations           UserInvitation[]
+  userSessions              UserSession[]
+  userRefreshTokens         UserRefreshToken[]
+  userAuthChallenges        UserAuthChallenge[]
+  userRecoveryCodes         UserRecoveryCode[]
+  passwordHistories         PasswordHistory[]
+  employees                 Employee[]
+  employeePersonalInfos     EmployeePersonalInfo[]
+  employeeIdentityDocuments EmployeeIdentityDocument[]
+  employments               Employment[]
+  employeeAssignments       EmployeeAssignment[]
+  employeeNumberSequences   EmployeeNumberSequence[]
+  tenantDataKeys            TenantDataKey[]
+  jobs                      Job[]
+  employeeMovements         EmployeeMovement[]
+  contractTypes             ContractType[]
+  employeeContracts         EmployeeContract[]
+  contractAmendments        ContractAmendment[]
+  terminationReasons        TerminationReason[]
+  employeeTerminations      EmployeeTermination[]
+  offboardingTasks          OffboardingTask[]
+  delegations               Delegation[]
+  storedFiles               StoredFile[]
+  documentTypes             DocumentType[]
+  employeeDocuments         EmployeeDocument[]
+  importJobs                ImportJob[]
+  importRows                ImportRow[]
+  workSchedule              WorkSchedule?
+  holidayCalendars          HolidayCalendar[]
+  holidays                  Holiday[]
+  leaveTypes                LeaveType[]
+  leaveBalances             LeaveBalance[]
+  leaveLedgerEntries        LeaveLedgerEntry[]
+  leaveRequests             LeaveRequest[]
+  leaveRequestDays          LeaveRequestDay[]
+
+  @@index([clientId])
+  @@index([status])
+  @@map("tenants")
+  @@schema("platform")
+}
+
+model License {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  plan         String
+  startsOn     DateTime      @map("starts_on") @db.Date
+  endsOn       DateTime?     @map("ends_on") @db.Date
+  maxEmployees Int           @map("max_employees")
+  maxUsers     Int           @map("max_users")
+  status       LicenseStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?       @map("created_by") @db.Uuid
+  updatedBy    String?       @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status])
+  @@map("licenses")
+  @@schema("platform")
+}
+
+/// Catalogue des modules fonctionnels activables (core, organization, employee, leave, payroll…).
+model Module {
+  code         String   @id
+  labels       Json
+  dependsOn    String[] @map("depends_on")
+  isCore       Boolean  @default(false) @map("is_core")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenants     TenantModule[]
+  permissions Permission[]
+
+  @@map("modules")
+  @@schema("platform")
+}
+
+model TenantModule {
+  tenantId   String    @map("tenant_id") @db.Uuid
+  moduleCode String    @map("module_code")
+  enabled    Boolean   @default(true)
+  enabledAt  DateTime? @map("enabled_at") @db.Timestamptz(6)
+  enabledBy  String?   @map("enabled_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  module Module @relation(fields: [moduleCode], references: [code])
+
+  @@id([tenantId, moduleCode])
+  @@map("tenant_modules")
+  @@schema("platform")
+}
+
+/// Catalogue FERMÉ des permissions (déclarées dans le code, synchronisées au démarrage).
+/// Format : <module>.<ressource>:<action> — cf. docs/05-roles-permissions.md §1.1
+model Permission {
+  code        String           @id
+  moduleCode  String           @map("module_code")
+  labels      Json
+  sensitivity DataSensitivity?
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  module Module           @relation(fields: [moduleCode], references: [code])
+  roles  RolePermission[]
+
+  @@index([moduleCode])
+  @@map("permissions")
+  @@schema("platform")
+}
+
+// ----------------------------------------------------------------------------
+// Référentiels mondiaux (ISO) — lecture par tous les tenants
+// ----------------------------------------------------------------------------
+
+model Country {
+  code            String   @id @db.Char(2)
+  alpha3          String   @unique @db.Char(3)
+  labels          Json
+  defaultCurrency String   @map("default_currency") @db.Char(3)
+  defaultLocale   String   @map("default_locale")
+  defaultTimezone String   @map("default_timezone")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  currency       Currency        @relation(fields: [defaultCurrency], references: [code])
+  clients        Client[]
+  companies      Company[]
+  establishments Establishment[]
+
+  @@map("countries")
+  @@schema("platform")
+}
+
+model Currency {
+  code       String   @id @db.Char(3)
+  labels     Json
+  minorUnits Int      @default(2) @map("minor_units")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  countries Country[]
+  tenants   Tenant[]
+  companies Company[]
+
+  @@map("currencies")
+  @@schema("platform")
+}
+
+model Language {
+  code      String        @id
+  labels    Json
+  direction TextDirection @default(LTR)
+  isActive  Boolean       @default(true) @map("is_active")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenants Tenant[]
+
+  @@map("languages")
+  @@schema("platform")
+}
