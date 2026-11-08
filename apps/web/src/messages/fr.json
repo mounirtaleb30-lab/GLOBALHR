@@ -474,7 +474,12 @@
       "LEAVE_APPROVAL_REQUIRED": "Aucun circuit de validation n'est actif pour les congés : seul un gestionnaire peut saisir cette absence.",
       "LEAVE_NOT_CANCELLABLE": "Cette demande ne peut plus être retirée ou annulée dans son état actuel.",
       "HALF_DAY_INVALID": "Demi-journées incohérentes ou non permises pour ce type de congé.",
-      "BALANCE_NOT_TRACKED": "Ce type de congé n'est pas décompté d'un solde."
+      "BALANCE_NOT_TRACKED": "Ce type de congé n'est pas décompté d'un solde.",
+      "LEAVE_POLICY_INVALID": "Règle incohérente : vérifiez le droit annuel, la date de départ, l'ancienneté, le report et le justificatif.",
+      "LEAVE_DOCUMENT_NOT_ALLOWED": "Ce type de congé ne prévoit pas de justificatif.",
+      "LEAVE_CANCELLATION_PENDING": "Une demande d'annulation est déjà en cours pour cette absence.",
+      "LEAVE_ALREADY_STARTED": "L'absence a commencé : demandez son annulation à votre service RH.",
+      "CANCELLATION_APPROVAL_REQUIRED": "Aucun circuit de validation n'est actif pour les annulations : demandez l'annulation à votre service RH."
     }
   },
   "tenantLogin": {
@@ -620,7 +625,9 @@
     "pendingApproval": "Attribution soumise à validation : elle n'accorde aucun droit avant son approbation.",
     "rejectedNoApprover": "Attribution refusée : aucun validateur n'est disponible pour le circuit de validation.",
     "status_PENDING_APPROVAL": "En attente de validation",
-    "status_REJECTED": "Refusée"
+    "status_REJECTED": "Refusée",
+    "automatic": "Automatique",
+    "automaticHelp": "Attribuée automatiquement quand le compte a été relié à son dossier collaborateur (libre-service : son dossier, ses congés). Révocable."
   },
   "roles": {
     "title": "Rôles et permissions",
@@ -1022,7 +1029,8 @@
       "JOBS": "Intitulés de poste",
       "CONTRACT_TYPES": "Types de contrat",
       "TERMINATION_REASONS": "Motifs de départ",
-      "DOCUMENT_TYPES": "Types de document"
+      "DOCUMENT_TYPES": "Types de document",
+      "LEAVE_BALANCES": "Soldes de congés (reprise)"
     },
     "template": "Télécharger le modèle",
     "file": "Fichier",
@@ -1068,7 +1076,12 @@
       "fixed_term": "à durée déterminée (oui / non)",
       "country_code": "pays (code, vide : tous pays)",
       "default_confidentiality": "confidentialité par défaut : C1, C2 ou C3",
-      "requires_expiry": "expiration obligatoire (oui / non)"
+      "requires_expiry": "expiration obligatoire (oui / non)",
+      "leave_type_code": "code du type de congé (décompté d'un solde)",
+      "year": "année du solde (AAAA)",
+      "entry_type": "ACCRUAL (acquisition), CARRY_OVER (report) ou ADJUSTMENT (régularisation)",
+      "days": "jours, par demi-journées ; négatif pour retirer (ex. 4,5)",
+      "comment": "justification de l'écriture"
     },
     "fileErrors": {
       "UNKNOWN_COLUMN": "colonne inconnue",
@@ -1714,7 +1727,8 @@
     "subjects": {
       "ROLE_ASSIGNMENT": "Attribution de rôle",
       "EMPLOYEE_MOVEMENT": "Mouvement de collaborateur",
-      "LEAVE_REQUEST": "Demande de congé"
+      "LEAVE_REQUEST": "Demande de congé",
+      "LEAVE_CANCELLATION": "Annulation d'une absence validée"
     },
     "enums": {
       "instance": {
@@ -1975,7 +1989,22 @@
     "effectiveDate": "Date d'effet",
     "comment": "Justification",
     "adjust": "Enregistrer l'écriture",
-    "adjusted": "Écriture enregistrée."
+    "adjusted": "Écriture enregistrée.",
+    "automatic": "automatique",
+    "documentMissing": "Justificatif manquant",
+    "documentProvided": "Justificatif fourni",
+    "attachDocument": "Joindre le justificatif",
+    "documentUploading": "Envoi…",
+    "documentAttached": "Justificatif enregistré (confidentiel, au dossier).",
+    "cancellationPending": "Annulation demandée",
+    "requestCancellation": "Demander l'annulation",
+    "cancellationTitle": "Demander l'annulation de l'absence",
+    "cancellationIntro": "La demande suit le circuit de validation ; les jours ne sont restitués qu'après approbation.",
+    "cancellationReason": "Motif",
+    "cancellationSubmit": "Envoyer la demande",
+    "cancellationSent": "Demande d'annulation envoyée.",
+    "employeeCard": "Congés",
+    "employeeRequests": "Absences"
   },
   "leaveSettings": {
     "title": "Paramétrage des congés",
@@ -2077,6 +2106,45 @@
       "calendar": "Jours fériés",
       "useDefault": "Horaire par défaut",
       "useCountryDefault": "Calendrier par défaut du pays"
+    },
+    "policy": {
+      "title": "Acquisition et report",
+      "method": "Acquisition des droits",
+      "methods": {
+        "NONE": "Manuelle (écritures des RH)",
+        "MONTHLY": "Mensuelle, au prorata",
+        "ANNUAL": "Annuelle, au 1er janvier"
+      },
+      "annual": "Droit annuel (jours)",
+      "annualHint": "Par demi-journées, avant ancienneté (ex. 18).",
+      "from": "Acquisition à partir du",
+      "fromHint": "Aucune acquisition automatique avant cette date.",
+      "seniority": "Bonus d'ancienneté",
+      "stepYears": "Tous les (années)",
+      "stepDays": "Jours en plus",
+      "maxDays": "Plafond (jours)",
+      "carryMax": "Report maximal (jours)",
+      "carryMaxHint": "À la clôture annuelle ; le reste expire (0 : aucun report).",
+      "expiry": "Jours reportés à prendre avant",
+      "expiryHint": "Au-delà, les jours reportés non pris expirent.",
+      "noExpiry": "Sans limite",
+      "endOf": "fin {month}",
+      "documentTitle": "Justificatif",
+      "documentType": "Type de document",
+      "documentHint": "Déposé au dossier en confidentialité C3 (ex. certificat médical).",
+      "noDocument": "Aucun justificatif",
+      "requiresDocument": "Justificatif exigé",
+      "badge": "{days, number} j / an · {method}",
+      "carryBadge": "Report ≤ {days, number} j",
+      "documentRequired": "Justificatif exigé",
+      "documentOptional": "Justificatif possible"
+    },
+    "accruals": {
+      "title": "Calcul des droits",
+      "intro": "Acquisitions dues, clôture annuelle (report, expiration du surplus) et expiration des jours reportés. Le calcul tourne chaque heure ; il ne crédite jamais deux fois le même mois.",
+      "run": "Calculer maintenant",
+      "running": "Calcul…",
+      "done": "{entries, plural, =0 {Droits déjà à jour.} one {# écriture} other {# écritures}} — acquis {accrued, number} j, reportés {carried, number} j, expirés {expired, number} j."
     }
   }
 }

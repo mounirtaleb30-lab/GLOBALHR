@@ -13,6 +13,8 @@ pnpm db:generate; pnpm db:migrate; pnpm db:seed
 pnpm dev     # web : http://localhost:3000 — API : http://localhost:4000/api
 ```
 
+**Mise à jour automatique de la base** : `pnpm dev` commence par `pnpm db:sync`, qui applique les migrations en attente puis synchronise les référentiels, le catalogue de permissions et les rôles système (sans les données de démonstration, qui écraseraient les réglages SuperAdmin). Le seed est sauté si rien n'a changé (empreinte dans `platform.catalog_sync_state`). Hors connexion à la base : `pnpm dev:no-sync`. Base distante (service managé) : voir les exemples de [`infra/scripts/db-setup.ps1`](infra/scripts/db-setup.ps1) et `.env.example`.
+
 Guide complet : [docs/guides/installation-locale.md](docs/guides/installation-locale.md) — Contribuer : [docs/guides/developpeur.md](docs/guides/developpeur.md).
 
 ## Stack

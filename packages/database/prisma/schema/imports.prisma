@@ -12,6 +12,7 @@ enum ImportKind {
   CONTRACT_TYPES
   TERMINATION_REASONS
   DOCUMENT_TYPES
+  LEAVE_BALANCES
 
   @@schema("public")
 }

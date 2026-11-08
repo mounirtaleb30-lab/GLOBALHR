@@ -91,27 +91,52 @@ enum LeaveCountMethod {
   @@schema("public")
 }
 
-model LeaveType {
-  id            String           @id @default(uuid(7)) @db.Uuid
-  tenantId      String           @map("tenant_id") @db.Uuid
-  code          String           @db.Citext
-  labels        Json
-  category      LeaveCategory
-  countMethod   LeaveCountMethod @default(WORKING_DAYS) @map("count_method")
-  isPaid        Boolean          @default(true) @map("is_paid")
-  tracksBalance Boolean          @default(false) @map("tracks_balance")
-  allowNegative Boolean          @default(false) @map("allow_negative")
-  allowHalfDays Boolean          @default(true) @map("allow_half_days")
-  countryCode   String?          @map("country_code") @db.Char(2)
-  isActive      Boolean          @default(true) @map("is_active")
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?          @map("created_by") @db.Uuid
-  updatedBy     String?          @map("updated_by") @db.Uuid
+/// Acquisition automatique des droits (ADR-059) : aucune, mensuelle (au prorata) ou annuelle
+enum LeaveAccrualMethod {
+  NONE
+  MONTHLY
+  ANNUAL
 
-  tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  balances LeaveBalance[]
-  requests LeaveRequest[]
+  @@schema("public")
+}
+
+model LeaveType {
+  id                    String             @id @default(uuid(7)) @db.Uuid
+  tenantId              String             @map("tenant_id") @db.Uuid
+  code                  String             @db.Citext
+  labels                Json
+  category              LeaveCategory
+  countMethod           LeaveCountMethod   @default(WORKING_DAYS) @map("count_method")
+  isPaid                Boolean            @default(true) @map("is_paid")
+  tracksBalance         Boolean            @default(false) @map("tracks_balance")
+  allowNegative         Boolean            @default(false) @map("allow_negative")
+  allowHalfDays         Boolean            @default(true) @map("allow_half_days")
+  countryCode           String?            @map("country_code") @db.Char(2)
+  /// Acquisition automatique : droit annuel (jours) à partir de `accrualFrom`
+  accrualMethod         LeaveAccrualMethod @default(NONE) @map("accrual_method")
+  annualEntitlement     Decimal?           @map("annual_entitlement") @db.Decimal(5, 2)
+  accrualFrom           DateTime?          @map("accrual_from") @db.Date
+  /// Ancienneté : + stepDays tous les stepYears ans de service, au plus maxDays
+  seniorityStepYears    Int?               @map("seniority_step_years") @db.SmallInt
+  seniorityStepDays     Decimal?           @map("seniority_step_days") @db.Decimal(4, 2)
+  seniorityMaxDays      Decimal?           @map("seniority_max_days") @db.Decimal(5, 2)
+  /// Clôture annuelle : report au plus de N jours (0 : aucun) ; le reste expire
+  carryOverMaxDays      Decimal            @default(0) @map("carry_over_max_days") @db.Decimal(5, 2)
+  /// Jours reportés à prendre avant la fin du N-ième mois de l'année suivante (null : sans limite)
+  carryOverExpiryMonths Int?               @map("carry_over_expiry_months") @db.SmallInt
+  /// Justificatif (document du dossier, confidentialité C3) : exigé ou seulement possible
+  requiresDocument      Boolean            @default(false) @map("requires_document")
+  documentTypeId        String?            @map("document_type_id") @db.Uuid
+  isActive              Boolean            @default(true) @map("is_active")
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy             String?            @map("created_by") @db.Uuid
+  updatedBy             String?            @map("updated_by") @db.Uuid
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  documentType DocumentType?  @relation(fields: [tenantId, documentTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_types_document_type")
+  balances     LeaveBalance[]
+  requests     LeaveRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -164,6 +189,8 @@ model LeaveLedgerEntry {
   effectiveDate  DateTime        @map("effective_date") @db.Date
   leaveRequestId String?         @map("leave_request_id") @db.Uuid
   comment        String?
+  /// Écriture AUTOMATIQUE (acquisition, report, expiration) : période couverte
+  accrualPeriod  DateTime?       @map("accrual_period") @db.Date
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy      String?         @map("created_by") @db.Uuid
 
@@ -171,6 +198,8 @@ model LeaveLedgerEntry {
   balance LeaveBalance  @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_balance")
   request LeaveRequest? @relation(fields: [tenantId, leaveRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_request")
 
+  /// Une seule acquisition automatique par solde et par période (idempotence du calcul)
+  @@unique([tenantId, balanceId, accrualPeriod], map: "ux_leave_ledger_accrual", where: raw("entry_type = 'ACCRUAL' AND accrual_period IS NOT NULL"))
   @@index([tenantId, balanceId])
   @@map("leave_ledger_entries")
   @@schema("public")
@@ -187,33 +216,40 @@ enum LeaveRequestStatus {
 
 /// Demande d'absence ; créneaux en demi-journées (EXCLUDE : pas de chevauchement actif)
 model LeaveRequest {
-  id                 String             @id @default(uuid(7)) @db.Uuid
-  tenantId           String             @map("tenant_id") @db.Uuid
-  employmentId       String             @map("employment_id") @db.Uuid
-  leaveTypeId        String             @map("leave_type_id") @db.Uuid
-  balanceId          String?            @map("balance_id") @db.Uuid
-  startDate          DateTime           @map("start_date") @db.Date
-  startAfternoon     Boolean            @default(false) @map("start_afternoon")
-  endDate            DateTime           @map("end_date") @db.Date
-  endMorning         Boolean            @default(false) @map("end_morning")
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  tenantId                String             @map("tenant_id") @db.Uuid
+  employmentId            String             @map("employment_id") @db.Uuid
+  leaveTypeId             String             @map("leave_type_id") @db.Uuid
+  balanceId               String?            @map("balance_id") @db.Uuid
+  startDate               DateTime           @map("start_date") @db.Date
+  startAfternoon          Boolean            @default(false) @map("start_afternoon")
+  endDate                 DateTime           @map("end_date") @db.Date
+  endMorning              Boolean            @default(false) @map("end_morning")
   /// Demi-journées depuis le 2000-01-01 : [start_slot, end_slot)
-  startSlot          Int                @map("start_slot")
-  endSlot            Int                @map("end_slot")
-  quantity           Decimal            @db.Decimal(6, 2)
-  status             LeaveRequestStatus
-  reason             String?
+  startSlot               Int                @map("start_slot")
+  endSlot                 Int                @map("end_slot")
+  quantity                Decimal            @db.Decimal(6, 2)
+  status                  LeaveRequestStatus
+  reason                  String?
   /// Saisie RH directe (sans circuit de validation)
-  directEntry        Boolean            @default(false) @map("direct_entry")
-  workflowInstanceId String?            @map("workflow_instance_id") @db.Uuid
-  requestedBy        String?            @map("requested_by") @db.Uuid
-  decidedAt          DateTime?          @map("decided_at") @db.Timestamptz(6)
-  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  directEntry             Boolean            @default(false) @map("direct_entry")
+  workflowInstanceId      String?            @map("workflow_instance_id") @db.Uuid
+  requestedBy             String?            @map("requested_by") @db.Uuid
+  decidedAt               DateTime?          @map("decided_at") @db.Timestamptz(6)
+  /// Justificatif : document du dossier (C3)
+  documentId              String?            @map("document_id") @db.Uuid
+  /// Demande d'annulation d'une absence validée (circuit LEAVE_CANCELLATION)
+  cancellationInstanceId  String?            @map("cancellation_instance_id") @db.Uuid
+  cancellationRequestedAt DateTime?          @map("cancellation_requested_at") @db.Timestamptz(6)
+  cancellationReason      String?            @map("cancellation_reason")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   employment Employment         @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_employment")
   leaveType  LeaveType          @relation(fields: [tenantId, leaveTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_type")
   balance    LeaveBalance?      @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_balance")
+  document   EmployeeDocument?  @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_requests_document")
   days       LeaveRequestDay[]
   entries    LeaveLedgerEntry[]
 

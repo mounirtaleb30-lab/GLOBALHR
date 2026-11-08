@@ -11,6 +11,7 @@ import type {
   updateLeaveTypeSchema,
   updateWorkScheduleSchema,
 } from '@ghr/contracts';
+import { type LeavePolicyState, leavePolicyIssues } from '@ghr/contracts';
 import { Prisma, type TenantTransaction } from '@ghr/database';
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
@@ -18,9 +19,12 @@ import { recordUserAudit } from '../../core/audit/tenant-audit.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { ConflictError, ResourceNotFoundError } from '../../core/errors/domain-error.js';
+import { violation } from '../employee/index.js';
 
 const labelsOf = (v: Prisma.JsonValue) => v as Record<string, string>;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+const num = (d: Prisma.Decimal | null) => (d === null ? null : Number(d));
 
 export const toLeaveType = (t: Prisma.LeaveTypeGetPayload<object>): LeaveType => ({
   id: t.id,
@@ -34,7 +38,75 @@ export const toLeaveType = (t: Prisma.LeaveTypeGetPayload<object>): LeaveType =>
   allowHalfDays: t.allowHalfDays,
   countryCode: t.countryCode,
   isActive: t.isActive,
+  accrualMethod: t.accrualMethod,
+  annualEntitlement: num(t.annualEntitlement),
+  accrualFrom: t.accrualFrom ? iso(t.accrualFrom) : null,
+  seniority:
+    t.seniorityStepYears !== null && t.seniorityStepDays !== null && t.seniorityMaxDays !== null
+      ? {
+          stepYears: t.seniorityStepYears,
+          stepDays: Number(t.seniorityStepDays),
+          maxDays: Number(t.seniorityMaxDays),
+        }
+      : null,
+  carryOverMaxDays: Number(t.carryOverMaxDays),
+  carryOverExpiryMonths: t.carryOverExpiryMonths,
+  requiresDocument: t.requiresDocument,
+  documentTypeId: t.documentTypeId,
 });
+
+type PolicyInput = Partial<
+  Pick<
+    z.infer<typeof createLeaveTypeSchema>,
+    | 'accrualMethod'
+    | 'annualEntitlement'
+    | 'accrualFrom'
+    | 'seniority'
+    | 'carryOverMaxDays'
+    | 'carryOverExpiryMonths'
+    | 'requiresDocument'
+    | 'documentTypeId'
+  >
+>;
+
+/** Champs de règle (API) → colonnes ; seuls les champs fournis sont écrits */
+function policyColumns(p: PolicyInput) {
+  return {
+    ...(p.accrualMethod !== undefined && { accrualMethod: p.accrualMethod }),
+    ...(p.annualEntitlement !== undefined && { annualEntitlement: p.annualEntitlement }),
+    ...(p.accrualFrom !== undefined && {
+      accrualFrom: p.accrualFrom ? new Date(`${p.accrualFrom}T00:00:00.000Z`) : null,
+    }),
+    ...(p.seniority !== undefined && {
+      seniorityStepYears: p.seniority?.stepYears ?? null,
+      seniorityStepDays: p.seniority?.stepDays ?? null,
+      seniorityMaxDays: p.seniority?.maxDays ?? null,
+    }),
+    ...(p.carryOverMaxDays !== undefined && { carryOverMaxDays: p.carryOverMaxDays }),
+    ...(p.carryOverExpiryMonths !== undefined && {
+      carryOverExpiryMonths: p.carryOverExpiryMonths,
+    }),
+    ...(p.requiresDocument !== undefined && { requiresDocument: p.requiresDocument }),
+    ...(p.documentTypeId !== undefined && { documentTypeId: p.documentTypeId }),
+  };
+}
+
+/** Règle complète cohérente et type de justificatif existant (avant toute écriture) */
+async function assertPolicy(tx: TenantTransaction, state: LeavePolicyState) {
+  const issues = leavePolicyIssues(state);
+  if (issues.length > 0) {
+    throw violation(
+      'LEAVE_POLICY_INVALID',
+      issues.map((i) => `${i.path}: ${i.message}`).join('; '),
+    );
+  }
+  if (state.documentTypeId) {
+    const type = await tx.documentType.findUnique({ where: { id: state.documentTypeId } });
+    if (!type || !type.isActive) {
+      throw violation('LEAVE_POLICY_INVALID', 'documentTypeId: unknown or inactive document type');
+    }
+  }
+}
 
 const toSchedule = (s: Prisma.WorkScheduleGetPayload<object>): WorkSchedule => ({
   id: s.id,
@@ -106,28 +178,82 @@ export class LeaveSettingsService {
 
   createLeaveType(input: z.infer<typeof createLeaveTypeSchema>): Promise<LeaveType> {
     const actor = currentTenantActor();
-    return this.db.run((tx) =>
-      conflictOnDuplicate(async () => {
+    const {
+      accrualMethod,
+      annualEntitlement,
+      accrualFrom,
+      seniority,
+      carryOverMaxDays,
+      carryOverExpiryMonths,
+      requiresDocument,
+      documentTypeId,
+      ...base
+    } = input;
+    const policy = {
+      accrualMethod,
+      annualEntitlement,
+      accrualFrom,
+      seniority,
+      carryOverMaxDays,
+      carryOverExpiryMonths,
+      requiresDocument,
+      documentTypeId,
+    };
+    return this.db.run(async (tx) => {
+      await assertPolicy(tx, input);
+      return conflictOnDuplicate(async () => {
         const row = await tx.leaveType.create({
-          data: { ...input, tenantId: actor.tenantId, createdBy: actor.userId },
+          data: {
+            ...base,
+            ...policyColumns(policy),
+            tenantId: actor.tenantId,
+            createdBy: actor.userId,
+          },
         });
         await this.audit(tx, 'leave_type.created', 'leave_type', row.id, input);
         return toLeaveType(row);
-      }, 'A leave type with this code already exists.'),
-    );
+      }, 'A leave type with this code already exists.');
+    });
   }
 
   updateLeaveType(id: string, input: z.infer<typeof updateLeaveTypeSchema>): Promise<LeaveType> {
     const actor = currentTenantActor();
     return this.db.run(async (tx) => {
-      if (!(await tx.leaveType.findUnique({ where: { id }, select: { id: true } }))) {
-        throw new ResourceNotFoundError();
-      }
+      const before = await tx.leaveType.findUnique({ where: { id } });
+      if (!before) throw new ResourceNotFoundError();
+      const {
+        accrualMethod,
+        annualEntitlement,
+        accrualFrom,
+        seniority,
+        carryOverMaxDays,
+        carryOverExpiryMonths,
+        requiresDocument,
+        documentTypeId,
+        ...base
+      } = input;
+      const policy: PolicyInput = Object.fromEntries(
+        Object.entries({
+          accrualMethod,
+          annualEntitlement,
+          accrualFrom,
+          seniority,
+          carryOverMaxDays,
+          carryOverExpiryMonths,
+          requiresDocument,
+          documentTypeId,
+        }).filter(([, v]) => v !== undefined),
+      );
+      // Cohérence vérifiée sur l'état COMPLET après modification
+      await assertPolicy(tx, { ...toLeaveType(before), ...policy });
       const row = await tx.leaveType.update({
         where: { id },
-        data: { ...input, updatedBy: actor.userId },
+        data: { ...base, ...policyColumns(policy), updatedBy: actor.userId },
       });
-      await this.audit(tx, 'leave_type.updated', 'leave_type', id, input);
+      await this.audit(tx, 'leave_type.updated', 'leave_type', id, {
+        before: toLeaveType(before),
+        changes: input,
+      });
       return toLeaveType(row);
     });
   }

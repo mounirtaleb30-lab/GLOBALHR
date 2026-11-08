@@ -267,15 +267,27 @@ function EmployeePicker({ id, onPick }: { id: string; onPick: (e: EmployeeSummar
 }
 
 /** Soldes d'un collaborateur et écriture manuelle (acquisition, report, régularisation) */
-function BalancesDialog({ employee, onClose }: { employee: EmployeeSummary; onClose: () => void }) {
+export interface BalancesTarget {
+  employeeId: string;
+  employmentId: string;
+  displayName: string;
+}
+
+export function BalancesDialog({
+  employee,
+  onClose,
+}: {
+  employee: BalancesTarget;
+  onClose: () => void;
+}) {
   const t = useTranslations('leave');
   const tc = useTranslations('common');
   const label = useLabel();
   const errorMessage = useApiErrorMessage();
   const queryClient = useQueryClient();
   const balances = useQuery({
-    queryKey: leaveKeys.balances(employee.id),
-    queryFn: () => leaveApi.balances(employee.id),
+    queryKey: leaveKeys.balances(employee.employeeId),
+    queryFn: () => leaveApi.balances(employee.employeeId),
   });
   const types = useQuery({ queryKey: leaveKeys.types, queryFn: leaveApi.types });
   const tracked = types.data?.filter((x) => x.isActive && x.tracksBalance) ?? [];
@@ -293,7 +305,7 @@ function BalancesDialog({ employee, onClose }: { employee: EmployeeSummary; onCl
   const adjust = useMutation({
     mutationFn: () =>
       leaveApi.adjust({
-        employmentId: employee.employment!.id,
+        employmentId: employee.employmentId,
         leaveTypeId: typeId,
         year: d.year,
         entryType: d.entryType,
@@ -322,7 +334,7 @@ function BalancesDialog({ employee, onClose }: { employee: EmployeeSummary; onCl
         )}
         {balances.data && (
           <BalancesList
-            balances={balances.data.filter((b) => b.employmentId === employee.employment?.id)}
+            balances={balances.data.filter((b) => b.employmentId === employee.employmentId)}
           />
         )}
         <form
@@ -467,7 +479,14 @@ function HrDesk() {
         />
       )}
       {picked && mode === 'balances' && (
-        <BalancesDialog employee={picked} onClose={() => setMode(null)} />
+        <BalancesDialog
+          employee={{
+            employeeId: picked.id,
+            employmentId: picked.employment!.id,
+            displayName: picked.displayName,
+          }}
+          onClose={() => setMode(null)}
+        />
       )}
     </Card>
   );

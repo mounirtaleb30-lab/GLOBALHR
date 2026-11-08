@@ -7,43 +7,17 @@
 import 'reflect-metadata';
 import { ErrorCode } from '@ghr/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/bootstrap/create-app.js';
 import { Browser, createPlatformAccount, enrollAndSignIn, platformDb } from './platform-helpers.js';
-import {
-  addDays,
-  assign,
-  createRole,
-  inviteAndActivate,
-  tenantSignIn,
-  tenantWithAdmin,
-} from './tenant-helpers.js';
+import { L, O, S, W, fr, leaveHelpers, plus, request_, rule } from './leave-helpers.js';
+import { addDays } from './tenant-helpers.js';
 import { testConfig } from './test-config.js';
 
 let app: NestExpressApplication;
 let superadmin: Browser;
 const platform = platformDb();
-const O = '/api/v1/organization';
-const E = '/api/v1/employees';
-const L = '/api/v1/leave';
-const S = '/api/v1/leave/settings';
-const W = '/api/v1/workflow';
-const fr = (v: string) => ({ fr: v });
-
-/** Lundi d'une semaine future (au moins 7 jours plus tard), même année si possible */
-function futureMonday(weeksAhead = 2): string {
-  const d = new Date(`${addDays(7 * weeksAhead)}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
-}
-const plus = (iso: string, n: number) =>
-  new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-
-const rule = (res: request.Response) => {
-  expect(res.status, res.text).toBe(422);
-  return (JSON.parse(res.text) as { errors?: { code: string }[] }).errors?.[0]?.code;
-};
+const { user, world, leaveWorkflow } = leaveHelpers(() => ({ app, superadmin }));
 
 beforeAll(async () => {
   app = await createApp(testConfig());
@@ -55,154 +29,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await platform.$disconnect();
-});
-
-type Tenant = Awaited<ReturnType<typeof tenantWithAdmin>>;
-
-async function user(t: Tenant, permissions: string[], scopes: object[], linkTo?: string) {
-  const account = await inviteAndActivate(app, t.browser, t.slug);
-  if (linkTo)
-    await t.browser.send('patch', `${E}/${linkTo}`, { userId: account.userId }).expect(200);
-  if (permissions.length) {
-    const role = await createRole(t.browser, permissions);
-    await assign(t.browser, account.userId, role.id, scopes);
-  }
-  const session = new Browser(app);
-  await tenantSignIn(session, account);
-  return { session, userId: account.userId };
-}
-
-/**
- * Société MA01 (Maroc), horaire par défaut lundi → vendredi, calendrier marocain avec un jour
- * férié le mercredi de la semaine de test ; Alice (manager) → Bob ; types CP (décompté), MAL
- * (maladie, jours calendaires), JOUR (journées entières seulement)
- */
-async function world() {
-  const t = await tenantWithAdmin(app, superadmin);
-  const monday = futureMonday();
-  const company = (
-    await t.browser
-      .send('post', `${O}/companies`, {
-        code: 'MA01',
-        legalName: 'MA01 SA',
-        countryCode: 'MA',
-        currencyCode: 'MAD',
-        timezone: 'UTC',
-        validFrom: addDays(-800),
-      })
-      .expect(201)
-  ).body.id as string;
-  await t.browser
-    .send('post', `${S}/schedules`, {
-      code: 'STD',
-      labels: fr('Standard'),
-      days: [1, 1, 1, 1, 1, 0, 0],
-      isDefault: true,
-    })
-    .expect(201);
-  const calendar = (
-    await t.browser
-      .send('post', `${S}/calendars`, {
-        code: 'MA',
-        labels: fr('Maroc'),
-        countryCode: 'MA',
-        isDefault: true,
-      })
-      .expect(201)
-  ).body.id as string;
-  await t.browser
-    .send('post', `${S}/calendars/${calendar}/holidays`, {
-      date: plus(monday, 2),
-      labels: fr('Fête'),
-    })
-    .expect(201);
-  const type = async (body: object) =>
-    (await t.browser.send('post', `${S}/types`, body).expect(201)).body.id as string;
-  const types = {
-    CP: await type({
-      code: 'CP',
-      labels: fr('Congés payés'),
-      category: 'ANNUAL',
-      tracksBalance: true,
-    }),
-    MAL: await type({
-      code: 'MAL',
-      labels: fr('Maladie'),
-      category: 'SICK',
-      countMethod: 'CALENDAR_DAYS',
-    }),
-    JOUR: await type({
-      code: 'JOUR',
-      labels: fr('Jour entier'),
-      category: 'EXCEPTIONAL',
-      allowHalfDays: false,
-    }),
-  };
-  const hire = async (firstName: string, extra: object = {}) => {
-    const res = await t.browser
-      .send('post', E, {
-        firstName,
-        lastName: 'Test',
-        companyId: company,
-        hireDate: addDays(-400),
-        ...extra,
-      })
-      .expect(201);
-    return { id: res.body.id as string, employmentId: res.body.employments[0].id as string };
-  };
-  const alice = await hire('Alice');
-  const bob = await hire('Bob', { assignment: { managerEmploymentId: alice.employmentId } });
-  return { t, company, calendar, monday, types, alice, bob, hire };
-}
-
-async function leaveWorkflow(t: Tenant) {
-  const created = await t.browser
-    .send('post', `${W}/definitions`, {
-      code: 'CONGES',
-      labels: fr('Congés'),
-      subjectType: 'LEAVE_REQUEST',
-    })
-    .expect(201);
-  const id = created.body.id as string;
-  await t.browser
-    .send('put', `${W}/definitions/${id}/draft`, {
-      graph: {
-        nodes: [
-          { key: 'start', type: 'start', labels: fr('Début') },
-          {
-            key: 'manager',
-            type: 'approval',
-            labels: fr('Manager'),
-            approvers: [{ type: 'SUBJECT_MANAGER', level: 1 }],
-            mode: 'ANY',
-          },
-          { key: 'ok', type: 'end', result: 'APPROVED', labels: fr('OK') },
-          { key: 'ko', type: 'end', result: 'REJECTED', labels: fr('KO') },
-        ],
-        transitions: [
-          { from: 'start', to: 'manager' },
-          { from: 'manager', to: 'ok', outcome: 'APPROVED' },
-          { from: 'manager', to: 'ko', outcome: 'REJECTED' },
-        ],
-      },
-    })
-    .expect(200);
-  await t.browser.send('post', `${W}/definitions/${id}/publish`).expect(200);
-  await t.browser.send('patch', `${W}/definitions/${id}`, { isActive: true }).expect(200);
-}
-
-const request_ = (
-  employmentId: string,
-  leaveTypeId: string,
-  startDate: string,
-  endDate: string,
-  extra: object = {},
-) => ({
-  employmentId,
-  leaveTypeId,
-  startDate,
-  endDate,
-  ...extra,
 });
 
 describe('Référentiels', () => {
@@ -610,6 +436,12 @@ describe('Calendrier d’équipe et visibilité', () => {
       B.t.browser.send('get', `${L}/requests/${absence.body.id}`),
       B.t.browser.send('post', `${L}/requests/${absence.body.id}/withdraw`),
       B.t.browser.send('post', `${L}/requests/${absence.body.id}/cancel`, {}),
+      B.t.browser.send('post', `${L}/requests/${absence.body.id}/cancellation-request`, {
+        reason: 'x',
+      }),
+      B.t.browser.binary('post', `${L}/requests/${absence.body.id}/document`, Buffer.from('%PDF'), {
+        'X-File-Name': 'x.pdf',
+      }),
       B.t.browser.send('get', `${L}/balances?employeeId=${A.bob.id}`),
       B.t.browser.send(
         'post',

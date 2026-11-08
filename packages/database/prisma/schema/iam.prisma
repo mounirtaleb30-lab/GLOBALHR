@@ -22,6 +22,15 @@ enum AssignmentStatus {
   @@schema("public")
 }
 
+/// Origine d'une attribution : par un administrateur, ou automatique (libre-service du
+/// collaborateur, accordé quand son compte est relié à son dossier — ADR-060)
+enum AssignmentOrigin {
+  MANUAL
+  EMPLOYEE_LINK
+
+  @@schema("public")
+}
+
 enum ScopeType {
   TENANT
   COUNTRY
@@ -197,6 +206,7 @@ model UserRoleAssignment {
   status             AssignmentStatus @default(ACTIVE)
   /// Workflow d'approbation (double validation), s'il y en a un
   workflowInstanceId String?          @map("workflow_instance_id") @db.Uuid
+  origin             AssignmentOrigin @default(MANUAL)
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdBy          String?          @map("created_by") @db.Uuid

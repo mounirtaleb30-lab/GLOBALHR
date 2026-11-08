@@ -117,6 +117,43 @@ export const WORKFLOW_SUBJECTS = {
       },
     },
   },
+  LEAVE_CANCELLATION: {
+    labels: {
+      fr: 'Annulation d’une absence validée',
+      en: 'Cancellation of an approved absence',
+      ar: 'إلغاء غياب معتمد',
+    },
+    variables: {
+      days: {
+        type: 'number',
+        labels: { fr: 'Durée (jours)', en: 'Duration (days)', ar: 'المدة (أيام)' },
+      },
+      leaveTypeCode: {
+        type: 'string',
+        labels: { fr: 'Code du type de congé', en: 'Leave type code', ar: 'رمز نوع الإجازة' },
+      },
+      category: {
+        type: 'string',
+        labels: {
+          fr: 'Catégorie (ANNUAL, SICK, EXCEPTIONAL, UNPAID, RECOVERY, AUTHORIZATION)',
+          en: 'Category (ANNUAL, SICK, EXCEPTIONAL, UNPAID, RECOVERY, AUTHORIZATION)',
+          ar: 'الفئة',
+        },
+      },
+      daysBeforeStart: {
+        type: 'number',
+        labels: {
+          fr: 'Jours restant avant le début',
+          en: 'Days left before start',
+          ar: 'الأيام المتبقية قبل البداية',
+        },
+      },
+      companyCode: {
+        type: 'string',
+        labels: { fr: 'Code de la société', en: 'Company code', ar: 'رمز الشركة' },
+      },
+    },
+  },
 } as const satisfies Record<string, WorkflowSubjectDefinition>;
 
 export type WorkflowSubjectType = keyof typeof WORKFLOW_SUBJECTS;

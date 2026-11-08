@@ -27,6 +27,8 @@ export const workerEnvSchema = z.object({
   WORKER_ORG_CLOSURE_INTERVAL_MS: z.coerce.number().int().min(10_000).default(600_000),
   /** Retrait des accès des collaborateurs sortis (ADR-054) */
   WORKER_LEAVERS_INTERVAL_MS: z.coerce.number().int().min(10_000).default(3_600_000),
+  /** Acquisition des congés, clôture annuelle et expiration des reports (ADR-059) */
+  WORKER_LEAVE_ACCRUAL_INTERVAL_MS: z.coerce.number().int().min(10_000).default(3_600_000),
   REDIS_URL: optionalUrl,
 });
 

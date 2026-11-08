@@ -1,5 +1,7 @@
 import {
+  accrualRunSchema,
   balanceAdjustmentSchema,
+  cancellationRequestSchema,
   createHolidayCalendarSchema,
   createHolidaySchema,
   createLeaveTypeSchema,
@@ -34,11 +36,22 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { RequiresModule, TenantAccess } from '../../core/auth/access.decorators.js';
+import { binaryBody, rawBody, uploadedFileName } from '../../core/files/raw-body.js';
 import { openApiSchema } from '../../core/openapi/zod-openapi.js';
+import { EmployeeModule } from '../employee/index.js';
 import { WorkflowModule } from '../workflow/index.js';
 import { LeaveRequestsService } from './leave-requests.service.js';
 import { LeaveSettingsService } from './leave-settings.service.js';
@@ -244,6 +257,50 @@ export class LeaveController {
     return this.requests.cancel(id, body.comment);
   }
 
+  @Post('requests/:id/cancellation-request')
+  @HttpCode(200)
+  @TenantAccess()
+  @ApiOperation({
+    summary:
+      'Demande l’annulation de son absence validée, pas encore commencée ' +
+      '(circuit « Annulation d’une absence validée »)',
+  })
+  @ApiOkResponse({ schema: openApiSchema(leaveRequestSchema) })
+  requestCancellation(
+    @Param('id', uuid) id: string,
+    @Body({ schema: cancellationRequestSchema }) body: z.infer<typeof cancellationRequestSchema>,
+  ) {
+    return this.requests.requestCancellation(id, body.reason);
+  }
+
+  @Post('requests/:id/document')
+  @HttpCode(200)
+  @TenantAccess()
+  @ApiOperation({
+    summary:
+      'Dépose le justificatif d’une absence (document C3 du dossier : type réel contrôlé, ' +
+      'antivirus, stockage chiffré). Corps binaire ; nom dans l’en-tête X-File-Name',
+  })
+  @ApiConsumes('application/octet-stream')
+  @ApiBody(binaryBody)
+  @ApiOkResponse({ schema: openApiSchema(leaveRequestSchema) })
+  attachDocument(@Param('id', uuid) id: string, @Req() req: Request) {
+    return this.requests.attachDocument(id, rawBody(req), uploadedFileName(req));
+  }
+
+  @Post('accruals/run')
+  @HttpCode(200)
+  @TenantAccess('leave.settings:manage')
+  @ApiOperation({
+    summary:
+      'Calcule les droits maintenant : acquisitions dues, clôture annuelle, expiration des ' +
+      'reports (aussi fait chaque heure par le worker ; idempotent)',
+  })
+  @ApiOkResponse({ schema: openApiSchema(accrualRunSchema) })
+  runAccruals() {
+    return this.requests.runAccruals();
+  }
+
   @Get('balances')
   @TenantAccess()
   @ApiOkResponse({ schema: openApiSchema(z.array(leaveBalanceSchema)) })
@@ -271,8 +328,11 @@ export class LeaveController {
 }
 
 @Module({
-  imports: [WorkflowModule],
+  imports: [WorkflowModule, EmployeeModule],
   controllers: [LeaveSettingsController, LeaveController],
   providers: [LeaveSettingsService, LeaveRequestsService],
+  exports: [LeaveRequestsService],
 })
 export class LeaveModule {}
+
+export { LeaveRequestsService };

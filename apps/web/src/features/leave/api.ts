@@ -1,14 +1,16 @@
-import type {
-  BalanceAdjustment,
-  HolidayCalendar,
-  LeaveBalance,
-  LeaveCalendar,
-  LeavePreview,
-  LeaveRequestDto,
-  LeaveRequestInput,
-  LeaveType,
-  MyLeave,
-  WorkSchedule,
+import {
+  type AccrualRun,
+  type BalanceAdjustment,
+  FILE_NAME_HEADER,
+  type HolidayCalendar,
+  type LeaveBalance,
+  type LeaveCalendar,
+  type LeavePreview,
+  type LeaveRequestDto,
+  type LeaveRequestInput,
+  type LeaveType,
+  type MyLeave,
+  type WorkSchedule,
 } from '@ghr/contracts';
 import { api, query } from '@/lib/api-client';
 
@@ -32,8 +34,8 @@ export interface EstablishmentLeaveSettings {
 export const leaveKeys = {
   me: ['tenant', 'leave', 'me'] as const,
   types: ['tenant', 'leave', 'types'] as const,
-  requests: (view: string, status: string, cursor?: string) =>
-    ['tenant', 'leave', 'requests', view, status, cursor ?? ''] as const,
+  requests: (view: string, status: string, employeeId?: string) =>
+    ['tenant', 'leave', 'requests', view, status, employeeId ?? ''] as const,
   preview: (input: object) => ['tenant', 'leave', 'preview', input] as const,
   calendar: (from: string, to: string) => ['tenant', 'leave', 'calendar', from, to] as const,
   balances: (employeeId: string) => ['tenant', 'leave', 'balances', employeeId] as const,
@@ -49,10 +51,22 @@ export const leaveApi = {
     api<LeavePreview>(`${L}/requests/preview`, { method: 'POST', body }),
   create: (body: LeaveRequestInput) =>
     api<LeaveRequestDto>(`${L}/requests`, { method: 'POST', body }),
-  requests: (view: 'mine' | 'team', status: string, cursor?: string) =>
+  requests: (view: 'mine' | 'team', status: string, employeeId?: string, cursor?: string) =>
     api<Page<LeaveRequestDto>>(
-      `${L}/requests${query({ view, status: status || undefined, cursor, limit: 25 })}`,
+      `${L}/requests${query({ view, status: status || undefined, employeeId, cursor, limit: 25 })}`,
     ),
+  requestCancellation: (id: string, reason: string) =>
+    api<LeaveRequestDto>(`${L}/requests/${id}/cancellation-request`, {
+      method: 'POST',
+      body: { reason },
+    }),
+  attachDocument: (id: string, file: File) =>
+    api<LeaveRequestDto>(`${L}/requests/${id}/document`, {
+      method: 'POST',
+      file,
+      headers: { [FILE_NAME_HEADER]: encodeURIComponent(file.name) },
+    }),
+  runAccruals: () => api<AccrualRun>(`${L}/accruals/run`, { method: 'POST' }),
   withdraw: (id: string) =>
     api<LeaveRequestDto>(`${L}/requests/${id}/withdraw`, { method: 'POST' }),
   cancel: (id: string, comment?: string) =>

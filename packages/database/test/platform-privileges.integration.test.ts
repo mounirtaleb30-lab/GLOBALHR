@@ -6,7 +6,9 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { TENANT_A, createPool, inTenant, pgErrorCode } from './helpers.js';
+import { runDataMigrations } from '../seeds/data-migrations.js';
+import { createPrismaClient } from '../src/client.js';
+import { TENANT_A, createPool, inTenant, pgErrorCode, testDatabaseUrl } from './helpers.js';
 
 let platform: pg.Pool;
 let app: pg.Pool;
@@ -126,6 +128,8 @@ describe('ghr_app (application tenant) n’a accès à AUCUNE donnée d’admini
     'platform_recovery_codes',
     'platform_audit_logs',
     'platform_settings',
+    'catalog_sync_state',
+    'data_migrations',
     'clients',
   ])('lecture de platform.%s refusée', async (table) => {
     expect(await pgErrorCode(app.query(`SELECT 1 FROM platform."${table}" LIMIT 1`))).toBe('42501');
@@ -134,6 +138,72 @@ describe('ghr_app (application tenant) n’a accès à AUCUNE donnée d’admini
   it('conserve la lecture des référentiels et du statut des tenants', async () => {
     expect((await app.query('SELECT 1 FROM platform.tenants LIMIT 1')).rowCount).toBe(1);
     expect((await app.query('SELECT 1 FROM platform.countries LIMIT 1')).rowCount).toBe(1);
+  });
+});
+
+describe('État de synchronisation du catalogue (pnpm db:sync)', () => {
+  it('n’est accessible qu’au propriétaire : ni SuperAdmin, ni application, ni worker', async () => {
+    const worker = createPool('worker');
+    try {
+      for (const pool of [platform, app, worker]) {
+        expect(await pgErrorCode(pool.query('SELECT 1 FROM platform.catalog_sync_state'))).toBe(
+          '42501',
+        );
+        expect(await pgErrorCode(pool.query('SELECT 1 FROM platform.data_migrations'))).toBe(
+          '42501',
+        );
+        expect(
+          await pgErrorCode(
+            pool.query(`UPDATE platform.catalog_sync_state SET fingerprint = repeat('0', 64)`),
+          ),
+        ).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+  });
+
+  it('tient une seule ligne et une empreinte SHA-256 hexadécimale (CHECK)', async () => {
+    const client = await owner.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SAVEPOINT s');
+      expect(
+        await pgErrorCode(
+          client.query(
+            `INSERT INTO platform.catalog_sync_state (id, fingerprint) VALUES (2, repeat('a', 64))`,
+          ),
+        ),
+      ).toBe('23514');
+      await client.query('ROLLBACK TO SAVEPOINT s');
+      expect(
+        await pgErrorCode(
+          client.query(
+            `INSERT INTO platform.catalog_sync_state (id, fingerprint) VALUES (1, 'pas-une-empreinte')
+             ON CONFLICT (id) DO UPDATE SET fingerprint = excluded.fingerprint`,
+          ),
+        ),
+      ).toBe('23514');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+});
+
+describe('Reprises de données ponctuelles', () => {
+  it('ne sont exécutées qu’une fois par base (enregistrées)', async () => {
+    const prisma = createPrismaClient({ connectionString: testDatabaseUrl('owner'), poolMax: 2 });
+    try {
+      await owner.query(
+        `DELETE FROM platform.data_migrations WHERE name = '20261108_employee_self_service'`,
+      );
+      const first = await runDataMigrations(prisma);
+      expect(first.map((m) => m.name)).toContain('20261108_employee_self_service');
+      expect(await runDataMigrations(prisma)).toEqual([]);
+    } finally {
+      await prisma.$disconnect();
+    }
   });
 });
 

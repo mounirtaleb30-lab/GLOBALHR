@@ -474,7 +474,12 @@
       "LEAVE_APPROVAL_REQUIRED": "لا توجد دورة موافقة نشطة للإجازات: وحده المسيّر يمكنه تسجيل هذا الغياب.",
       "LEAVE_NOT_CANCELLABLE": "لم يعد من الممكن سحب هذا الطلب أو إلغاؤه في حالته الحالية.",
       "HALF_DAY_INVALID": "أنصاف أيام غير متسقة أو غير مسموح بها لهذا النوع من الإجازات.",
-      "BALANCE_NOT_TRACKED": "لا يُخصم هذا النوع من الإجازات من رصيد."
+      "BALANCE_NOT_TRACKED": "لا يُخصم هذا النوع من الإجازات من رصيد.",
+      "LEAVE_POLICY_INVALID": "قاعدة غير متسقة: تحقق من الحق السنوي وتاريخ البداية والأقدمية والترحيل والمبرر.",
+      "LEAVE_DOCUMENT_NOT_ALLOWED": "لا يتضمن هذا النوع من الإجازات مبررًا.",
+      "LEAVE_CANCELLATION_PENDING": "يوجد بالفعل طلب إلغاء قيد المعالجة لهذا الغياب.",
+      "LEAVE_ALREADY_STARTED": "بدأ الغياب: اطلب إلغاءه من مصلحة الموارد البشرية.",
+      "CANCELLATION_APPROVAL_REQUIRED": "لا توجد دورة موافقة نشطة للإلغاءات: اطلب الإلغاء من مصلحة الموارد البشرية."
     }
   },
   "tenantLogin": {
@@ -620,7 +625,9 @@
     "pendingApproval": "أُحيل الإسناد على المصادقة: لا يمنح أي صلاحية قبل قبوله.",
     "rejectedNoApprover": "رُفض الإسناد: لا يوجد مصادق متاح في دائرة المصادقة.",
     "status_PENDING_APPROVAL": "في انتظار المصادقة",
-    "status_REJECTED": "مرفوض"
+    "status_REJECTED": "مرفوض",
+    "automatic": "تلقائي",
+    "automaticHelp": "أُسند تلقائيًا عند ربط الحساب بملف الموظف (خدمة ذاتية: ملفه وإجازاته). قابل للسحب."
   },
   "roles": {
     "title": "الأدوار والصلاحيات",
@@ -1017,7 +1024,8 @@
       "JOBS": "المسميات الوظيفية",
       "CONTRACT_TYPES": "أنواع العقود",
       "TERMINATION_REASONS": "أسباب المغادرة",
-      "DOCUMENT_TYPES": "أنواع الوثائق"
+      "DOCUMENT_TYPES": "أنواع الوثائق",
+      "LEAVE_BALANCES": "أرصدة الإجازات (استرجاع)"
     },
     "template": "تنزيل النموذج",
     "file": "الملف",
@@ -1063,7 +1071,12 @@
       "fixed_term": "محدد المدة (نعم / لا)",
       "country_code": "البلد (الرمز، فارغ: جميع البلدان)",
       "default_confidentiality": "درجة السرية الافتراضية: C1 أو C2 أو C3",
-      "requires_expiry": "انتهاء الصلاحية إلزامي (نعم / لا)"
+      "requires_expiry": "انتهاء الصلاحية إلزامي (نعم / لا)",
+      "leave_type_code": "رمز نوع الإجازة (يُخصم من رصيد)",
+      "year": "سنة الرصيد (YYYY)",
+      "entry_type": "ACCRUAL أو CARRY_OVER أو ADJUSTMENT",
+      "days": "الأيام، بأنصاف الأيام؛ قيمة سالبة للخصم (مثال: 4.5)",
+      "comment": "مبرر القيد"
     },
     "fileErrors": {
       "UNKNOWN_COLUMN": "عمود غير معروف",
@@ -1709,7 +1722,8 @@
     "subjects": {
       "ROLE_ASSIGNMENT": "إسناد دور",
       "EMPLOYEE_MOVEMENT": "تنقل موظف",
-      "LEAVE_REQUEST": "طلب إجازة"
+      "LEAVE_REQUEST": "طلب إجازة",
+      "LEAVE_CANCELLATION": "إلغاء غياب معتمد"
     },
     "enums": {
       "instance": {
@@ -1970,7 +1984,22 @@
     "effectiveDate": "تاريخ السريان",
     "comment": "المبرر",
     "adjust": "تسجيل القيد",
-    "adjusted": "سُجّل القيد."
+    "adjusted": "سُجّل القيد.",
+    "automatic": "تلقائي",
+    "documentMissing": "المبرر غير مقدم",
+    "documentProvided": "المبرر مقدم",
+    "attachDocument": "إرفاق المبرر",
+    "documentUploading": "جارٍ الإرسال…",
+    "documentAttached": "سُجّل المبرر (سري، في الملف).",
+    "cancellationPending": "طُلب الإلغاء",
+    "requestCancellation": "طلب الإلغاء",
+    "cancellationTitle": "طلب إلغاء الغياب",
+    "cancellationIntro": "يمر الطلب عبر دورة الموافقة؛ ولا تُعاد الأيام إلا بعد الموافقة.",
+    "cancellationReason": "السبب",
+    "cancellationSubmit": "إرسال الطلب",
+    "cancellationSent": "أُرسل طلب الإلغاء.",
+    "employeeCard": "الإجازات",
+    "employeeRequests": "الغيابات"
   },
   "leaveSettings": {
     "title": "إعدادات الإجازات",
@@ -2072,6 +2101,45 @@
       "calendar": "العطل الرسمية",
       "useDefault": "الجدول الافتراضي",
       "useCountryDefault": "التقويم الافتراضي للبلد"
+    },
+    "policy": {
+      "title": "الاكتساب والترحيل",
+      "method": "اكتساب الحقوق",
+      "methods": {
+        "NONE": "يدوي (قيود الموارد البشرية)",
+        "MONTHLY": "شهري، بالتناسب",
+        "ANNUAL": "سنوي، في فاتح يناير"
+      },
+      "annual": "الحق السنوي (أيام)",
+      "annualHint": "بأنصاف الأيام، قبل الأقدمية (مثال: 18).",
+      "from": "الاكتساب ابتداءً من",
+      "fromHint": "لا اكتساب تلقائي قبل هذا التاريخ.",
+      "seniority": "علاوة الأقدمية",
+      "stepYears": "كل (سنوات)",
+      "stepDays": "أيام إضافية",
+      "maxDays": "الحد الأقصى (أيام)",
+      "carryMax": "الترحيل الأقصى (أيام)",
+      "carryMaxHint": "عند الإقفال السنوي؛ وينقضي الباقي (0: بلا ترحيل).",
+      "expiry": "الأيام المرحّلة تؤخذ قبل",
+      "expiryHint": "بعد ذلك تنقضي الأيام المرحّلة غير المأخوذة.",
+      "noExpiry": "بلا حد",
+      "endOf": "نهاية {month}",
+      "documentTitle": "المبرر",
+      "documentType": "نوع الوثيقة",
+      "documentHint": "يُودع في الملف بسرية C3 (مثال: شهادة طبية).",
+      "noDocument": "بلا مبرر",
+      "requiresDocument": "المبرر إلزامي",
+      "badge": "{days, number} ي / سنة · {method}",
+      "carryBadge": "ترحيل ≤ {days, number} ي",
+      "documentRequired": "المبرر إلزامي",
+      "documentOptional": "المبرر اختياري"
+    },
+    "accruals": {
+      "title": "احتساب الحقوق",
+      "intro": "الاكتسابات المستحقة، والإقفال السنوي (الترحيل وانقضاء الفائض)، وانقضاء الأيام المرحّلة. يُجرى الاحتساب كل ساعة؛ ولا يُقيَّد الشهر نفسه مرتين أبدًا.",
+      "run": "الاحتساب الآن",
+      "running": "جارٍ الاحتساب…",
+      "done": "{entries, plural, =0 {الحقوق محدّثة بالفعل.} other {# قيد}} — مكتسب {accrued, number} ي، مرحّل {carried, number} ي، منقضٍ {expired, number} ي."
     }
   }
 }

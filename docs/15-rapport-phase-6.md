@@ -470,7 +470,7 @@ Validez-vous l'incrément 6.5 ? Il complète le socle « Core HR » (organisatio
 
 ## Incrément 6.6 — Congés et absences, socle (T5-10)
 
-> Date : 2026-11-08 — Statut : **soumis à validation**.
+> Date : 2026-11-08 — Statut : **validé** (2026-11-08), avec demande de mise à jour automatique de la base Aiven (ADR-058).
 
 ### 1. Synthèse
 
@@ -568,3 +568,102 @@ Toutes les vérifications passent : lint, typecheck, dépendances et formatage. 
 ### 8. Décision attendue
 
 Validez-vous l'incrément 6.6 ? Si oui, l'incrément 6.7 complète les congés : acquisition, report et expiration automatiques, arrêts maladie avec justificatif, demande d'annulation par le collaborateur, import des soldes, onglet Congés de la fiche collaborateur.
+
+---
+
+## Incrément 6.7 — Congés et absences, suite (T5-10)
+
+> Date : 2026-11-08 — Statut : **soumis à validation**.
+
+### 1. Synthèse
+
+Les congés fonctionnent désormais de bout en bout, sans écriture manuelle des RH :
+- **Acquisition automatique** des droits, réglée par type de congé : mensuelle au prorata des jours d'emploi, ou annuelle au 1er janvier. S'y ajoute un **bonus d'ancienneté** par paliers, plafonné.
+- **Clôture annuelle** : le disponible est reporté dans la limite d'un plafond, le surplus expire. Les jours reportés **expirent** s'ils ne sont pas pris avant une échéance (par exemple fin mars).
+- Le calcul tourne **chaque heure** dans le worker et peut être lancé à la demande. Il ne crédite **jamais deux fois** le même mois : la base de données le garantit.
+- **Arrêts maladie avec justificatif** : le certificat est déposé par le collaborateur ou les RH, toujours en confidentialité C3, avec les mêmes contrôles que la GED. Le manager voit qu'il est fourni, **sans y accéder**.
+- **Demande d'annulation par le collaborateur** d'une absence validée qui n'a pas commencé, par un circuit de validation dédié. Les jours sont restitués à l'approbation.
+- **Import des soldes** (reprise des soldes d'un ancien système) et **onglet Congés** sur la fiche collaborateur.
+
+À votre demande, la **base Aiven se met à jour automatiquement** : `pnpm dev` applique d'abord les migrations en attente et synchronise les référentiels (ADR-058). Les deux migrations de cet incrément y sont déjà appliquées.
+
+**584 tests automatisés** sont verts (559 après l'incrément 6.6).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Règles d'acquisition** | Par type décompté : méthode (aucune, mensuelle, annuelle), droit annuel, date de départ, ancienneté (tous les N ans, + X jours, plafond), report maximal, échéance des reports ; cohérence contrôlée à l'identique dans le navigateur et le serveur, et en base | Intégration + E2E |
+| **Acquisition mensuelle** | Chaque mois terminé, au prorata des jours d'emploi (embauche, sortie), arrondi du cumul à la demi-journée : le total annuel est exact (ex. 25 j / an) | Unitaires (15) + intégration |
+| **Clôture annuelle** | Disponible reporté jusqu'au plafond, surplus expiré, dette (solde négatif) reportée ; un second passage ne change rien ; reprise correcte si une demande en attente est refusée après la clôture | Unitaires + intégration |
+| **Expiration des reports** | À l'échéance, les jours reportés non consommés expirent (pris en premier) ; jamais au-delà du disponible | Unitaires + intégration |
+| **Calcul** | Worker chaque heure (module « leave » activé) ; bouton « Calculer maintenant » (droit de paramétrage) ; écritures « automatiques » distinguées dans le détail du solde | Intégration + E2E |
+| **Justificatif** | Type de document associé au type de congé (exigé ou facultatif) ; dépôt depuis la demande ; indicateurs « manquant » / « fourni » ; document au dossier en C3 | Intégration + E2E |
+| **Demande d'annulation** | Circuit « Annulation d'une absence validée » (variables : durée, type, catégorie, jours avant le début, société) ; refus : l'absence reste validée ; approbation : annulée et restituée | Intégration |
+| **Import des soldes** | Nouveau type d'import : société, matricule, type, année, nature, jours, date, justification ; modèle et guide des colonnes | Intégration |
+| **Fiche collaborateur** | Section « Congés » : soldes, absences, saisie RH et écritures sur le solde | E2E |
+| Interface | Paramétrage des règles, justificatifs, annulation ; FR/EN/AR | E2E |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Idempotence en base | Une seule acquisition automatique par solde et par période (index unique) ; clôture et expiration recalculées depuis le grand livre ; passages d'un même tenant sérialisés (verrou) |
+| Grand livre | Toutes les écritures automatiques passent par le grand livre (ajout seul, solde tenu par la base) et sont marquées « automatique » avec leur période |
+| Confidentialité médicale | Justificatif toujours C3 ; sa référence n'est donnée qu'aux détenteurs de la lecture C3 du dossier ; un manager voit seulement « fourni » ; document non supprimable tant qu'il justifie une absence |
+| Contrôles de fichier | Ceux de la GED, sans duplication : type réel, contenu actif PDF, antivirus (échec fermé), chiffrement ; un seul justificatif par demande, même en cas de dépôts simultanés |
+| Séparation des tâches | Demande d'annulation réservée à la personne absente ; validateurs : ni le demandeur ni l'absent (contrôlé à la décision) ; import des soldes et écritures : jamais sur son propre dossier |
+| Licence | Import des soldes refusé si le module Congés n'est pas activé (au dépôt et à chaque ligne) ; le worker ne traite que les tenants dont le module est activé |
+| Journal | Paramétrage des règles (avant / après), calculs (auteur ou SYSTEM), justificatifs, demandes d'annulation, refus, annulations |
+| Base Aiven | Synchronisation sans les données de démonstration, qui écraseraient les réglages SuperAdmin ; table d'état réservée au propriétaire (contrôlé automatiquement) |
+| Isolation | Nouvelles routes vérifiées depuis la session d'un autre client (ISO-05) |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 109 | 157 (+6 : règles, acquisition et clôture dans le temps, calcul à la demande, justificatif, demande d'annulation, import des soldes ; isolation étendue) | — |
+| `@ghr/database` | 29 (+15 : calcul des droits) | 122 (+3 : état de synchronisation) | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 86 | — | — |
+| `@ghr/e2e` | — | — | 33 (+1 : type maladie avec justificatif exigé, calcul des droits, dépôt du certificat, fiche collaborateur) |
+| **Total** | **264** | **287** | **33** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 165 chemins (+3).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Synchronisation automatique | Le stockage de l'empreinte dans un paramètre de base (`ALTER DATABASE … SET`) est refusé à un non-superutilisateur (Aiven comme `ghr_owner`) | Table d'état dédiée, réservée au propriétaire |
+| Performance du calcul | Première version : plusieurs requêtes par collaborateur et par type, soit plus de 10 minutes pour 1 000 collaborateurs vers Aiven | État préchargé en quelques requêtes ; une requête par écriture due seulement |
+| Anniversaire du 29 février | Ancienneté calculée un jour trop tard les années non bissextiles (détecté en relisant les tests unitaires) | Anniversaire au 28 février, comme le moteur d'expressions (ADR-048) |
+| Valeurs de test erronées | Deux valeurs attendues fausses dans mes tests (plafond d'ancienneté) | Corrigées ; le calcul était juste |
+| Outils de test | Réponses des envois binaires lues comme du texte ; un sélecteur E2E trouvait aussi le libellé accessible du bouton de téléchargement | Décodage JSON explicite ; sélecteur exact sur le titre |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Période de solde = année civile pour tous (pas de période de référence par pays, ex. juin → mai) | Selon besoin |
+| Pas de rétroactivité d'un changement de règle sur les mois déjà crédités (correction par écriture manuelle) | — |
+| Acquisition annuelle : une sortie enregistrée après le crédit ne le reprend pas automatiquement | Solde de tout compte (paie) |
+| Pas de règles propres aux arrêts maladie (carence, subrogation, indemnités) | Paie |
+| Pas de notification (e-mail) des validateurs ni du collaborateur | Notifications |
+| L'onglet « Équipe » reste affiché avec un droit limité à soi-même (vide) | Affinage d'interface |
+| Une migration créée pendant une session `pnpm dev` n'est appliquée à Aiven qu'au redémarrage (ou par `pnpm db:sync`, que je lance après chaque migration) | — |
+
+### 7. À faire de votre côté
+
+1. **Redémarrez votre `pnpm dev`** : il passe sur le nouveau script (synchronisation d'Aiven, environ 5 s si rien n'a changé) et le worker démarre le calcul horaire des droits.
+2. Si ce n'est pas fait : activez le module Congés pour vos tenants « admin » et « beta » (SuperAdmin).
+3. Pour essayer :
+   - **Congés → Paramétrage** : sur un type décompté, choisissez « Mensuelle, au prorata », 18 jours par an à partir du 1er janvier, ancienneté (5 ans, +1,5 j, plafond 6 j), report de 5 jours à prendre avant fin mars ; puis « Calculer maintenant » ;
+   - créez un type de document C3 « Certificat médical » (Collaborateurs → Référentiels) et associez-le à un type « Maladie » avec justificatif exigé ;
+   - pour les demandes d'annulation, publiez un workflow sur l'objet « Annulation d'une absence validée ».
+4. Rappels : changer le mot de passe `avnadmin` ; installer MinIO pour les documents (6.4).
+
+### 8. Décision attendue
+
+Validez-vous l'incrément 6.7 ? Il clôt le module Congés et absences (T5-10). D'après le backlog (docs/09), les exigences P0 restantes de la Phase 6 sont la **Paie** (T5-15, avec le pack Maroc T5-17, jalon J5) ; viennent ensuite, en P1, le recrutement (T5-11), la formation (T5-12), la performance (T5-13), les talents (T5-14), la paie avancée (T5-16) et le temps (T5-18). Je vous proposerai le découpage de la paie avant de commencer.

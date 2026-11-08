@@ -134,6 +134,9 @@ function Assignments({ user, self }: { user: UserDetail; self: boolean }) {
                 <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
                   {label(a.role.labels, a.role.code)}
                   {a.role.isPrivileged && <Badge tone="warning">{t('privileged')}</Badge>}
+                  {a.origin === 'EMPLOYEE_LINK' && (
+                    <Badge title={t('automaticHelp')}>{t('automatic')}</Badge>
+                  )}
                   {a.status === 'ACTIVE' ? (
                     <Badge tone={a.active ? 'success' : 'neutral'}>
                       {a.active ? t('active') : t('inactive')}

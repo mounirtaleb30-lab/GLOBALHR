@@ -4,7 +4,9 @@ import {
   IMPORT_CLEAR_VALUE,
   type ImportKind,
   type ImportRowError,
+  MANUAL_ENTRY_TYPES,
   MARITAL_STATUSES,
+  balanceAdjustmentSchema,
   changeAssignmentSchema,
   createContractTypeSchema,
   createDocumentTypeSchema,
@@ -17,6 +19,7 @@ import type { TenantTransaction } from '@ghr/database';
 import type { z } from 'zod';
 import { DomainError } from '../../core/errors/domain-error.js';
 import type { DocumentsService, EmployeesService, LifecycleService } from '../employee/index.js';
+import type { LeaveRequestsService } from '../leave/index.js';
 import type { OrgReferencesService, StructureService } from '../organization/index.js';
 
 type Values = Record<string, string>;
@@ -75,6 +78,15 @@ export function parseFte(raw: string, column: string): number {
     );
   }
   return Math.round(fte * 10_000) / 10_000;
+}
+
+/** Nombre décimal (virgule ou point), ex. 4,5 */
+export function parseNumber(raw: string, column: string): number {
+  const value = Number(raw.trim().replace(',', '.'));
+  if (!raw.trim() || !Number.isFinite(value)) {
+    throw rowError(column, 'INVALID_VALUE', 'Expected a number (e.g. 4.5).');
+  }
+  return value;
 }
 
 const choice = <T extends string>(
@@ -169,6 +181,8 @@ const LOOKUPS: Record<string, Lookup> = {
     tx.orgUnitType.findFirst({ where: { code }, select: { id: true } }),
   contract_type_code: (tx, _c, code) =>
     tx.contractType.findFirst({ where: { code }, select: { id: true } }),
+  leave_type_code: (tx, _c, code) =>
+    tx.leaveType.findFirst({ where: { code }, select: { id: true } }),
   manager_employee_number: (tx, c, code) =>
     tx.employment.findFirst({
       where: { companyId: c, employeeNumber: code },
@@ -209,7 +223,13 @@ export interface ImportServices {
   documents: DocumentsService;
   references: OrgReferencesService;
   structure: StructureService;
+  leave: LeaveRequestsService;
+  /** Modules activés pour le tenant de l'import (licence) */
+  modules: () => Promise<ReadonlySet<string>>;
 }
+
+/** Module soumis à licence exigé par un type d'import */
+export const IMPORT_KIND_MODULES: Partial<Record<ImportKind, string>> = { LEAVE_BALANCES: 'leave' };
 
 export interface ImportHandler {
   /** Libellé d'identification de la ligne (rapport) — jamais de donnée confidentielle */
@@ -250,6 +270,26 @@ export const IMPORT_LABELS: Record<ImportKind, (v: Values) => string> = {
     [text(v, 'company_code'), text(v, 'employee_number'), text(v, 'effective_date')]
       .join(' · ')
       .slice(0, 200),
+  LEAVE_BALANCES: (v) =>
+    [
+      text(v, 'company_code'),
+      text(v, 'employee_number'),
+      text(v, 'leave_type_code'),
+      text(v, 'year'),
+      text(v, 'entry_type'),
+    ]
+      .join(' · ')
+      .slice(0, 200),
+};
+
+const LEAVE_BALANCE_COLUMNS = {
+  employmentId: 'employee_number',
+  leaveTypeId: 'leave_type_code',
+  year: 'year',
+  entryType: 'entry_type',
+  quantity: 'days',
+  effectiveDate: 'effective_date',
+  comment: 'comment',
 };
 
 export function importHandlers(s: ImportServices): Record<ImportKind, ImportHandler> {
@@ -428,6 +468,39 @@ export function importHandlers(s: ImportServices): Record<ImportKind, ImportHand
           { effectiveDate: 'effective_date', ...ASSIGNMENT_COLUMNS },
         );
         return (await s.employees.changeAssignment(employmentId, input)).id;
+      },
+    },
+    /** Reprise des soldes : même règle qu'une écriture manuelle (droits, SoD, audit) */
+    LEAVE_BALANCES: {
+      label: IMPORT_LABELS.LEAVE_BALANCES,
+      columns: LEAVE_BALANCE_COLUMNS,
+      apply: async (tx, v) => {
+        if (!(await s.modules()).has('leave')) {
+          throw rowError(null, ErrorCode.MODULE_DISABLED, 'The leave module is not enabled.');
+        }
+        const company = await companyId(tx, v);
+        const employmentId = await ref(tx, company, v, 'employee_number');
+        if (!employmentId) {
+          throw rowError('employee_number', 'REQUIRED', 'An employee number is required.');
+        }
+        const leaveTypeId = await ref(tx, company, v, 'leave_type_code');
+        if (!leaveTypeId)
+          throw rowError('leave_type_code', 'REQUIRED', 'A leave type is required.');
+        const input = validate(
+          balanceAdjustmentSchema,
+          {
+            employmentId,
+            leaveTypeId,
+            year: parseNumber(text(v, 'year'), 'year'),
+            entryType: choice(optional(v, 'entry_type'), MANUAL_ENTRY_TYPES, 'entry_type'),
+            quantity: parseNumber(text(v, 'days'), 'days'),
+            effectiveDate: date(v, 'effective_date'),
+            comment: text(v, 'comment'),
+          },
+          LEAVE_BALANCE_COLUMNS,
+        );
+        await s.leave.adjust(input);
+        return employmentId;
       },
     },
   };

@@ -474,7 +474,12 @@
       "LEAVE_APPROVAL_REQUIRED": "No approval workflow is active for leave: only a manager can record this absence.",
       "LEAVE_NOT_CANCELLABLE": "This request can no longer be withdrawn or cancelled in its current state.",
       "HALF_DAY_INVALID": "Inconsistent half days, or half days not allowed for this leave type.",
-      "BALANCE_NOT_TRACKED": "This leave type is not deducted from a balance."
+      "BALANCE_NOT_TRACKED": "This leave type is not deducted from a balance.",
+      "LEAVE_POLICY_INVALID": "Inconsistent rule: check the annual entitlement, start date, seniority, carry-over and supporting document.",
+      "LEAVE_DOCUMENT_NOT_ALLOWED": "This leave type takes no supporting document.",
+      "LEAVE_CANCELLATION_PENDING": "A cancellation request is already pending for this absence.",
+      "LEAVE_ALREADY_STARTED": "The absence has started: ask your HR department to cancel it.",
+      "CANCELLATION_APPROVAL_REQUIRED": "No approval workflow is active for cancellations: ask your HR department to cancel the absence."
     }
   },
   "tenantLogin": {
@@ -620,7 +625,9 @@
     "pendingApproval": "Assignment submitted for approval: it grants no rights until approved.",
     "rejectedNoApprover": "Assignment rejected: no approver is available for the approval circuit.",
     "status_PENDING_APPROVAL": "Awaiting approval",
-    "status_REJECTED": "Rejected"
+    "status_REJECTED": "Rejected",
+    "automatic": "Automatic",
+    "automaticHelp": "Granted automatically when the account was linked to its employee record (self-service: own record, own leave). Revocable."
   },
   "roles": {
     "title": "Roles and permissions",
@@ -1022,7 +1029,8 @@
       "JOBS": "Job titles",
       "CONTRACT_TYPES": "Contract types",
       "TERMINATION_REASONS": "Leaving reasons",
-      "DOCUMENT_TYPES": "Document types"
+      "DOCUMENT_TYPES": "Document types",
+      "LEAVE_BALANCES": "Leave balances (opening)"
     },
     "template": "Download the template",
     "file": "File",
@@ -1068,7 +1076,12 @@
       "fixed_term": "fixed-term (yes / no)",
       "country_code": "country (code, empty: all countries)",
       "default_confidentiality": "default confidentiality: C1, C2 or C3",
-      "requires_expiry": "expiry required (yes / no)"
+      "requires_expiry": "expiry required (yes / no)",
+      "leave_type_code": "leave type code (balance-tracked)",
+      "year": "balance year (YYYY)",
+      "entry_type": "ACCRUAL, CARRY_OVER or ADJUSTMENT",
+      "days": "days, in half days; negative to deduct (e.g. 4.5)",
+      "comment": "justification of the entry"
     },
     "fileErrors": {
       "UNKNOWN_COLUMN": "unknown column",
@@ -1714,7 +1727,8 @@
     "subjects": {
       "ROLE_ASSIGNMENT": "Role assignment",
       "EMPLOYEE_MOVEMENT": "Employee movement",
-      "LEAVE_REQUEST": "Leave request"
+      "LEAVE_REQUEST": "Leave request",
+      "LEAVE_CANCELLATION": "Cancellation of an approved absence"
     },
     "enums": {
       "instance": {
@@ -1975,7 +1989,22 @@
     "effectiveDate": "Effective date",
     "comment": "Justification",
     "adjust": "Record entry",
-    "adjusted": "Entry recorded."
+    "adjusted": "Entry recorded.",
+    "automatic": "automatic",
+    "documentMissing": "Supporting document missing",
+    "documentProvided": "Supporting document provided",
+    "attachDocument": "Attach supporting document",
+    "documentUploading": "Uploading…",
+    "documentAttached": "Supporting document saved (confidential, on the record).",
+    "cancellationPending": "Cancellation requested",
+    "requestCancellation": "Request cancellation",
+    "cancellationTitle": "Request cancellation of the absence",
+    "cancellationIntro": "The request follows the approval workflow; days are returned only once approved.",
+    "cancellationReason": "Reason",
+    "cancellationSubmit": "Send request",
+    "cancellationSent": "Cancellation request sent.",
+    "employeeCard": "Leave",
+    "employeeRequests": "Absences"
   },
   "leaveSettings": {
     "title": "Leave settings",
@@ -2077,6 +2106,45 @@
       "calendar": "Public holidays",
       "useDefault": "Default schedule",
       "useCountryDefault": "Country default calendar"
+    },
+    "policy": {
+      "title": "Accrual and carry-over",
+      "method": "Entitlement accrual",
+      "methods": {
+        "NONE": "Manual (HR entries)",
+        "MONTHLY": "Monthly, prorated",
+        "ANNUAL": "Yearly, on January 1"
+      },
+      "annual": "Annual entitlement (days)",
+      "annualHint": "In half days, before seniority (e.g. 18).",
+      "from": "Accrual starting on",
+      "fromHint": "No automatic accrual before this date.",
+      "seniority": "Seniority bonus",
+      "stepYears": "Every (years)",
+      "stepDays": "Extra days",
+      "maxDays": "Cap (days)",
+      "carryMax": "Maximum carry-over (days)",
+      "carryMaxHint": "At year-end closing; the rest expires (0: no carry-over).",
+      "expiry": "Carried-over days to be taken before",
+      "expiryHint": "After that, carried-over days not taken expire.",
+      "noExpiry": "No limit",
+      "endOf": "end of {month}",
+      "documentTitle": "Supporting document",
+      "documentType": "Document type",
+      "documentHint": "Filed on the record as C3 confidential (e.g. medical certificate).",
+      "noDocument": "No supporting document",
+      "requiresDocument": "Supporting document required",
+      "badge": "{days, number} d / year · {method}",
+      "carryBadge": "Carry-over ≤ {days, number} d",
+      "documentRequired": "Document required",
+      "documentOptional": "Document optional"
+    },
+    "accruals": {
+      "title": "Entitlement calculation",
+      "intro": "Due accruals, year-end closing (carry-over, expiry of the surplus) and expiry of carried-over days. The calculation runs every hour; it never credits the same month twice.",
+      "run": "Calculate now",
+      "running": "Calculating…",
+      "done": "{entries, plural, =0 {Entitlements already up to date.} one {# entry} other {# entries}} — accrued {accrued, number} d, carried over {carried, number} d, expired {expired, number} d."
     }
   }
 }

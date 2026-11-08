@@ -14,6 +14,7 @@ import { WORKER_CONFIG, type WorkerConfig } from './config/worker-config.js';
 import { WORKER_PRISMA, workerPrismaProvider } from './database.js';
 import { DOMAIN_EVENT_HANDLERS, type DomainEventHandler } from './outbox/domain-event.js';
 import { LeaversAccessService } from './employee/leavers-access.service.js';
+import { LeaveAccrualsService } from './leave/leave-accruals.service.js';
 import { OrgClosureRefresherService } from './organization/org-closure-refresher.service.js';
 import { OutboxRelayService } from './outbox/outbox-relay.service.js';
 
@@ -45,6 +46,7 @@ export class WorkerModule {
       AuditSealerService,
       OrgClosureRefresherService,
       LeaversAccessService,
+      LeaveAccrualsService,
     ];
     return {
       module: WorkerModule,
@@ -64,6 +66,7 @@ export class WorkerModule {
         AuditSealerService,
         OrgClosureRefresherService,
         LeaversAccessService,
+        LeaveAccrualsService,
       ],
     };
   }

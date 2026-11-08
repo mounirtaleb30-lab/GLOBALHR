@@ -19,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form-controls';
 import { AttributesForm, effectiveLayout } from '@/features/builder/attributes-form';
+import { EmployeeLeaveCard } from '@/features/leave/employee-leave';
 import { ConfirmDialog, PageHeader, useFormatDate, useLabel } from '@/features/shared/ui';
 import { iamApi, tenantKeys } from '@/features/tenant/api';
 import { useTenantMe } from '@/features/tenant/session';
@@ -785,6 +786,7 @@ export function EmployeeDetailPage({ id }: { id: string }) {
         <EmploymentCard key={m.id} employee={e} employment={m} />
       ))}
       <HrDocumentsCard employee={e} />
+      <EmployeeLeaveCard employee={e} />
       {e.access.restricted && <DocumentsCard employee={e} />}
       <AttributesCard employee={e} />
       <AccountCard employee={e} />

@@ -18,7 +18,13 @@ import {
   normalizeDocumentNumber,
   type updateEmployeeSchema,
 } from '@ghr/contracts';
-import { Prisma, type TenantTransaction } from '@ghr/database';
+import {
+  Prisma,
+  SELF_SERVICE_ROLE,
+  type TenantTransaction,
+  endSelfServiceTx,
+  grantSelfServiceTx,
+} from '@ghr/database';
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import type { z } from 'zod';
@@ -1020,8 +1026,58 @@ export class EmployeesService {
           ? { customAttributes: Object.keys(input.customAttributes) }
           : {}),
       });
+      if (input.userId !== undefined && input.userId !== employee.userId) {
+        await this.syncSelfService(tx, employeeId, employee.userId, input.userId);
+      }
     });
+    // Droits recalculés après validation (attribution automatique du libre-service)
+    if (input.userId !== undefined)
+      this.capabilities.invalidateTenant(currentTenantActor().tenantId);
     return this.detail(employeeId);
+  }
+
+  /**
+   * Libre-service du collaborateur (ADR-060) : le compte relié reçoit le rôle « Collaborateur »
+   * (périmètre « soi-même ») ; l'ancien compte perd celui qui lui avait été attribué
+   * automatiquement (jamais une attribution manuelle). Conséquence de la liaison, qui exige
+   * déjà la gestion du dossier : ni double validation, ni contrôle de délégation (rôle
+   * minimal, limité au dossier de la personne).
+   */
+  private async syncSelfService(
+    tx: TenantTransaction,
+    employeeId: string,
+    previousUserId: string | null,
+    nextUserId: string | null,
+  ) {
+    const actor = currentTenantActor();
+    if (previousUserId) {
+      for (const assignmentId of await endSelfServiceTx(tx, previousUserId, actor.userId)) {
+        await recordUserAudit(tx, actor.tenantId, {
+          action: 'assignment.revoked',
+          entityType: 'user',
+          entityId: previousUserId,
+          before: { assignmentId, role: SELF_SERVICE_ROLE, automatic: true, employeeId },
+        });
+      }
+    }
+    if (nextUserId) {
+      const granted = await grantSelfServiceTx(tx, actor.tenantId, nextUserId, actor.userId);
+      if (granted) {
+        await recordUserAudit(tx, actor.tenantId, {
+          action: 'assignment.created',
+          entityType: 'user',
+          entityId: nextUserId,
+          after: {
+            assignmentId: granted.assignmentId,
+            role: SELF_SERVICE_ROLE,
+            scopes: [{ type: 'SELF' }],
+            automatic: true,
+            reason: 'employee_record_linked',
+            employeeId,
+          },
+        });
+      }
+    }
   }
 
   // -------------------------------------------------------------------------

@@ -1,5 +1,4 @@
 import {
-  FILE_NAME_HEADER,
   createDocumentTypeSchema,
   documentTypeSchema,
   employeeDetailSchema,
@@ -32,21 +31,12 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { TenantAccess } from '../../core/auth/access.decorators.js';
-import { FileRejectedError } from '../../core/files/file-inspection.js';
+import { binaryBody, rawBody, uploadedFileName } from '../../core/files/raw-body.js';
 import { openApiSchema } from '../../core/openapi/zod-openapi.js';
 import { DocumentsService, type DownloadedFile } from './documents.service.js';
 
 const uuid = { schema: z.uuid() };
 const detail = { schema: openApiSchema(employeeDetailSchema) };
-const binaryBody = { schema: { type: 'string', format: 'binary' } } as const;
-
-/** Contenu binaire brut (Content-Type: application/octet-stream) */
-function rawBody(req: Request): Buffer {
-  if (!Buffer.isBuffer(req.body)) {
-    throw new FileRejectedError('Send the file content as application/octet-stream.');
-  }
-  return req.body;
-}
 
 /** Nom pour Content-Disposition : repli ASCII + nom complet encodé (RFC 6266 / 5987) */
 function disposition(kind: 'attachment' | 'inline', name: string): string {
@@ -85,8 +75,7 @@ export class EmployeeDocumentsController {
     @Query({ schema: uploadDocumentQuerySchema }) query: z.infer<typeof uploadDocumentQuerySchema>,
     @Req() req: Request,
   ) {
-    const name = req.headers[FILE_NAME_HEADER];
-    return this.documents.upload(id, query, rawBody(req), Array.isArray(name) ? name[0] : name);
+    return this.documents.upload(id, query, rawBody(req), uploadedFileName(req));
   }
 
   @Get(':id/documents/:documentId/content')

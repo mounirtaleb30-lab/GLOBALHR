@@ -13,6 +13,7 @@ export const IMPORT_KINDS = [
   'CONTRACT_TYPES',
   'TERMINATION_REASONS',
   'DOCUMENT_TYPES',
+  'LEAVE_BALANCES',
 ] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
@@ -105,6 +106,17 @@ export const IMPORT_COLUMNS: Record<ImportKind, ImportColumn[]> = {
     ...labelColumns('Contrat signé', 'Signed contract', 'عقد موقع'),
     col('default_confidentiality', true, 'C1'),
     col('requires_expiry', false, 'non'),
+  ],
+  /** Reprise des soldes : une écriture justifiée par ligne (acquisition, report, régularisation) */
+  LEAVE_BALANCES: [
+    col('company_code', true, 'MA01'),
+    col('employee_number', true, '000123'),
+    col('leave_type_code', true, 'CP'),
+    col('year', true, '2026'),
+    col('entry_type', true, 'CARRY_OVER'),
+    col('days', true, '4.5'),
+    col('effective_date', true, '2026-01-01'),
+    col('comment', true, 'Reprise du solde au 31/12/2025'),
   ],
 };
 

@@ -19,7 +19,9 @@ import { ErrorCode } from '@ghr/contracts';
 import { type CursorPage, toCursorPage } from '../../core/http/pagination.js';
 import { parseImportFile } from './import-file.js';
 import { ImportRunner } from './import-runner.js';
-import { IMPORT_LABELS } from './import-handlers.js';
+import { CapabilityService } from '../../core/authorization/capability.service.js';
+import { DomainError } from '../../core/errors/domain-error.js';
+import { IMPORT_KIND_MODULES, IMPORT_LABELS } from './import-handlers.js';
 
 type JobRow = Prisma.ImportJobGetPayload<{
   include: { author: { select: { displayName: true } } };
@@ -38,6 +40,7 @@ export class ImportsService {
   constructor(
     private readonly db: TenantDatabase,
     private readonly runner: ImportRunner,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   private async counts(tx: TenantTransaction, jobIds: string[]) {
@@ -99,6 +102,15 @@ export class ImportsService {
    */
   async create(kind: ImportKind, bytes: Buffer, fileName: string): Promise<ImportJobDto> {
     const actor = currentTenantActor();
+    // Import réservé à un module sous licence (ex. soldes de congés) : refus immédiat
+    const module = IMPORT_KIND_MODULES[kind];
+    if (module && !(await this.capabilities.modules(actor.tenantId)).has(module)) {
+      throw new DomainError(
+        ErrorCode.MODULE_DISABLED,
+        403,
+        'This import requires a module that is not enabled for your workspace.',
+      );
+    }
     const rows = await parseImportFile(bytes, IMPORT_COLUMNS[kind]);
     const label = IMPORT_LABELS[kind];
     const id = await this.db.run(async (tx) => {

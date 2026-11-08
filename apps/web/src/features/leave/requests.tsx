@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls';
 import { ConfirmDialog, useFormatDate, useLabel } from '@/features/shared/ui';
@@ -248,17 +248,117 @@ export function RequestDialog({
 }
 
 /** Liste de demandes (les miennes ou celles de l'équipe) avec les actions permises */
-export function RequestsList({ view }: { view: 'mine' | 'team' }) {
+/** Demande d'annulation d'une absence validée (motif obligatoire, circuit de validation) */
+function CancellationRequestDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const t = useTranslations('leave');
+  const tc = useTranslations('common');
+  const errorMessage = useApiErrorMessage();
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const send = useMutation({
+    mutationFn: () => leaveApi.requestCancellation(id, reason.trim()),
+    onSuccess: () => {
+      toast.success(t('cancellationSent'));
+      void refreshAll(queryClient);
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={t('cancellationTitle')}
+        description={t('cancellationIntro')}
+        closeLabel={tc('close')}
+      >
+        <form
+          noValidate
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (reason.trim()) send.mutate();
+          }}
+        >
+          <Field id="lv-cancel-reason" label={t('cancellationReason')}>
+            <Textarea
+              id="lv-cancel-reason"
+              maxLength={1000}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </Field>
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              {tc('cancel')}
+            </Button>
+            <Button type="submit" disabled={!reason.trim() || send.isPending}>
+              {t('cancellationSubmit')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Dépôt du justificatif (PDF, JPEG, PNG) : contrôlé par le serveur (type réel, antivirus) */
+function AttachDocumentButton({ id }: { id: string }) {
+  const t = useTranslations('leave');
+  const errorMessage = useApiErrorMessage();
+  const queryClient = useQueryClient();
+  const upload = useMutation({
+    mutationFn: (file: File) => leaveApi.attachDocument(id, file),
+    onSuccess: () => {
+      toast.success(t('documentAttached'));
+      void refreshAll(queryClient);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const inputId = `lv-doc-${id}`;
+  return (
+    <>
+      <input
+        id={inputId}
+        type="file"
+        className="sr-only"
+        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+        disabled={upload.isPending}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) upload.mutate(file);
+        }}
+      />
+      <label htmlFor={inputId} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+        {upload.isPending ? t('documentUploading') : t('attachDocument')}
+      </label>
+    </>
+  );
+}
+
+export function RequestsList({
+  view,
+  employeeId,
+  title,
+}: {
+  view: 'mine' | 'team';
+  /** Demandes d'un seul collaborateur (fiche collaborateur) */
+  employeeId?: string;
+  title?: string;
+}) {
   const t = useTranslations('leave');
   const label = useLabel();
   const period = usePeriod();
   const errorMessage = useApiErrorMessage();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState('');
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const list = useQuery({
-    queryKey: leaveKeys.requests(view, status),
-    queryFn: () => leaveApi.requests(view, status),
+    queryKey: leaveKeys.requests(view, status, employeeId),
+    queryFn: () => leaveApi.requests(view, status, employeeId),
   });
+  const heading = title ?? (view === 'mine' ? t('myRequests') : t('teamRequests'));
+  const filterId = `lv-status-${view}-${employeeId ?? 'all'}`;
   const act = (run: () => Promise<unknown>, done: string) =>
     run()
       .then(() => {
@@ -270,17 +370,12 @@ export function RequestsList({ view }: { view: 'mine' | 'team' }) {
         throw e;
       });
   return (
-    <section
-      aria-label={view === 'mine' ? t('myRequests') : t('teamRequests')}
-      className="space-y-2"
-    >
+    <section aria-label={heading} className="space-y-2">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide">
-          {view === 'mine' ? t('myRequests') : t('teamRequests')}
-        </h2>
-        <Field id={`lv-status-${view}`} label={t('statusFilter')}>
+        <h2 className="text-sm font-semibold uppercase tracking-wide">{heading}</h2>
+        <Field id={filterId} label={t('statusFilter')}>
           <Select
-            id={`lv-status-${view}`}
+            id={filterId}
             className="w-auto"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
@@ -305,17 +400,28 @@ export function RequestsList({ view }: { view: 'mine' | 'team' }) {
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             <span className="space-y-0.5">
               <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
-                {view === 'team' && <span>{r.employee.displayName}</span>}
+                {view === 'team' && !employeeId && <span>{r.employee.displayName}</span>}
                 <span>{label(r.type.labels, r.type.code)}</span>
                 <Badge tone={STATUS_TONE[r.status]}>{t(`status.${r.status}`)}</Badge>
                 {r.directEntry && <Badge>{t('direct')}</Badge>}
+                {r.documentRequired && !r.hasDocument && r.status !== 'CANCELLED' && (
+                  <Badge tone="warning">{t('documentMissing')}</Badge>
+                )}
+                {r.hasDocument && <Badge tone="success">{t('documentProvided')}</Badge>}
+                {r.cancellation && <Badge tone="warning">{t('cancellationPending')}</Badge>}
               </span>
               <span className="block text-xs">
                 {period(r)} · {t('quantity', { count: r.quantity })}
                 {r.reason ? ` · ${r.reason}` : ''}
               </span>
             </span>
-            <span className="flex gap-2">
+            <span className="flex flex-wrap gap-2">
+              {r.can.attachDocument && <AttachDocumentButton id={r.id} />}
+              {r.can.requestCancellation && (
+                <Button variant="outline" size="sm" onClick={() => setCancelling(r.id)}>
+                  {t('requestCancellation')}
+                </Button>
+              )}
               {r.can.withdraw && (
                 <ConfirmDialog
                   title={t('withdrawTitle')}
@@ -348,6 +454,9 @@ export function RequestsList({ view }: { view: 'mine' | 'team' }) {
           </li>
         ))}
       </ul>
+      {cancelling && (
+        <CancellationRequestDialog id={cancelling} onClose={() => setCancelling(null)} />
+      )}
     </section>
   );
 }
@@ -383,7 +492,7 @@ export function BalancesList({ balances }: { balances: LeaveBalance[] }) {
                     {format.date(e.effectiveDate)} · {t(`entryType.${e.entryType}`)} ·{' '}
                     <span dir="ltr">{e.quantity > 0 ? `+${e.quantity}` : e.quantity}</span>
                     {e.comment ? ` · ${e.comment}` : ''}
-                    {e.createdBy ? ` · ${e.createdBy}` : ''}
+                    {e.automatic ? ` · ${t('automatic')}` : e.createdBy ? ` · ${e.createdBy}` : ''}
                   </li>
                 ))}
               </ol>

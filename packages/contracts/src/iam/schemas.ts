@@ -200,6 +200,8 @@ export const assignmentSchema = z.object({
   validTo: z.iso.date().nullable(),
   /** PENDING_APPROVAL : workflow de double validation en cours ; aucun droit accordé */
   status: z.enum(['ACTIVE', 'PENDING_APPROVAL', 'REJECTED']),
+  /** EMPLOYEE_LINK : libre-service attribué automatiquement à la liaison du dossier (ADR-060) */
+  origin: z.enum(['MANUAL', 'EMPLOYEE_LINK']),
   workflowInstanceId: z.uuid().nullable(),
   active: z.boolean(),
   scopes: z.array(

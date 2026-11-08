@@ -953,6 +953,89 @@ test('congés : paramétrage, droits acquis, saisie RH calculée par le serveur,
   await page.keyboard.press('Escape');
 });
 
+test('congés : arrêt maladie avec justificatif C3, calcul des droits, fiche collaborateur', async () => {
+  const iso = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  // Type de document C3 pour les certificats médicaux
+  await nav('Collaborateurs').click();
+  await page.getByRole('link', { name: 'Référentiels' }).click();
+  const docTypes = page.getByRole('region', { name: 'Types de document' });
+  await docTypes.getByRole('button', { name: 'Nouveau type' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Code', { exact: true }).fill('CERTIF');
+  await dialog.getByLabel('Libellé (français)').fill('Certificat médical');
+  await dialog.getByLabel('Confidentialité par défaut').selectOption('C3');
+  await dialog.getByRole('button', { name: 'Créer' }).click();
+  await expect(docTypes.getByText('Certificat médical')).toBeVisible();
+
+  // Type « Arrêt maladie » : jours calendaires, non décompté, justificatif exigé
+  await nav('Congés').click();
+  await page.locator('main').getByRole('link', { name: 'Paramétrage' }).click();
+  const types = page.getByRole('region', { name: 'Types de congé' });
+  await types.getByRole('button', { name: 'Nouveau type' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Code', { exact: true }).fill('MAL');
+  await dialog.getByLabel('Libellé (français)').fill('Arrêt maladie');
+  await dialog.getByLabel('Catégorie', { exact: true }).selectOption('SICK');
+  await dialog.getByLabel('Décompte', { exact: true }).selectOption('CALENDAR_DAYS');
+  await dialog.getByLabel("Décompté d'un solde annuel").uncheck();
+  await dialog.getByLabel('Type de document').selectOption({ label: 'Certificat médical (C3)' });
+  await dialog.getByLabel('Justificatif exigé').check();
+  await dialog.getByRole('button', { name: 'Créer' }).click();
+  await expect(types.getByText('Arrêt maladie')).toBeVisible();
+  await expect(types.getByText('Justificatif exigé', { exact: true })).toBeVisible();
+
+  // Calcul des droits à la demande : aucun type n'a de règle d'acquisition
+  await page
+    .getByRole('region', { name: 'Calcul des droits' })
+    .getByRole('button', { name: 'Calculer maintenant' })
+    .click();
+  await expect(page.getByText(/Droits déjà à jour/)).toBeVisible();
+
+  // Saisie RH d'un arrêt de 2 jours (calendaires) pour Yasmine, puis dépôt du certificat
+  await nav('Congés').click();
+  await page.getByRole('tab', { name: 'Équipe' }).click();
+  const desk = page.getByRole('region', { name: 'Gestion RH' });
+  await desk.getByLabel('Rechercher un collaborateur').fill('Yasmine');
+  await desk.getByRole('button', { name: /Yasmine Idrissi/ }).click();
+  await desk.getByRole('button', { name: 'Saisir une absence' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Type de congé').selectOption({ label: 'Arrêt maladie' });
+  await dialog.getByLabel('Du', { exact: true }).fill(iso(40));
+  await dialog.getByLabel('Au', { exact: true }).fill(iso(41));
+  await expect(dialog.getByText('2 jours', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Envoyer' }).click();
+  await expect(page.getByText('Absence enregistrée.')).toBeVisible();
+  const team = page.getByRole('region', { name: "Demandes de l'équipe" });
+  const sick = team.getByRole('listitem').filter({ hasText: 'Arrêt maladie' });
+  await expect(sick.getByText('Justificatif manquant', { exact: true })).toBeVisible();
+  await sick.getByLabel('Joindre le justificatif').setInputFiles({
+    name: 'certificat.pdf',
+    mimeType: 'application/pdf',
+    buffer: samplePdf(),
+  });
+  await expect(page.getByText('Justificatif enregistré (confidentiel, au dossier).')).toBeVisible();
+  await expect(sick.getByText('Justificatif fourni', { exact: true })).toBeVisible();
+
+  // Fiche collaborateur : soldes et absences ; le certificat est au dossier (C3)
+  await nav('Collaborateurs').click();
+  await page.getByRole('cell', { name: 'Yasmine Idrissi' }).click();
+  const leave = page.getByRole('region', { name: 'Congés', exact: true });
+  await expect(leave.getByText('10 jours disponibles')).toBeVisible();
+  await expect(
+    leave
+      .getByRole('listitem')
+      .filter({ hasText: 'Arrêt maladie' })
+      .getByText('Justificatif fourni', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Documents', exact: true })
+      .getByText(`Justificatif MAL — ${iso(40)} → ${iso(41)}`, { exact: true }),
+  ).toBeVisible();
+});
+
 test('le collaborateur ne voit que ce que son rôle permet', async ({ browser }) => {
   const context = await browser.newContext();
   const user = await context.newPage();

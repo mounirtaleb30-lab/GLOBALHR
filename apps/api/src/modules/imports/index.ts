@@ -37,6 +37,7 @@ import { openApiSchema } from '../../core/openapi/zod-openapi.js';
 import { DomainError } from '../../core/errors/domain-error.js';
 import { ErrorCode } from '@ghr/contracts';
 import { EmployeeModule } from '../employee/index.js';
+import { LeaveModule } from '../leave/index.js';
 import { OrganizationModule } from '../organization/index.js';
 import { ImportRunner } from './import-runner.js';
 import { ImportsService } from './imports.service.js';
@@ -146,7 +147,7 @@ export class ImportsController {
 }
 
 @Module({
-  imports: [EmployeeModule, OrganizationModule],
+  imports: [EmployeeModule, OrganizationModule, LeaveModule],
   controllers: [ImportsController],
   providers: [ImportsService, ImportRunner],
 })

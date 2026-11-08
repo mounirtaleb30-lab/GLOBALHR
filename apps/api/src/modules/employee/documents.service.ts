@@ -163,9 +163,42 @@ export class DocumentsService {
     bytes: Buffer,
     rawName: string | undefined,
   ): Promise<EmployeeDetail> {
+    await this.fileDocument({
+      employeeId,
+      documentTypeId: query.documentTypeId,
+      title: query.title,
+      confidentiality: query.confidentiality,
+      expiresOn: query.expiresOn,
+      bytes,
+      rawName,
+      authorize: (tx) => this.assertManaged(tx, employeeId),
+    });
+    return this.employees.detail(employeeId);
+  }
+
+  /**
+   * Dépôt d'un document au dossier, autorisé par l'appelant (`authorize`) : gestionnaire du
+   * dossier pour la GED, demandeur ou gestionnaire d'une absence pour un justificatif (congés).
+   * Les contrôles communs restent ici : type actif, échéance exigée, niveau relisible par le
+   * déposant (ADR-053), contenu inspecté et analysé HORS transaction, stockage chiffré et
+   * métadonnées ensemble ; `onStored` s'exécute dans la même transaction (ex. lien à la demande).
+   */
+  async fileDocument(input: {
+    employeeId: string;
+    documentTypeId: string;
+    title: string;
+    /** Défaut : confidentialité par défaut du type */
+    confidentiality?: DocumentLevel | undefined;
+    expiresOn?: string | undefined;
+    bytes: Buffer;
+    rawName: string | undefined;
+    authorize: (tx: TenantTransaction) => Promise<void>;
+    onStored?: (tx: TenantTransaction, documentId: string) => Promise<void>;
+  }): Promise<string> {
+    const { employeeId } = input;
     const prepared = await this.db.run(async (tx) => {
-      await this.assertManaged(tx, employeeId);
-      const type = await tx.documentType.findUnique({ where: { id: query.documentTypeId } });
+      await input.authorize(tx);
+      const type = await tx.documentType.findUnique({ where: { id: input.documentTypeId } });
       if (!type || !type.isActive) {
         throw new ValidationFailedError([
           {
@@ -175,7 +208,7 @@ export class DocumentsService {
           },
         ]);
       }
-      if (type.requiresExpiry && !query.expiresOn) {
+      if (type.requiresExpiry && !input.expiresOn) {
         throw new ValidationFailedError([
           {
             path: 'expiresOn',
@@ -185,7 +218,7 @@ export class DocumentsService {
         ]);
       }
       const confidentiality =
-        query.confidentiality ?? (type.defaultConfidentiality as DocumentLevel);
+        input.confidentiality ?? (type.defaultConfidentiality as DocumentLevel);
       // On ne dépose pas ce qu'on ne pourrait pas relire (ADR-053 : écriture C2/C3 sans droit)
       if (!(await this.canRead(tx, employeeId, confidentiality))) {
         throw new ForbiddenError(`You are not allowed to file ${confidentiality} documents.`);
@@ -195,14 +228,17 @@ export class DocumentsService {
 
     let file: InspectedFile;
     try {
-      file = await this.files.inspectDocument(bytes, sanitizeFileName(rawName, 'document'));
+      file = await this.files.inspectDocument(
+        input.bytes,
+        sanitizeFileName(input.rawName, 'document'),
+      );
     } catch (error) {
       if (error instanceof FileInfectedError) await this.recordInfected(employeeId, error);
       throw error;
     }
 
     try {
-      await this.db.run(async (tx) => {
+      return await this.db.run(async (tx) => {
         await this.files.store(tx, file);
         const document = await tx.employeeDocument.create({
           data: {
@@ -210,9 +246,9 @@ export class DocumentsService {
             employeeId,
             documentTypeId: prepared.type.id,
             fileId: file.id,
-            title: query.title,
+            title: input.title,
             confidentiality: prepared.confidentiality,
-            expiresOn: query.expiresOn ? new Date(`${query.expiresOn}T00:00:00.000Z`) : null,
+            expiresOn: input.expiresOn ? new Date(`${input.expiresOn}T00:00:00.000Z`) : null,
             createdBy: currentTenantActor().userId,
           },
         });
@@ -224,12 +260,13 @@ export class DocumentsService {
           size: file.bytes.length,
           scanStatus: file.scanStatus,
         });
+        await input.onStored?.(tx, document.id);
+        return document.id;
       });
     } catch (error) {
       await this.files.discard(file);
       throw error;
     }
-    return this.employees.detail(employeeId);
   }
 
   /** Menace détectée : rien n'est stocké, l'événement est journalisé (alerte) */
@@ -267,6 +304,10 @@ export class DocumentsService {
       if (!document || document.employeeId !== employeeId) throw new ResourceNotFoundError();
       const level = document.confidentiality as DocumentLevel;
       if (!(await this.canRead(tx, employeeId, level))) throw new ResourceNotFoundError();
+      // Justificatif d'une absence (congés) : conservé tant que l'absence y fait référence
+      if (await tx.leaveRequest.count({ where: { documentId } })) {
+        throw new ConflictError('This document justifies an absence and cannot be deleted.');
+      }
       await tx.employeeDocument.delete({ where: { id: documentId } });
       const storageKey = await this.files.remove(tx, document.fileId);
       await this.audit(tx, 'employee.document_removed', employeeId, {

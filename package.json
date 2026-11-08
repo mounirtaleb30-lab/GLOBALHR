@@ -10,7 +10,8 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --filter=@ghr/api --filter=@ghr/worker --filter=@ghr/web",
+    "dev": "pnpm db:sync && pnpm dev:no-sync",
+    "dev:no-sync": "turbo run dev --filter=@ghr/api --filter=@ghr/worker --filter=@ghr/web",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
@@ -23,6 +24,7 @@
     "db:migrate": "pnpm --filter @ghr/database migrate:deploy",
     "db:migrate:dev": "pnpm --filter @ghr/database migrate:dev",
     "db:seed": "pnpm --filter @ghr/database seed",
+    "db:sync": "pnpm --filter @ghr/database sync",
     "db:reset": "pnpm --filter @ghr/database migrate:reset"
   },
   "devDependencies": {

@@ -130,6 +130,7 @@ export function toAssignment(a: AssignmentRow): Assignment {
     validFrom: isoDay(a.validFrom)!,
     validTo: isoDay(a.validTo),
     status: a.status,
+    origin: a.origin,
     workflowInstanceId: a.workflowInstanceId,
     active:
       a.status === 'ACTIVE' &&

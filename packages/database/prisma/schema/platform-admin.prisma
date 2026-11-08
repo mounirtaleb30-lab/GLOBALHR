@@ -174,3 +174,25 @@ model PlatformSetting {
   @@map("platform_settings")
   @@schema("platform")
 }
+
+/// État de synchronisation du catalogue livré (référentiels, permissions, rôles système) :
+/// ligne unique écrite par le seed (rôle propriétaire) ; aucun rôle applicatif n'y accède.
+/// `pnpm db:sync` saute le seed quand l'empreinte est inchangée (seeds/catalog-fingerprint.ts).
+/// Reprises de données ponctuelles exécutées par le seed (une seule fois, auditées) ;
+/// propriétaire seul (seeds/data-migrations.ts)
+model DataMigration {
+  name      String   @id
+  appliedAt DateTime @default(now()) @map("applied_at") @db.Timestamptz(6)
+
+  @@map("data_migrations")
+  @@schema("platform")
+}
+
+model CatalogSyncState {
+  id          Int      @id @default(1) @db.SmallInt
+  fingerprint String
+  syncedAt    DateTime @default(now()) @map("synced_at") @db.Timestamptz(6)
+
+  @@map("catalog_sync_state")
+  @@schema("platform")
+}

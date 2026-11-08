@@ -38995,7 +38995,8 @@
                     "enum": [
                       "ROLE_ASSIGNMENT",
                       "EMPLOYEE_MOVEMENT",
-                      "LEAVE_REQUEST"
+                      "LEAVE_REQUEST",
+                      "LEAVE_CANCELLATION"
                     ]
                   }
                 },
@@ -49937,7 +49938,8 @@
                 "JOBS",
                 "CONTRACT_TYPES",
                 "TERMINATION_REASONS",
-                "DOCUMENT_TYPES"
+                "DOCUMENT_TYPES",
+                "LEAVE_BALANCES"
               ]
             }
           }
@@ -49975,7 +49977,8 @@
                         "JOBS",
                         "CONTRACT_TYPES",
                         "TERMINATION_REASONS",
-                        "DOCUMENT_TYPES"
+                        "DOCUMENT_TYPES",
+                        "LEAVE_BALANCES"
                       ]
                     },
                     "status": {
@@ -50123,7 +50126,8 @@
                               "JOBS",
                               "CONTRACT_TYPES",
                               "TERMINATION_REASONS",
-                              "DOCUMENT_TYPES"
+                              "DOCUMENT_TYPES",
+                              "LEAVE_BALANCES"
                             ]
                           },
                           "status": {
@@ -50284,7 +50288,8 @@
                         "JOBS",
                         "CONTRACT_TYPES",
                         "TERMINATION_REASONS",
-                        "DOCUMENT_TYPES"
+                        "DOCUMENT_TYPES",
+                        "LEAVE_BALANCES"
                       ]
                     },
                     "status": {
@@ -50604,7 +50609,8 @@
                         "JOBS",
                         "CONTRACT_TYPES",
                         "TERMINATION_REASONS",
-                        "DOCUMENT_TYPES"
+                        "DOCUMENT_TYPES",
+                        "LEAVE_BALANCES"
                       ]
                     },
                     "status": {
@@ -50739,7 +50745,8 @@
                         "JOBS",
                         "CONTRACT_TYPES",
                         "TERMINATION_REASONS",
-                        "DOCUMENT_TYPES"
+                        "DOCUMENT_TYPES",
+                        "LEAVE_BALANCES"
                       ]
                     },
                     "status": {
@@ -50874,7 +50881,8 @@
                         "JOBS",
                         "CONTRACT_TYPES",
                         "TERMINATION_REASONS",
-                        "DOCUMENT_TYPES"
+                        "DOCUMENT_TYPES",
+                        "LEAVE_BALANCES"
                       ]
                     },
                     "status": {
@@ -51035,6 +51043,61 @@
                       },
                       "isActive": {
                         "type": "boolean"
+                      },
+                      "accrualMethod": {
+                        "type": "string",
+                        "enum": [
+                          "NONE",
+                          "MONTHLY",
+                          "ANNUAL"
+                        ]
+                      },
+                      "annualEntitlement": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "accrualFrom": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "seniority": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "stepYears": {
+                            "type": "number"
+                          },
+                          "stepDays": {
+                            "type": "number"
+                          },
+                          "maxDays": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "stepYears",
+                          "stepDays",
+                          "maxDays"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "carryOverMaxDays": {
+                        "type": "number"
+                      },
+                      "carryOverExpiryMonths": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "requiresDocument": {
+                        "type": "boolean"
+                      },
+                      "documentTypeId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       }
                     },
                     "required": [
@@ -51048,7 +51111,15 @@
                       "allowNegative",
                       "allowHalfDays",
                       "countryCode",
-                      "isActive"
+                      "isActive",
+                      "accrualMethod",
+                      "annualEntitlement",
+                      "accrualFrom",
+                      "seniority",
+                      "carryOverMaxDays",
+                      "carryOverExpiryMonths",
+                      "requiresDocument",
+                      "documentTypeId"
                     ],
                     "additionalProperties": false
                   }
@@ -51132,6 +51203,81 @@
                     "nullable": true,
                     "type": "string",
                     "pattern": "^[A-Z]{2}$"
+                  },
+                  "accrualMethod": {
+                    "default": "NONE",
+                    "type": "string",
+                    "enum": [
+                      "NONE",
+                      "MONTHLY",
+                      "ANNUAL"
+                    ]
+                  },
+                  "annualEntitlement": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 366
+                  },
+                  "accrualFrom": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "seniority": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "stepYears": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      "stepDays": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 50
+                      },
+                      "maxDays": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 366
+                      }
+                    },
+                    "required": [
+                      "stepYears",
+                      "stepDays",
+                      "maxDays"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "carryOverMaxDays": {
+                    "default": 0,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 366
+                  },
+                  "carryOverExpiryMonths": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "requiresDocument": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "documentTypeId": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -51202,6 +51348,61 @@
                     },
                     "isActive": {
                       "type": "boolean"
+                    },
+                    "accrualMethod": {
+                      "type": "string",
+                      "enum": [
+                        "NONE",
+                        "MONTHLY",
+                        "ANNUAL"
+                      ]
+                    },
+                    "annualEntitlement": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "accrualFrom": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "seniority": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "stepYears": {
+                          "type": "number"
+                        },
+                        "stepDays": {
+                          "type": "number"
+                        },
+                        "maxDays": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "stepYears",
+                        "stepDays",
+                        "maxDays"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "carryOverMaxDays": {
+                      "type": "number"
+                    },
+                    "carryOverExpiryMonths": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "requiresDocument": {
+                      "type": "boolean"
+                    },
+                    "documentTypeId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
                   },
                   "required": [
@@ -51215,7 +51416,15 @@
                     "allowNegative",
                     "allowHalfDays",
                     "countryCode",
-                    "isActive"
+                    "isActive",
+                    "accrualMethod",
+                    "annualEntitlement",
+                    "accrualFrom",
+                    "seniority",
+                    "carryOverMaxDays",
+                    "carryOverExpiryMonths",
+                    "requiresDocument",
+                    "documentTypeId"
                   ],
                   "additionalProperties": false
                 }
@@ -51279,6 +51488,73 @@
                   },
                   "isActive": {
                     "type": "boolean"
+                  },
+                  "accrualMethod": {
+                    "type": "string",
+                    "enum": [
+                      "NONE",
+                      "MONTHLY",
+                      "ANNUAL"
+                    ]
+                  },
+                  "annualEntitlement": {
+                    "nullable": true,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 366
+                  },
+                  "accrualFrom": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "seniority": {
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "stepYears": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      "stepDays": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 50
+                      },
+                      "maxDays": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 366
+                      }
+                    },
+                    "required": [
+                      "stepYears",
+                      "stepDays",
+                      "maxDays"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "carryOverMaxDays": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 366
+                  },
+                  "carryOverExpiryMonths": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "requiresDocument": {
+                    "type": "boolean"
+                  },
+                  "documentTypeId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "additionalProperties": false
@@ -51344,6 +51620,61 @@
                     },
                     "isActive": {
                       "type": "boolean"
+                    },
+                    "accrualMethod": {
+                      "type": "string",
+                      "enum": [
+                        "NONE",
+                        "MONTHLY",
+                        "ANNUAL"
+                      ]
+                    },
+                    "annualEntitlement": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "accrualFrom": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "seniority": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "stepYears": {
+                          "type": "number"
+                        },
+                        "stepDays": {
+                          "type": "number"
+                        },
+                        "maxDays": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "stepYears",
+                        "stepDays",
+                        "maxDays"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "carryOverMaxDays": {
+                      "type": "number"
+                    },
+                    "carryOverExpiryMonths": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "requiresDocument": {
+                      "type": "boolean"
+                    },
+                    "documentTypeId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
                   },
                   "required": [
@@ -51357,7 +51688,15 @@
                     "allowNegative",
                     "allowHalfDays",
                     "countryCode",
-                    "isActive"
+                    "isActive",
+                    "accrualMethod",
+                    "annualEntitlement",
+                    "accrualFrom",
+                    "seniority",
+                    "carryOverMaxDays",
+                    "carryOverExpiryMonths",
+                    "requiresDocument",
+                    "documentTypeId"
                   ],
                   "additionalProperties": false
                 }
@@ -52649,6 +52988,15 @@
                                   "type": "string",
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "automatic": {
+                                  "type": "boolean"
+                                },
+                                "accrualPeriod": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                                 }
                               },
                               "required": [
@@ -52659,7 +53007,9 @@
                                 "comment",
                                 "leaveRequestId",
                                 "createdBy",
-                                "createdAt"
+                                "createdAt",
+                                "automatic",
+                                "accrualPeriod"
                               ],
                               "additionalProperties": false
                             }
@@ -53025,6 +53375,51 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "documentRequired": {
+                      "type": "boolean"
+                    },
+                    "hasDocument": {
+                      "type": "boolean"
+                    },
+                    "document": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cancellation": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "reason": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requestedAt",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
                     "can": {
                       "type": "object",
                       "properties": {
@@ -53033,11 +53428,19 @@
                         },
                         "cancel": {
                           "type": "boolean"
+                        },
+                        "requestCancellation": {
+                          "type": "boolean"
+                        },
+                        "attachDocument": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "withdraw",
-                        "cancel"
+                        "cancel",
+                        "requestCancellation",
+                        "attachDocument"
                       ],
                       "additionalProperties": false
                     }
@@ -53058,6 +53461,10 @@
                     "workflowInstanceId",
                     "createdAt",
                     "decidedAt",
+                    "documentRequired",
+                    "hasDocument",
+                    "document",
+                    "cancellation",
                     "can"
                   ],
                   "additionalProperties": false
@@ -53271,6 +53678,51 @@
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           },
+                          "documentRequired": {
+                            "type": "boolean"
+                          },
+                          "hasDocument": {
+                            "type": "boolean"
+                          },
+                          "document": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "cancellation": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "requestedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "reason": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "requestedAt",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
                           "can": {
                             "type": "object",
                             "properties": {
@@ -53279,11 +53731,19 @@
                               },
                               "cancel": {
                                 "type": "boolean"
+                              },
+                              "requestCancellation": {
+                                "type": "boolean"
+                              },
+                              "attachDocument": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
                               "withdraw",
-                              "cancel"
+                              "cancel",
+                              "requestCancellation",
+                              "attachDocument"
                             ],
                             "additionalProperties": false
                           }
@@ -53304,6 +53764,10 @@
                           "workflowInstanceId",
                           "createdAt",
                           "decidedAt",
+                          "documentRequired",
+                          "hasDocument",
+                          "document",
+                          "cancellation",
                           "can"
                         ],
                         "additionalProperties": false
@@ -53493,6 +53957,51 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "documentRequired": {
+                      "type": "boolean"
+                    },
+                    "hasDocument": {
+                      "type": "boolean"
+                    },
+                    "document": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cancellation": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "reason": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requestedAt",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
                     "can": {
                       "type": "object",
                       "properties": {
@@ -53501,11 +54010,19 @@
                         },
                         "cancel": {
                           "type": "boolean"
+                        },
+                        "requestCancellation": {
+                          "type": "boolean"
+                        },
+                        "attachDocument": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "withdraw",
-                        "cancel"
+                        "cancel",
+                        "requestCancellation",
+                        "attachDocument"
                       ],
                       "additionalProperties": false
                     }
@@ -53526,6 +54043,10 @@
                     "workflowInstanceId",
                     "createdAt",
                     "decidedAt",
+                    "documentRequired",
+                    "hasDocument",
+                    "document",
+                    "cancellation",
                     "can"
                   ],
                   "additionalProperties": false
@@ -53688,6 +54209,51 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "documentRequired": {
+                      "type": "boolean"
+                    },
+                    "hasDocument": {
+                      "type": "boolean"
+                    },
+                    "document": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cancellation": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "reason": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requestedAt",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
                     "can": {
                       "type": "object",
                       "properties": {
@@ -53696,11 +54262,19 @@
                         },
                         "cancel": {
                           "type": "boolean"
+                        },
+                        "requestCancellation": {
+                          "type": "boolean"
+                        },
+                        "attachDocument": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "withdraw",
-                        "cancel"
+                        "cancel",
+                        "requestCancellation",
+                        "attachDocument"
                       ],
                       "additionalProperties": false
                     }
@@ -53721,6 +54295,10 @@
                     "workflowInstanceId",
                     "createdAt",
                     "decidedAt",
+                    "documentRequired",
+                    "hasDocument",
+                    "document",
+                    "cancellation",
                     "can"
                   ],
                   "additionalProperties": false
@@ -53901,6 +54479,51 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "documentRequired": {
+                      "type": "boolean"
+                    },
+                    "hasDocument": {
+                      "type": "boolean"
+                    },
+                    "document": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cancellation": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "reason": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requestedAt",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
                     "can": {
                       "type": "object",
                       "properties": {
@@ -53909,11 +54532,19 @@
                         },
                         "cancel": {
                           "type": "boolean"
+                        },
+                        "requestCancellation": {
+                          "type": "boolean"
+                        },
+                        "attachDocument": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "withdraw",
-                        "cancel"
+                        "cancel",
+                        "requestCancellation",
+                        "attachDocument"
                       ],
                       "additionalProperties": false
                     }
@@ -53934,6 +54565,10 @@
                     "workflowInstanceId",
                     "createdAt",
                     "decidedAt",
+                    "documentRequired",
+                    "hasDocument",
+                    "document",
+                    "cancellation",
                     "can"
                   ],
                   "additionalProperties": false
@@ -53943,6 +54578,587 @@
           }
         },
         "summary": "Annule une absence approuvée (le solde est restitué)",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/api/v1/leave/requests/{id}/cancellation-request": {
+      "post": {
+        "operationId": "LeaveController_requestCancellation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "employee": {
+                      "type": "object",
+                      "properties": {
+                        "employmentId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "employeeId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "employeeNumber": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "employmentId",
+                        "employeeId",
+                        "displayName",
+                        "employeeNumber"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "labels": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "ANNUAL",
+                            "SICK",
+                            "EXCEPTIONAL",
+                            "UNPAID",
+                            "RECOVERY",
+                            "AUTHORIZATION"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "code",
+                        "labels",
+                        "category"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "startDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "startAfternoon": {
+                      "type": "boolean"
+                    },
+                    "endDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "endMorning": {
+                      "type": "boolean"
+                    },
+                    "quantity": {
+                      "type": "number"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING_APPROVAL",
+                        "APPROVED",
+                        "REJECTED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "directEntry": {
+                      "type": "boolean"
+                    },
+                    "workflowInstanceId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "decidedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "documentRequired": {
+                      "type": "boolean"
+                    },
+                    "hasDocument": {
+                      "type": "boolean"
+                    },
+                    "document": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cancellation": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "reason": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requestedAt",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "can": {
+                      "type": "object",
+                      "properties": {
+                        "withdraw": {
+                          "type": "boolean"
+                        },
+                        "cancel": {
+                          "type": "boolean"
+                        },
+                        "requestCancellation": {
+                          "type": "boolean"
+                        },
+                        "attachDocument": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "withdraw",
+                        "cancel",
+                        "requestCancellation",
+                        "attachDocument"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "employee",
+                    "type",
+                    "startDate",
+                    "startAfternoon",
+                    "endDate",
+                    "endMorning",
+                    "quantity",
+                    "status",
+                    "reason",
+                    "requestedBy",
+                    "directEntry",
+                    "workflowInstanceId",
+                    "createdAt",
+                    "decidedAt",
+                    "documentRequired",
+                    "hasDocument",
+                    "document",
+                    "cancellation",
+                    "can"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Demande l’annulation de son absence validée, pas encore commencée (circuit « Annulation d’une absence validée »)",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/api/v1/leave/requests/{id}/document": {
+      "post": {
+        "operationId": "LeaveController_attachDocument_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "employee": {
+                      "type": "object",
+                      "properties": {
+                        "employmentId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "employeeId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "employeeNumber": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "employmentId",
+                        "employeeId",
+                        "displayName",
+                        "employeeNumber"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "type": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "labels": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "ANNUAL",
+                            "SICK",
+                            "EXCEPTIONAL",
+                            "UNPAID",
+                            "RECOVERY",
+                            "AUTHORIZATION"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "code",
+                        "labels",
+                        "category"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "startDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "startAfternoon": {
+                      "type": "boolean"
+                    },
+                    "endDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "endMorning": {
+                      "type": "boolean"
+                    },
+                    "quantity": {
+                      "type": "number"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING_APPROVAL",
+                        "APPROVED",
+                        "REJECTED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "directEntry": {
+                      "type": "boolean"
+                    },
+                    "workflowInstanceId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "decidedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "documentRequired": {
+                      "type": "boolean"
+                    },
+                    "hasDocument": {
+                      "type": "boolean"
+                    },
+                    "document": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cancellation": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "reason": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requestedAt",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "can": {
+                      "type": "object",
+                      "properties": {
+                        "withdraw": {
+                          "type": "boolean"
+                        },
+                        "cancel": {
+                          "type": "boolean"
+                        },
+                        "requestCancellation": {
+                          "type": "boolean"
+                        },
+                        "attachDocument": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "withdraw",
+                        "cancel",
+                        "requestCancellation",
+                        "attachDocument"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "employee",
+                    "type",
+                    "startDate",
+                    "startAfternoon",
+                    "endDate",
+                    "endMorning",
+                    "quantity",
+                    "status",
+                    "reason",
+                    "requestedBy",
+                    "directEntry",
+                    "workflowInstanceId",
+                    "createdAt",
+                    "decidedAt",
+                    "documentRequired",
+                    "hasDocument",
+                    "document",
+                    "cancellation",
+                    "can"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Dépose le justificatif d’une absence (document C3 du dossier : type réel contrôlé, antivirus, stockage chiffré). Corps binaire ; nom dans l’en-tête X-File-Name",
+        "tags": [
+          "leave"
+        ]
+      }
+    },
+    "/api/v1/leave/accruals/run": {
+      "post": {
+        "operationId": "LeaveController_runAccruals_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "number"
+                    },
+                    "accruedDays": {
+                      "type": "number"
+                    },
+                    "carriedDays": {
+                      "type": "number"
+                    },
+                    "expiredDays": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "accruedDays",
+                    "carriedDays",
+                    "expiredDays"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Calcule les droits maintenant : acquisitions dues, clôture annuelle, expiration des reports (aussi fait chaque heure par le worker ; idempotent)",
         "tags": [
           "leave"
         ]
@@ -54074,6 +55290,15 @@
                               "type": "string",
                               "format": "date-time",
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "automatic": {
+                              "type": "boolean"
+                            },
+                            "accrualPeriod": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                             }
                           },
                           "required": [
@@ -54084,7 +55309,9 @@
                             "comment",
                             "leaveRequestId",
                             "createdBy",
-                            "createdAt"
+                            "createdAt",
+                            "automatic",
+                            "accrualPeriod"
                           ],
                           "additionalProperties": false
                         }
@@ -54288,6 +55515,15 @@
                               "type": "string",
                               "format": "date-time",
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "automatic": {
+                              "type": "boolean"
+                            },
+                            "accrualPeriod": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                             }
                           },
                           "required": [
@@ -54298,7 +55534,9 @@
                             "comment",
                             "leaveRequestId",
                             "createdBy",
-                            "createdAt"
+                            "createdAt",
+                            "automatic",
+                            "accrualPeriod"
                           ],
                           "additionalProperties": false
                         }

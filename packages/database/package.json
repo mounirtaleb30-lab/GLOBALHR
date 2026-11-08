@@ -29,6 +29,7 @@
     "migrate:reset": "prisma migrate reset --force",
     "migrate:status": "prisma migrate status",
     "seed": "node --env-file-if-exists=../../.env --import tsx ./seeds/seed.ts",
+    "sync": "prisma migrate deploy && node --env-file-if-exists=../../.env --import tsx ./seeds/seed.ts --no-demo --if-changed",
     "test": "vitest run --passWithNoTests",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },

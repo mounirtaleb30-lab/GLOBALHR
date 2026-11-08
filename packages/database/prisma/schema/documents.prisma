@@ -65,8 +65,9 @@ model DocumentType {
   createdBy              String?         @map("created_by") @db.Uuid
   updatedBy              String?         @map("updated_by") @db.Uuid
 
-  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  documents EmployeeDocument[]
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  documents  EmployeeDocument[]
+  leaveTypes LeaveType[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -87,10 +88,12 @@ model EmployeeDocument {
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy       String?         @map("created_by") @db.Uuid
 
-  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  employee     Employee     @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_employee")
-  documentType DocumentType @relation(fields: [tenantId, documentTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_type")
-  file         StoredFile   @relation("DocumentFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_file")
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee      Employee       @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_employee")
+  documentType  DocumentType   @relation(fields: [tenantId, documentTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_type")
+  file          StoredFile     @relation("DocumentFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_documents_file")
+  /// Absences justifiées par ce document (suppression refusée tant qu'elles existent)
+  leaveRequests LeaveRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileId])

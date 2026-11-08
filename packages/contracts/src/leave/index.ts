@@ -116,6 +116,95 @@ export const LEAVE_CATEGORIES = [
 export type LeaveCategory = (typeof LEAVE_CATEGORIES)[number];
 /** Jours ouvrés (horaire + jours fériés) ou jours calendaires (ex. maternité) */
 export const COUNT_METHODS = ['WORKING_DAYS', 'CALENDAR_DAYS'] as const;
+/** Acquisition automatique des droits (ADR-059) */
+export const ACCRUAL_METHODS = ['NONE', 'MONTHLY', 'ANNUAL'] as const;
+export type AccrualMethod = (typeof ACCRUAL_METHODS)[number];
+
+/** Jours par demi-journées, positifs */
+const halfDays = (max: number) =>
+  z
+    .number()
+    .min(0)
+    .max(max)
+    .refine((q) => Number.isInteger(q * 2), { message: 'Par demi-journées' });
+const positiveHalfDays = (max: number) =>
+  halfDays(max).refine((q) => q > 0, { message: 'Doit être positif' });
+
+/** Bonus d'ancienneté : + stepDays tous les stepYears ans de service, au plus maxDays */
+export const senioritySchema = z
+  .strictObject({
+    stepYears: z.number().int().min(1).max(50),
+    stepDays: positiveHalfDays(50),
+    maxDays: positiveHalfDays(366),
+  })
+  .refine((s) => s.maxDays >= s.stepDays, {
+    message: 'Plafond inférieur au palier',
+    path: ['maxDays'],
+  });
+
+/**
+ * Règles d'acquisition et de clôture d'un type décompté. La cohérence d'ensemble (méthode ⇒
+ * droit annuel et date de départ ; ancienneté ⇒ acquisition ; expiration ⇒ report) est
+ * vérifiée par `leavePolicyIssues` (création et modification) et par des CHECK en base.
+ */
+const policyFields = {
+  accrualMethod: z.enum(ACCRUAL_METHODS),
+  /** Droit annuel en jours (avant ancienneté) */
+  annualEntitlement: positiveHalfDays(366).nullable(),
+  /** Acquisition à partir de cette date (pas de rétroactivité au-delà) */
+  accrualFrom: isoDate.nullable(),
+  seniority: senioritySchema.nullable(),
+  /** Report maximal à la clôture annuelle (0 : aucun, le reste expire) */
+  carryOverMaxDays: halfDays(366),
+  /** Jours reportés à prendre avant la fin du N-ième mois (null : sans limite) */
+  carryOverExpiryMonths: z.number().int().min(1).max(12).nullable(),
+  /** Justificatif exigé (document C3 du dossier) */
+  requiresDocument: z.boolean(),
+  /** Type de document du justificatif (exigé ou facultatif) */
+  documentTypeId: z.uuid().nullable(),
+};
+
+export interface LeavePolicyState {
+  tracksBalance: boolean;
+  accrualMethod: AccrualMethod;
+  annualEntitlement: number | null;
+  accrualFrom: string | null;
+  seniority: unknown;
+  carryOverMaxDays: number;
+  carryOverExpiryMonths: number | null;
+  requiresDocument: boolean;
+  documentTypeId: string | null;
+}
+
+/** Incohérences d'une règle (état complet après création ou modification) */
+export function leavePolicyIssues(p: LeavePolicyState): { path: string; message: string }[] {
+  const issues: { path: string; message: string }[] = [];
+  if (p.accrualMethod !== 'NONE') {
+    if (!p.tracksBalance) {
+      issues.push({ path: 'accrualMethod', message: 'Acquisition réservée aux types décomptés' });
+    }
+    if (!p.annualEntitlement)
+      issues.push({ path: 'annualEntitlement', message: 'Droit annuel requis' });
+    if (!p.accrualFrom) issues.push({ path: 'accrualFrom', message: 'Date de départ requise' });
+  } else {
+    if (p.annualEntitlement !== null) {
+      issues.push({ path: 'annualEntitlement', message: 'Sans objet sans acquisition' });
+    }
+    if (p.accrualFrom !== null)
+      issues.push({ path: 'accrualFrom', message: 'Sans objet sans acquisition' });
+    if (p.seniority) issues.push({ path: 'seniority', message: 'Sans objet sans acquisition' });
+  }
+  if (p.carryOverMaxDays > 0 && !p.tracksBalance) {
+    issues.push({ path: 'carryOverMaxDays', message: 'Report réservé aux types décomptés' });
+  }
+  if (p.carryOverExpiryMonths !== null && p.carryOverMaxDays === 0) {
+    issues.push({ path: 'carryOverExpiryMonths', message: 'Sans objet sans report' });
+  }
+  if (p.requiresDocument && !p.documentTypeId) {
+    issues.push({ path: 'documentTypeId', message: 'Type de justificatif requis' });
+  }
+  return issues;
+}
 
 export const createLeaveTypeSchema = z.strictObject({
   code,
@@ -133,6 +222,14 @@ export const createLeaveTypeSchema = z.strictObject({
     .regex(/^[A-Z]{2}$/)
     .nullable()
     .optional(),
+  accrualMethod: policyFields.accrualMethod.default('NONE'),
+  annualEntitlement: policyFields.annualEntitlement.default(null),
+  accrualFrom: policyFields.accrualFrom.default(null),
+  seniority: policyFields.seniority.default(null),
+  carryOverMaxDays: policyFields.carryOverMaxDays.default(0),
+  carryOverExpiryMonths: policyFields.carryOverExpiryMonths.default(null),
+  requiresDocument: policyFields.requiresDocument.default(false),
+  documentTypeId: policyFields.documentTypeId.default(null),
 });
 export const updateLeaveTypeSchema = z
   .strictObject({
@@ -141,6 +238,14 @@ export const updateLeaveTypeSchema = z
     allowNegative: z.boolean().optional(),
     allowHalfDays: z.boolean().optional(),
     isActive: z.boolean().optional(),
+    accrualMethod: policyFields.accrualMethod.optional(),
+    annualEntitlement: policyFields.annualEntitlement.optional(),
+    accrualFrom: policyFields.accrualFrom.optional(),
+    seniority: policyFields.seniority.optional(),
+    carryOverMaxDays: policyFields.carryOverMaxDays.optional(),
+    carryOverExpiryMonths: policyFields.carryOverExpiryMonths.optional(),
+    requiresDocument: policyFields.requiresDocument.optional(),
+    documentTypeId: policyFields.documentTypeId.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Aucune modification' });
 export const leaveTypeSchema = z.object({
@@ -155,6 +260,16 @@ export const leaveTypeSchema = z.object({
   allowHalfDays: z.boolean(),
   countryCode: z.string().nullable(),
   isActive: z.boolean(),
+  accrualMethod: z.enum(ACCRUAL_METHODS),
+  annualEntitlement: z.number().nullable(),
+  accrualFrom: isoDate.nullable(),
+  seniority: z
+    .object({ stepYears: z.number(), stepDays: z.number(), maxDays: z.number() })
+    .nullable(),
+  carryOverMaxDays: z.number(),
+  carryOverExpiryMonths: z.number().nullable(),
+  requiresDocument: z.boolean(),
+  documentTypeId: z.uuid().nullable(),
 });
 export type LeaveType = z.infer<typeof leaveTypeSchema>;
 
@@ -244,8 +359,25 @@ export const leaveRequestSchema = z.object({
   workflowInstanceId: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   decidedAt: z.iso.datetime().nullable(),
+  /** Justificatif exigé par le type, et fourni ou non (visible de tous les lecteurs) */
+  documentRequired: z.boolean(),
+  hasDocument: z.boolean(),
+  /**
+   * Document justificatif (C3) : référence donnée seulement à qui peut lire le niveau C3 du
+   * dossier (un manager sait qu'il est fourni sans voir le certificat médical)
+   */
+  document: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  /** Demande d'annulation en cours de validation */
+  cancellation: z
+    .object({ requestedAt: z.iso.datetime(), reason: z.string().nullable() })
+    .nullable(),
   /** Actions permises à l'utilisateur courant */
-  can: z.object({ withdraw: z.boolean(), cancel: z.boolean() }),
+  can: z.object({
+    withdraw: z.boolean(),
+    cancel: z.boolean(),
+    requestCancellation: z.boolean(),
+    attachDocument: z.boolean(),
+  }),
 });
 export type LeaveRequestDto = z.infer<typeof leaveRequestSchema>;
 
@@ -281,8 +413,25 @@ export const ledgerEntrySchema = z.object({
   leaveRequestId: z.uuid().nullable(),
   createdBy: z.string().nullable(),
   createdAt: z.iso.datetime(),
+  /** Écriture automatique (acquisition, report, expiration) et période couverte */
+  automatic: z.boolean(),
+  accrualPeriod: isoDate.nullable(),
 });
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
+
+/** Demande d'annulation d'une absence validée, pas encore commencée (circuit LEAVE_CANCELLATION) */
+export const cancellationRequestSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(1000),
+});
+
+/** Résultat d'un calcul des droits (acquisition, clôture, expiration) */
+export const accrualRunSchema = z.object({
+  entries: z.number(),
+  accruedDays: z.number(),
+  carriedDays: z.number(),
+  expiredDays: z.number(),
+});
+export type AccrualRun = z.infer<typeof accrualRunSchema>;
 
 export const leaveBalanceSchema = leaveBalanceSummarySchema.extend({
   id: z.uuid(),

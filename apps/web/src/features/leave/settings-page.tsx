@@ -1,15 +1,18 @@
 'use client';
 
 import {
+  ACCRUAL_METHODS,
+  type AccrualMethod,
   COUNT_METHODS,
   type HolidayCalendar,
   LEAVE_CATEGORIES,
   type LeaveType,
   type WorkSchedule,
+  leavePolicyIssues,
 } from '@ghr/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form-controls';
+import { employeeApi, employeeKeys } from '@/features/employee/api';
 import { LabelsFields, cleanLabels, toLabelsDraft } from '@/features/organization/org-ui';
 import { ConfirmDialog, PageHeader, useFormatDate, useLabel } from '@/features/shared/ui';
 import { Link } from '@/i18n/navigation';
@@ -69,6 +73,238 @@ interface TypeDraft {
   allowNegative: boolean;
   allowHalfDays: boolean;
   country: string;
+  policy: PolicyDraft;
+}
+
+/** Règles d'acquisition, de report et de justificatif (saisie : texte, contrôlée à l'envoi) */
+interface PolicyDraft {
+  accrualMethod: AccrualMethod;
+  annualEntitlement: string;
+  accrualFrom: string;
+  seniority: boolean;
+  stepYears: string;
+  stepDays: string;
+  maxDays: string;
+  carryOverMaxDays: string;
+  carryOverExpiryMonths: string;
+  requiresDocument: boolean;
+  documentTypeId: string;
+}
+
+const text = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
+const decimal = (s: string) => (s.trim() ? Number(s.replace(',', '.')) : Number.NaN);
+const halfDays = (v: number | null, min: number) =>
+  v === null || (Number.isFinite(v) && v >= min && Number.isInteger(v * 2));
+
+const policyOf = (x?: LeaveType): PolicyDraft => ({
+  accrualMethod: x?.accrualMethod ?? 'NONE',
+  annualEntitlement: text(x?.annualEntitlement),
+  accrualFrom: x?.accrualFrom ?? '',
+  seniority: Boolean(x?.seniority),
+  stepYears: text(x?.seniority?.stepYears),
+  stepDays: text(x?.seniority?.stepDays),
+  maxDays: text(x?.seniority?.maxDays),
+  carryOverMaxDays: x ? text(x.carryOverMaxDays) : '0',
+  carryOverExpiryMonths: text(x?.carryOverExpiryMonths),
+  requiresDocument: x?.requiresDocument ?? false,
+  documentTypeId: x?.documentTypeId ?? '',
+});
+
+/** Corps de la règle pour l'API, ou null si la saisie est incohérente (mêmes règles que le serveur) */
+function policyBody(d: TypeDraft) {
+  const p = d.policy;
+  const accrual = d.tracksBalance && p.accrualMethod !== 'NONE';
+  const carry = d.tracksBalance ? decimal(p.carryOverMaxDays || '0') : 0;
+  const seniority =
+    accrual && p.seniority
+      ? {
+          stepYears: Number(p.stepYears),
+          stepDays: decimal(p.stepDays),
+          maxDays: decimal(p.maxDays),
+        }
+      : null;
+  const body = {
+    accrualMethod: accrual ? p.accrualMethod : ('NONE' as AccrualMethod),
+    annualEntitlement: accrual ? decimal(p.annualEntitlement) : null,
+    accrualFrom: accrual ? p.accrualFrom || null : null,
+    seniority,
+    carryOverMaxDays: carry,
+    carryOverExpiryMonths:
+      carry > 0 && p.carryOverExpiryMonths ? Number(p.carryOverExpiryMonths) : null,
+    requiresDocument: Boolean(p.documentTypeId) && p.requiresDocument,
+    documentTypeId: p.documentTypeId || null,
+  };
+  const numbers =
+    halfDays(body.annualEntitlement, 0.5) &&
+    halfDays(body.carryOverMaxDays, 0) &&
+    (!seniority ||
+      (Number.isInteger(seniority.stepYears) &&
+        seniority.stepYears >= 1 &&
+        halfDays(seniority.stepDays, 0.5) &&
+        halfDays(seniority.maxDays, seniority.stepDays)));
+  return numbers && leavePolicyIssues({ tracksBalance: d.tracksBalance, ...body }).length === 0
+    ? body
+    : null;
+}
+
+/** Champs de la règle (types décomptés : acquisition, ancienneté, report ; tous : justificatif) */
+function PolicyFields({
+  draft,
+  onChange,
+}: {
+  draft: TypeDraft;
+  onChange: (policy: PolicyDraft) => void;
+}) {
+  const t = useTranslations('leaveSettings.policy');
+  const locale = useLocale();
+  const label = useLabel();
+  const documentTypes = useQuery({
+    queryKey: employeeKeys.documentTypes,
+    queryFn: employeeApi.documentTypes,
+  });
+  const p = draft.policy;
+  const set = (patch: Partial<PolicyDraft>) => onChange({ ...p, ...patch });
+  const accrual = p.accrualMethod !== 'NONE';
+  const month = (m: number) =>
+    new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(2000, m - 1, 1)),
+    );
+  return (
+    <>
+      {draft.tracksBalance && (
+        <fieldset className="space-y-3 rounded-md border p-3">
+          <legend className="px-1 text-sm font-medium">{t('title')}</legend>
+          <Field id="lt-accrual" label={t('method')}>
+            <Select
+              id="lt-accrual"
+              value={p.accrualMethod}
+              onChange={(e) => set({ accrualMethod: e.target.value as AccrualMethod })}
+            >
+              {ACCRUAL_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {t(`methods.${m}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {accrual && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="lt-annual" label={t('annual')} hint={t('annualHint')}>
+                <Input
+                  id="lt-annual"
+                  dir="ltr"
+                  inputMode="decimal"
+                  value={p.annualEntitlement}
+                  onChange={(e) => set({ annualEntitlement: e.target.value })}
+                />
+              </Field>
+              <Field id="lt-from" label={t('from')} hint={t('fromHint')}>
+                <Input
+                  id="lt-from"
+                  type="date"
+                  value={p.accrualFrom}
+                  onChange={(e) => set({ accrualFrom: e.target.value })}
+                />
+              </Field>
+            </div>
+          )}
+          {accrual && (
+            <Checkbox checked={p.seniority} onChange={(seniority) => set({ seniority })}>
+              {t('seniority')}
+            </Checkbox>
+          )}
+          {accrual && p.seniority && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field id="lt-step-years" label={t('stepYears')}>
+                <Input
+                  id="lt-step-years"
+                  dir="ltr"
+                  inputMode="numeric"
+                  value={p.stepYears}
+                  onChange={(e) => set({ stepYears: e.target.value })}
+                />
+              </Field>
+              <Field id="lt-step-days" label={t('stepDays')}>
+                <Input
+                  id="lt-step-days"
+                  dir="ltr"
+                  inputMode="decimal"
+                  value={p.stepDays}
+                  onChange={(e) => set({ stepDays: e.target.value })}
+                />
+              </Field>
+              <Field id="lt-max-days" label={t('maxDays')}>
+                <Input
+                  id="lt-max-days"
+                  dir="ltr"
+                  inputMode="decimal"
+                  value={p.maxDays}
+                  onChange={(e) => set({ maxDays: e.target.value })}
+                />
+              </Field>
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field id="lt-carry" label={t('carryMax')} hint={t('carryMaxHint')}>
+              <Input
+                id="lt-carry"
+                dir="ltr"
+                inputMode="decimal"
+                value={p.carryOverMaxDays}
+                onChange={(e) => set({ carryOverMaxDays: e.target.value })}
+              />
+            </Field>
+            <Field id="lt-expiry" label={t('expiry')} hint={t('expiryHint')}>
+              <Select
+                id="lt-expiry"
+                value={p.carryOverExpiryMonths}
+                disabled={!(decimal(p.carryOverMaxDays) > 0)}
+                onChange={(e) => set({ carryOverExpiryMonths: e.target.value })}
+              >
+                <option value="">{t('noExpiry')}</option>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={String(m)}>
+                    {t('endOf', { month: month(m) })}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </fieldset>
+      )}
+      <fieldset className="space-y-3 rounded-md border p-3">
+        <legend className="px-1 text-sm font-medium">{t('documentTitle')}</legend>
+        <Field id="lt-document" label={t('documentType')} hint={t('documentHint')}>
+          <Select
+            id="lt-document"
+            value={p.documentTypeId}
+            onChange={(e) =>
+              set({
+                documentTypeId: e.target.value,
+                requiresDocument: Boolean(e.target.value) && p.requiresDocument,
+              })
+            }
+          >
+            <option value="">{t('noDocument')}</option>
+            {documentTypes.data
+              ?.filter((d) => d.isActive || d.id === p.documentTypeId)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {label(d.labels, d.code)} ({d.defaultConfidentiality})
+                </option>
+              ))}
+          </Select>
+        </Field>
+        <Checkbox
+          checked={p.requiresDocument}
+          disabled={!p.documentTypeId}
+          onChange={(requiresDocument) => set({ requiresDocument })}
+        >
+          {t('requiresDocument')}
+        </Checkbox>
+      </fieldset>
+    </>
+  );
 }
 
 function TypesCard() {
@@ -88,6 +324,7 @@ function TypesCard() {
             isPaid: d.isPaid,
             allowNegative: d.allowNegative,
             allowHalfDays: d.allowHalfDays,
+            ...policyBody(d),
           })
         : leaveApi.createType({
             code: d.code.trim(),
@@ -99,6 +336,7 @@ function TypesCard() {
             allowNegative: d.tracksBalance && d.allowNegative,
             allowHalfDays: d.allowHalfDays,
             countryCode: d.country.trim() ? d.country.trim().toUpperCase() : null,
+            ...policyBody(d),
           }),
     onSuccess: (_, d) => {
       toast.success(d.id ? t('updated') : t('created'));
@@ -122,6 +360,7 @@ function TypesCard() {
             allowNegative: x.allowNegative,
             allowHalfDays: x.allowHalfDays,
             country: x.countryCode ?? '',
+            policy: policyOf(x),
           }
         : {
             code: '',
@@ -133,6 +372,7 @@ function TypesCard() {
             allowNegative: false,
             allowHalfDays: true,
             country: '',
+            policy: policyOf(),
           },
     );
   };
@@ -166,6 +406,24 @@ function TypesCard() {
                 {x.tracksBalance && <Badge>{t('types.tracked')}</Badge>}
                 {!x.isPaid && <Badge>{t('types.unpaid')}</Badge>}
                 {x.countryCode && <Badge>{x.countryCode}</Badge>}
+                {x.accrualMethod !== 'NONE' && (
+                  <Badge tone="success">
+                    {t('policy.badge', {
+                      days: x.annualEntitlement ?? 0,
+                      method: t(`policy.methods.${x.accrualMethod}`),
+                    })}
+                  </Badge>
+                )}
+                {x.carryOverMaxDays > 0 && (
+                  <Badge>{t('policy.carryBadge', { days: x.carryOverMaxDays })}</Badge>
+                )}
+                {x.documentTypeId && (
+                  <Badge>
+                    {x.requiresDocument
+                      ? t('policy.documentRequired')
+                      : t('policy.documentOptional')}
+                  </Badge>
+                )}
                 {!x.isActive && <Badge tone="warning">{t('inactive')}</Badge>}
               </p>
               <span className="flex gap-2">
@@ -203,7 +461,8 @@ function TypesCard() {
                 const ok =
                   Boolean(cleanLabels(editing.labels).fr) &&
                   CODE.test(editing.code.trim()) &&
-                  (!editing.country.trim() || COUNTRY.test(editing.country.trim()));
+                  (!editing.country.trim() || COUNTRY.test(editing.country.trim())) &&
+                  policyBody(editing) !== null;
                 setInvalid(!ok);
                 if (ok) save.mutate(editing);
               }}
@@ -303,6 +562,10 @@ function TypesCard() {
               >
                 {t('types.allowHalfDays')}
               </Checkbox>
+              <PolicyFields
+                draft={editing}
+                onChange={(policy) => setEditing({ ...editing, policy })}
+              />
               {invalid && (
                 <p role="alert" className="text-sm text-destructive">
                   {tc('invalidValue')}
@@ -927,6 +1190,41 @@ function EstablishmentsCard() {
   );
 }
 
+/** Calcul immédiat des droits (aussi fait chaque heure par le worker ; sans effet s'il est à jour) */
+function AccrualsCard() {
+  const t = useTranslations('leaveSettings.accruals');
+  const errorMessage = useApiErrorMessage();
+  const refresh = useRefresh();
+  const run = useMutation({
+    mutationFn: leaveApi.runAccruals,
+    onSuccess: (r) => {
+      toast.success(
+        t('done', {
+          entries: r.entries,
+          accrued: r.accruedDays,
+          carried: r.carriedDays,
+          expired: r.expiredDays,
+        }),
+      );
+      void refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Card role="region" aria-label={t('title')}>
+      <CardHeader>
+        <CardTitle>{t('title')}</CardTitle>
+        <Button variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
+          {run.isPending ? t('running') : t('run')}
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs">{t('intro')}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function LeaveSettingsPage() {
   const t = useTranslations('leaveSettings');
   const tl = useTranslations('leave');
@@ -941,6 +1239,7 @@ export function LeaveSettingsPage() {
       </Link>
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
       <TypesCard />
+      <AccrualsCard />
       <SchedulesCard />
       <CalendarsCard />
       <EstablishmentsCard />

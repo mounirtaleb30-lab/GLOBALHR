@@ -1,4 +1,5 @@
 import {
+  type AccrualRun,
   type BalanceAdjustment,
   ErrorCode,
   type LeaveBalance,
@@ -10,7 +11,7 @@ import {
   type leaveCalendarQuerySchema,
   type leaveRequestsQuerySchema,
 } from '@ghr/contracts';
-import { Prisma, type TenantTransaction } from '@ghr/database';
+import { Prisma, type TenantTransaction, runLeaveAccrualsTx } from '@ghr/database';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import type { z } from 'zod';
@@ -18,12 +19,19 @@ import { recordUserAudit } from '../../core/audit/tenant-audit.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
 import {
+  ConflictError,
   DomainError,
   ForbiddenError,
   ResourceNotFoundError,
 } from '../../core/errors/domain-error.js';
 import { type CursorPage, toCursorPage } from '../../core/http/pagination.js';
-import { accessibleAmong, employeeWhere, utcToday, violation } from '../employee/index.js';
+import {
+  DocumentsService,
+  accessibleAmong,
+  employeeWhere,
+  utcToday,
+  violation,
+} from '../employee/index.js';
 import {
   type CompletionStatus,
   type SubjectHandler,
@@ -35,6 +43,8 @@ import { type DayContext, computeLeaveDays, slots, weekdayIndex } from './leave-
 const READ = 'leave.request:read' as const;
 const CREATE = 'leave.request:create' as const;
 const MANAGE = 'leave.request:manage' as const;
+/** Lecture des documents C3 du dossier (justificatifs) */
+const READ_RESTRICTED = 'employee.record:read_restricted' as const;
 /** Sans horaire paramétré : du lundi au vendredi, journées complètes */
 const FALLBACK_SCHEDULE = [2, 2, 2, 2, 2, 0, 0];
 
@@ -62,7 +72,17 @@ const displayName = (p: NameRow | undefined) =>
 
 const requestInclude = (day: Date) =>
   ({
-    leaveType: { select: { id: true, code: true, labels: true, category: true } },
+    leaveType: {
+      select: {
+        id: true,
+        code: true,
+        labels: true,
+        category: true,
+        requiresDocument: true,
+        documentTypeId: true,
+      },
+    },
+    document: { select: { id: true, title: true } },
     employment: {
       select: {
         id: true,
@@ -90,10 +110,18 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
     private readonly db: TenantDatabase,
     private readonly workflows: WorkflowService,
     private readonly registry: WorkflowSubjectRegistry,
+    private readonly documents: DocumentsService,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(this);
+    // Demande d'annulation d'une absence validée : même objet (la demande), autre circuit
+    this.registry.register({
+      type: 'LEAVE_CANCELLATION',
+      summarize: (tx, id) => this.summarize(tx, id),
+      subjectEmployment: (tx, id) => this.subjectEmployment(tx, id),
+      onCompleted: (tx, id, status) => this.onCancellationCompleted(tx, id, status),
+    });
   }
 
   private audit(tx: TenantTransaction, action: string, employeeId: string, after: unknown) {
@@ -549,26 +577,238 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
       if (r.status !== 'APPROVED') {
         throw violation('LEAVE_NOT_CANCELLABLE', 'Only an approved absence can be cancelled.');
       }
+      // Une demande d'annulation en cours devient sans objet : son circuit est arrêté
+      if (r.cancellationInstanceId) await this.workflows.cancel(tx, r.cancellationInstanceId);
+      await this.applyCancellation(tx, r, comment ?? null);
+    });
+    return this.get(id);
+  }
+
+  /** Annulation effective : statut, restitution au solde (écriture tracée), audit */
+  private async applyCancellation(
+    tx: TenantTransaction,
+    r: {
+      id: string;
+      balanceId: string | null;
+      quantity: Prisma.Decimal;
+      startDate: Date;
+      employment: { employeeId: string };
+    },
+    comment: string | null,
+  ) {
+    await tx.leaveRequest.update({
+      where: { id: r.id },
+      data: { status: 'CANCELLED', decidedAt: new Date() },
+    });
+    if (r.balanceId) {
+      await this.ledger(tx, {
+        balanceId: r.balanceId,
+        entryType: 'CANCELLED',
+        quantity: num(r.quantity),
+        effectiveDate: r.startDate,
+        leaveRequestId: r.id,
+        ...(comment ? { comment } : {}),
+      });
+    }
+    await this.audit(tx, 'leave.cancelled', r.employment.employeeId, { requestId: r.id, comment });
+  }
+
+  /**
+   * Demande d'annulation par la personne absente, d'une absence validée qui n'a pas commencé :
+   * circuit « Annulation d'une absence validée » (demandeur et absent exclus des validateurs) ;
+   * les jours ne sont restitués qu'à l'approbation. Sans circuit actif : les RH annulent.
+   */
+  async requestCancellation(id: string, reason: string): Promise<LeaveRequestDto> {
+    const actor = currentTenantActor();
+    await this.db.run(async (tx) => {
+      const r = await this.request(tx, id);
+      if (r.employment.employee.userId !== actor.userId) {
+        // Pour autrui, les RH annulent directement ; la demande d'autrui n'est pas révélée
+        if (await this.visible(tx, r)) {
+          throw new ForbiddenError('Only the absent employee can request a cancellation.');
+        }
+        throw new ResourceNotFoundError();
+      }
+      if (r.status !== 'APPROVED') {
+        throw violation('LEAVE_NOT_CANCELLABLE', 'Only an approved absence can be cancelled.');
+      }
+      if (r.cancellationInstanceId) {
+        throw violation('LEAVE_CANCELLATION_PENDING', 'A cancellation request is already pending.');
+      }
+      if (r.startDate <= utcToday()) {
+        throw violation('LEAVE_ALREADY_STARTED', 'The absence has already started: ask HR.');
+      }
+      const definition = await this.workflows.activeDefinitionFor(tx, 'LEAVE_CANCELLATION');
+      if (!definition) {
+        throw violation(
+          'CANCELLATION_APPROVAL_REQUIRED',
+          'No approval workflow is active for cancellations: ask your HR department.',
+        );
+      }
+      const employment = await this.employment(tx, r.employmentId);
+      const instanceId = uuidv7();
       await tx.leaveRequest.update({
         where: { id },
-        data: { status: 'CANCELLED', decidedAt: new Date() },
+        data: {
+          cancellationInstanceId: instanceId,
+          cancellationRequestedAt: new Date(),
+          cancellationReason: reason,
+        },
       });
-      if (r.balanceId) {
-        await this.ledger(tx, {
-          balanceId: r.balanceId,
-          entryType: 'CANCELLED',
-          quantity: num(r.quantity),
-          effectiveDate: r.startDate,
-          leaveRequestId: id,
-          ...(comment ? { comment } : {}),
-        });
-      }
-      await this.audit(tx, 'leave.cancelled', employeeId, {
+      await this.workflows.start(tx, {
+        ...definition,
+        instanceId,
+        subjectType: 'LEAVE_CANCELLATION',
+        subjectId: id,
+        initiatorUserId: actor.userId,
+        context: {
+          days: num(r.quantity),
+          leaveTypeCode: r.leaveType.code,
+          category: r.leaveType.category,
+          daysBeforeStart: Math.round((r.startDate.getTime() - utcToday().getTime()) / 86_400_000),
+          companyCode: employment.company.code,
+        },
+        excludedUserIds: [actor.userId],
+      });
+      await this.audit(tx, 'leave.cancellation_requested', r.employment.employeeId, {
         requestId: id,
-        comment: comment ?? null,
+        reason,
       });
     });
     return this.get(id);
+  }
+
+  /** Fin du circuit d'annulation : approuvée ⇒ annulation et restitution ; sinon, levée */
+  private async onCancellationCompleted(
+    tx: TenantTransaction,
+    subjectId: string,
+    status: CompletionStatus,
+  ): Promise<void> {
+    const r = await tx.leaveRequest.findUnique({
+      where: { id: subjectId },
+      include: { employment: { select: { employeeId: true } } },
+    });
+    if (!r || !r.cancellationInstanceId) return;
+    if (status === 'APPROVED' && r.status === 'APPROVED') {
+      await this.applyCancellation(tx, r, r.cancellationReason);
+      return;
+    }
+    // Refus, annulation du circuit, ou absence déjà annulée par les RH : la demande est levée
+    await tx.leaveRequest.update({
+      where: { id: r.id },
+      data: {
+        cancellationInstanceId: null,
+        cancellationRequestedAt: null,
+        cancellationReason: null,
+      },
+    });
+    if (r.status === 'APPROVED') {
+      await this.audit(tx, 'leave.cancellation_rejected', r.employment.employeeId, {
+        requestId: r.id,
+        outcome: status,
+      });
+    }
+  }
+
+  /** Demande visible de l'acteur : la sienne, celle qu'il a saisie, ou son périmètre de lecture */
+  private async visible(
+    tx: TenantTransaction,
+    r: {
+      requestedBy: string | null;
+      employment: { employeeId: string; employee: { userId: string | null } };
+    },
+  ) {
+    const actor = currentTenantActor();
+    return (
+      r.employment.employee.userId === actor.userId ||
+      r.requestedBy === actor.userId ||
+      (await accessibleAmong(tx, READ, [r.employment.employeeId])).has(r.employment.employeeId)
+    );
+  }
+
+  /**
+   * Justificatif d'une absence (ex. certificat médical) : document du dossier, confidentialité
+   * C3, déposé par la personne absente, l'auteur de la saisie ou un gestionnaire du dossier ;
+   * contrôles de la GED (type réel, antivirus, chiffrement) ; lié à la demande dans la même
+   * transaction. Un seul justificatif par demande.
+   */
+  async attachDocument(
+    id: string,
+    bytes: Buffer,
+    rawName: string | undefined,
+  ): Promise<LeaveRequestDto> {
+    const actor = currentTenantActor();
+    const target = await this.db.run(async (tx) => {
+      const r = await this.request(tx, id);
+      if (!(await this.visible(tx, r))) throw new ResourceNotFoundError();
+      if (!r.leaveType.documentTypeId) {
+        throw violation(
+          'LEAVE_DOCUMENT_NOT_ALLOWED',
+          'This leave type takes no supporting document.',
+        );
+      }
+      return {
+        employeeId: r.employment.employeeId,
+        documentTypeId: r.leaveType.documentTypeId,
+        title: `Justificatif ${r.leaveType.code} — ${iso(r.startDate)} → ${iso(r.endDate)}`,
+      };
+    });
+    await this.documents.fileDocument({
+      employeeId: target.employeeId,
+      documentTypeId: target.documentTypeId,
+      title: target.title,
+      confidentiality: 'C3',
+      bytes,
+      rawName,
+      authorize: async (tx) => {
+        const r = await this.request(tx, id);
+        const involved =
+          r.employment.employee.userId === actor.userId || r.requestedBy === actor.userId;
+        if (
+          !involved &&
+          !(await accessibleAmong(tx, MANAGE, [target.employeeId])).has(target.employeeId)
+        ) {
+          throw new ForbiddenError('You cannot attach a document to this request.');
+        }
+        if (r.status !== 'PENDING_APPROVAL' && r.status !== 'APPROVED') {
+          throw violation('LEAVE_NOT_CANCELLABLE', 'This request is closed.');
+        }
+        if (r.documentId) throw new ConflictError('A supporting document is already attached.');
+      },
+      onStored: async (tx, documentId) => {
+        // Dépôts simultanés : un seul gagne, l'autre est annulé (fichier supprimé)
+        const linked = await tx.leaveRequest.updateMany({
+          where: { id, documentId: null },
+          data: { documentId },
+        });
+        if (linked.count === 0)
+          throw new ConflictError('A supporting document is already attached.');
+        await this.audit(tx, 'leave.document_attached', target.employeeId, {
+          requestId: id,
+          documentId,
+        });
+      },
+    });
+    return this.get(id);
+  }
+
+  /** Calcul des droits à la demande (RH) : acquisitions dues, clôture annuelle, expirations */
+  async runAccruals(): Promise<AccrualRun> {
+    const actor = currentTenantActor();
+    return this.db.run(
+      async (tx) => {
+        const summary = await runLeaveAccrualsTx(tx, actor.tenantId);
+        await recordUserAudit(tx, actor.tenantId, {
+          module: 'leave',
+          action: 'leave.accruals_run',
+          entityType: 'tenant',
+          entityId: actor.tenantId,
+          after: summary,
+        });
+        return summary;
+      },
+      { timeoutMs: 120_000 },
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -577,7 +817,11 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
   private async toDtos(tx: TenantTransaction, rows: RequestRow[]): Promise<LeaveRequestDto[]> {
     const actor = currentTenantActor();
     const employeeIds = [...new Set(rows.map((r) => r.employment.employee.id))];
-    const manageable = await accessibleAmong(tx, MANAGE, employeeIds);
+    const [manageable, restricted] = await Promise.all([
+      accessibleAmong(tx, MANAGE, employeeIds),
+      accessibleAmong(tx, READ_RESTRICTED, employeeIds),
+    ]);
+    const today = utcToday();
     const requesters = await tx.user.findMany({
       where: { id: { in: rows.flatMap((r) => (r.requestedBy ? [r.requestedBy] : [])) } },
       select: { id: true, displayName: true },
@@ -612,10 +856,31 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
         workflowInstanceId: r.workflowInstanceId,
         createdAt: r.createdAt.toISOString(),
         decidedAt: r.decidedAt?.toISOString() ?? null,
+        documentRequired: r.leaveType.requiresDocument,
+        hasDocument: r.documentId !== null,
+        document:
+          r.document && restricted.has(r.employment.employee.id)
+            ? { id: r.document.id, title: r.document.title }
+            : null,
+        cancellation:
+          r.status === 'APPROVED' && r.cancellationRequestedAt
+            ? {
+                requestedAt: r.cancellationRequestedAt.toISOString(),
+                reason: r.cancellationReason,
+              }
+            : null,
         can: {
           withdraw:
             r.status === 'PENDING_APPROVAL' && (self || r.requestedBy === actor.userId || manages),
           cancel: r.status === 'APPROVED' && manages && !self,
+          requestCancellation:
+            r.status === 'APPROVED' && self && !r.cancellationInstanceId && r.startDate > today,
+          attachDocument:
+            r.leaveType.documentTypeId !== null &&
+            r.documentId === null &&
+            (r.status === 'PENDING_APPROVAL' || r.status === 'APPROVED') &&
+            (self || r.requestedBy === actor.userId || manages) &&
+            restricted.has(r.employment.employee.id),
         },
       };
     });
@@ -723,6 +988,8 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
           leaveRequestId: e.leaveRequestId,
           createdBy: e.createdBy ? (names.get(e.createdBy) ?? null) : null,
           createdAt: e.createdAt.toISOString(),
+          automatic: e.accrualPeriod !== null,
+          accrualPeriod: e.accrualPeriod ? iso(e.accrualPeriod) : null,
         })),
       };
     });

@@ -186,8 +186,19 @@ async function world() {
 /** Utilisateur avec un rôle (permissions) sur un périmètre ; session ouverte */
 async function reader(t: Tenant, permissions: string[], scopes: object[], linkTo?: string) {
   const account = await inviteAndActivate(app, t.browser, t.slug);
-  if (linkTo)
+  if (linkTo) {
     await t.browser.send('patch', `${E}/${linkTo}`, { userId: account.userId }).expect(200);
+    // Mesure du SEUL périmètre testé : le libre-service attribué à la liaison (ADR-060, testé
+    // dans self-service.integration.test.ts) est retiré, comme un administrateur peut le faire
+    const assignments = (
+      await t.browser.send('get', `/api/v1/iam/users/${account.userId}/assignments`).expect(200)
+    ).body as { id: string; origin: string }[];
+    for (const a of assignments.filter((x) => x.origin === 'EMPLOYEE_LINK')) {
+      await t.browser
+        .send('delete', `/api/v1/iam/users/${account.userId}/assignments/${a.id}`)
+        .expect(204);
+    }
+  }
   const role = await createRole(t.browser, permissions);
   await assign(t.browser, account.userId, role.id, scopes);
   const session = new Browser(app);

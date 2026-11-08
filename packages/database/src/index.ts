@@ -24,6 +24,19 @@ export {
 export { lockOrgStructure, refreshOrgClosure, refreshOrgClosureIfStale } from './org-structure.js';
 export { disableLeaversAccess, disableLeaversAccessTx } from './leavers.js';
 export {
+  type AccrualPolicy,
+  type AccrualRunSummary,
+  type EmploymentSpan,
+  type PlannedAccrual,
+  completedYears,
+  planAccruals,
+  planCarryExpiry,
+  planClosing,
+  runLeaveAccruals,
+  runLeaveAccrualsTx,
+  seniorityHalves,
+} from './leave-accruals.js';
+export {
   runInTenantContext,
   setTenantContext,
   InvalidTenantContextError,
@@ -31,3 +44,5 @@ export {
   type TenantTransaction,
   type TenantTransactionOptions,
 } from './tenant-context.js';
+export { recordSystemAuditTx } from './system-audit.js';
+export { SELF_SERVICE_ROLE, endSelfServiceTx, grantSelfServiceTx } from './self-service.js';

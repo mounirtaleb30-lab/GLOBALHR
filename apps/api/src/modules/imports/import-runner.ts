@@ -13,7 +13,9 @@ import { CapabilityService } from '../../core/authorization/capability.service.j
 import { RequestContext } from '../../core/context/request-context.js';
 import { PrismaService } from '../../core/database/prisma.service.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
+import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { DocumentsService, EmployeesService, LifecycleService } from '../employee/index.js';
+import { LeaveRequestsService } from '../leave/index.js';
 import { OrgReferencesService, StructureService } from '../organization/index.js';
 import { type ImportHandler, importHandlers, toRowErrors } from './import-handlers.js';
 
@@ -61,9 +63,19 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
     documents: DocumentsService,
     references: OrgReferencesService,
     structure: StructureService,
+    leave: LeaveRequestsService,
   ) {
     this.logger.setContext(ImportRunner.name);
-    this.handlers = importHandlers({ employees, lifecycle, documents, references, structure });
+    this.handlers = importHandlers({
+      employees,
+      lifecycle,
+      documents,
+      references,
+      structure,
+      leave,
+      // Rechargé à chaque ligne : un module désactivé en cours d'import l'arrête
+      modules: () => this.capabilities.modules(currentTenantActor().tenantId),
+    });
   }
 
   onApplicationBootstrap(): void {
