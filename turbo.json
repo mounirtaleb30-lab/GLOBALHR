@@ -8,6 +8,7 @@
     },
     "build": {
       "dependsOn": ["^build", "generate"],
+      "env": ["API_INTERNAL_URL", "NEXT_DIST_DIR"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "typecheck": {
