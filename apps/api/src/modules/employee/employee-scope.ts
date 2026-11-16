@@ -1,7 +1,9 @@
 import type { PermissionCode } from '@ghr/contracts';
 import type { Prisma, TenantTransaction } from '@ghr/database';
 import type { EffectiveScope } from '../../core/authorization/capabilities.js';
+import type { CapabilityService } from '../../core/authorization/capability.service.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
+import { RequestContext } from '../../core/context/request-context.js';
 
 /** Affectation en vigueur à une date (périmètres « à date » : aujourd'hui) */
 export const currentAssignment = (day: Date): Prisma.EmployeeAssignmentWhereInput => ({
@@ -98,4 +100,47 @@ export async function accessibleAmong(
     select: { id: true },
   });
   return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * Comptes actifs qui détiennent `permission` SUR ce collaborateur (périmètres compris) —
+ * destinataires d'une notification « à valider » (ADR-066). Candidats : attributions actives
+ * d'un rôle portant la permission ; chacun est ensuite évalué avec SES propres droits.
+ */
+export async function accessHolders(
+  tx: TenantTransaction,
+  capabilities: CapabilityService,
+  permission: PermissionCode,
+  employeeId: string,
+  limit = 50,
+): Promise<string[]> {
+  const context = RequestContext.get();
+  if (!context?.tenantId) return [];
+  const today = utcToday();
+  const rows = await tx.userRoleAssignment.findMany({
+    where: {
+      status: 'ACTIVE',
+      validFrom: { lte: today },
+      OR: [{ validTo: null }, { validTo: { gt: today } }],
+      user: { status: 'ACTIVE' },
+      role: { isActive: true, permissions: { some: { permissionCode: permission } } },
+    },
+    select: { userId: true },
+  });
+  const holders: string[] = [];
+  for (const userId of [...new Set(rows.map((r) => r.userId))].slice(0, limit)) {
+    const caps = await capabilities.load(context.tenantId, userId);
+    if (!caps.has(permission)) continue;
+    const allowed = await RequestContext.run(
+      {
+        ...context,
+        userId,
+        sessionId: context.sessionId ?? userId,
+        tenantUser: { email: '', capabilities: caps },
+      },
+      () => accessibleAmong(tx, permission, [employeeId]),
+    );
+    if (allowed.has(employeeId)) holders.push(userId);
+  }
+  return holders;
 }

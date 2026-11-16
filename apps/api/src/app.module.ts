@@ -12,7 +12,15 @@ import { EmployeeModule } from './modules/employee/index.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { IamModule } from './modules/iam/iam.module.js';
 import { ImportsModule } from './modules/imports/index.js';
+import { BrandingModule } from './modules/branding/index.js';
 import { LeaveModule } from './modules/leave/index.js';
+import { NotificationsModule } from './modules/notifications/index.js';
+import { PayrollModule } from './modules/payroll/index.js';
+import { PerformanceModule } from './modules/performance/index.js';
+import { RecruitmentModule } from './modules/recruitment/index.js';
+import { TalentModule } from './modules/talent/index.js';
+import { TimeModule } from './modules/time/index.js';
+import { TrainingModule } from './modules/training/index.js';
 import { OrganizationModule } from './modules/organization/index.js';
 import { PlatformModule } from './modules/platform/index.js';
 import { WorkflowModule } from './modules/workflow/index.js';
@@ -49,6 +57,7 @@ export class AppModule {
         SecurityModule,
         FilesModule,
         HealthModule,
+        NotificationsModule,
         PlatformModule,
         IamModule,
         OrganizationModule,
@@ -57,6 +66,13 @@ export class AppModule {
         BuilderModule,
         ImportsModule,
         LeaveModule,
+        BrandingModule,
+        PayrollModule,
+        TrainingModule,
+        PerformanceModule,
+        TalentModule,
+        TimeModule,
+        RecruitmentModule,
         ...extraModules,
       ],
       providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],

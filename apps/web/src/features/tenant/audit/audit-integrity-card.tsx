@@ -46,7 +46,7 @@ export function AuditIntegrityCard() {
           {report?.status === 'BROKEN' ? (
             <ShieldAlert aria-hidden className="size-4 text-destructive" />
           ) : (
-            <ShieldCheck aria-hidden className="size-4 text-primary" />
+            <ShieldCheck aria-hidden className="size-4 text-link" />
           )}
           {t('title')}
         </CardTitle>

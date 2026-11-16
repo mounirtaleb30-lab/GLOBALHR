@@ -1,44 +1,341 @@
 @import 'tailwindcss';
 
-/* Tokens de design (style shadcn/ui) — palette sobre « Enterprise » */
+/*
+ * Système visuel (ADR-061, refonte ADR-073) : style « design engineering » inspiré d'Eldora UI
+ * (MIT) et de Spectrum UI (Apache-2.0) — neutres raffinés, bordures fines, verre dépoli, halos,
+ * dégradés et micro-animations — avec la COULEUR DU CLIENT DOMINANTE (choix utilisateur) :
+ * elle teinte les fonds, les dégradés, les halos et les effets lumineux.
+ * - Toutes les couleurs passent par des jetons : aucun composant ne fixe de couleur en dur.
+ * - <html data-theme="light|dark|system"> (cookie lu au rendu serveur : pas de flash).
+ * - Couleur du client : variables --brand-* posées sur <html> (palette contrôlée par
+ *   brandPalette, @ghr/contracts) ; à défaut, l'indigo de la plateforme.
+ *   `primary` = fond (boutons, élément actif) ; `link` = accent utilisé comme TEXTE.
+ * - Animations : désactivées si l'utilisateur réduit les animations (fin de fichier).
+ */
 @theme {
-  --color-background: oklch(0.985 0.002 247);
-  --color-foreground: oklch(0.21 0.03 264);
-  --color-card: oklch(1 0 0);
-  --color-card-foreground: oklch(0.21 0.03 264);
-  --color-muted: oklch(0.967 0.003 264);
-  --color-muted-foreground: oklch(0.55 0.02 264);
-  --color-border: oklch(0.92 0.005 264);
-  --color-primary: oklch(0.45 0.16 262);
-  --color-primary-foreground: oklch(0.98 0.01 262);
-  --color-success: oklch(0.6 0.14 155);
-  --color-success-soft: oklch(0.96 0.04 155);
-  --color-warning: oklch(0.7 0.15 70);
-  --color-warning-soft: oklch(0.97 0.05 85);
-  --color-destructive: oklch(0.58 0.21 27);
-  --color-destructive-soft: oklch(0.96 0.03 27);
-  --color-neutral-soft: oklch(0.96 0.003 264);
+  --color-background: var(--t-background);
+  --color-foreground: var(--t-foreground);
+  --color-card: var(--t-card);
+  --color-card-foreground: var(--t-foreground);
+  --color-muted: var(--t-muted);
+  --color-muted-foreground: var(--t-muted-foreground);
+  --color-border: var(--t-border);
+  --color-input: var(--t-input);
+  --color-primary: var(--brand-primary, var(--t-primary));
+  --color-primary-foreground: var(--brand-primary-foreground, #ffffff);
+  --color-link: var(--t-link);
+  --color-primary-soft: var(--t-primary-soft);
+  --color-success: var(--t-success);
+  --color-success-soft: var(--t-success-soft);
+  --color-warning: var(--t-warning);
+  --color-warning-soft: var(--t-warning-soft);
+  --color-destructive: var(--t-destructive);
+  --color-destructive-soft: var(--t-destructive-soft);
+  --color-neutral-soft: var(--t-neutral-soft);
+  --color-sidebar: var(--t-sidebar);
+  /* Déclinaisons de la couleur du client (dégradés, halos, faisceaux) */
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-3: var(--brand-3);
 
-  --radius-lg: 0.75rem;
+  --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+
+  --shadow-card:
+    0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px 0 rgb(9 9 11 / 0.04),
+    0 2px 8px -2px rgb(9 9 11 / 0.06);
+  --shadow-raised:
+    0 24px 60px -24px color-mix(in oklab, var(--brand) 35%, rgb(9 9 11 / 0.55)),
+    0 2px 6px -1px rgb(9 9 11 / 0.08);
+  --shadow-glow: 0 8px 24px -10px color-mix(in oklab, var(--brand) 70%, transparent);
 
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Arabic',
-    Tahoma, Arial, sans-serif;
+    'Inter Variable', 'Noto Sans Arabic Variable', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', Roboto, Tahoma, Arial, sans-serif;
+
+  --animate-shine: shine 2.8s ease-in-out infinite;
+  --animate-gradient-pan: gradient-pan 8s linear infinite;
+  --animate-aurora: aurora 18s ease-in-out infinite alternate;
+  --animate-border-beam: border-beam var(--beam-duration, 9s) linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+  --animate-dialog-in: dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-overlay-in: overlay-in 200ms ease-out;
+  --animate-marquee: marquee var(--marquee-duration, 30s) linear infinite;
+
+  @keyframes shine {
+    0% {
+      background-position: 200% 0;
+    }
+    60%,
+    100% {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes gradient-pan {
+    to {
+      background-position: 200% center;
+    }
+  }
+  @keyframes aurora {
+    0% {
+      transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    }
+    50% {
+      transform: translate3d(4%, -3%, 0) rotate(8deg) scale(1.08);
+    }
+    100% {
+      transform: translate3d(-3%, 2%, 0) rotate(-6deg) scale(0.96);
+    }
+  }
+  @keyframes border-beam {
+    to {
+      offset-distance: 100%;
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      transform: scale(0.9);
+      opacity: 0.7;
+    }
+    100% {
+      transform: scale(2.2);
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      /* Tailwind 4 centre par la propriété `translate` : seule `transform` est animée ici */
+      transform: translateY(6px) scale(0.97);
+      filter: blur(4px);
+    }
+  }
+  @keyframes overlay-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes marquee {
+    to {
+      transform: translateX(calc(-50% - 0.5rem));
+    }
+  }
+}
+
+/* ---- Couleur du client et ses déclinaisons --------------------------------------------
+ * --brand : couleur des boutons (contrôlée par brandPalette). --brand-2 / --brand-3 : teintes
+ * voisines (rotation de teinte en oklch) pour les dégradés ; repli par mélange si le
+ * navigateur ne connaît pas la syntaxe de couleur relative. */
+:root {
+  --brand: var(--brand-primary, #4f46e5);
+  --brand-2: color-mix(in oklab, var(--brand) 70%, #ec4899);
+  --brand-2: oklch(from var(--brand) calc(l + 0.06) c calc(h + 38));
+  --brand-3: color-mix(in oklab, var(--brand) 65%, #22d3ee);
+  --brand-3: oklch(from var(--brand) calc(l + 0.12) calc(c * 0.85) calc(h - 42));
+}
+
+/* ---- Thème clair (défaut) ---------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --t-background: color-mix(in oklab, var(--brand) 3%, #fafafa);
+  --t-foreground: #09090b;
+  --t-card: #ffffff;
+  --t-sidebar: color-mix(in oklab, var(--brand) 4%, #ffffff);
+  --t-muted: color-mix(in oklab, var(--brand) 5%, #f4f4f5);
+  --t-muted-foreground: #52525b;
+  --t-border: color-mix(in oklab, var(--brand) 9%, #e4e4e7);
+  --t-input: color-mix(in oklab, var(--brand) 12%, #d4d4d8);
+  --t-primary: #4f46e5;
+  --t-link: var(--brand-text-light, #4338ca);
+  --t-primary-soft: var(--brand-soft-light, #eef2ff);
+  --t-success: #047857;
+  --t-success-soft: #ecfdf5;
+  --t-warning: #b45309;
+  --t-warning-soft: #fffbeb;
+  --t-destructive: #c81e1e;
+  --t-destructive-soft: #fef2f2;
+  --t-neutral-soft: color-mix(in oklab, var(--brand) 5%, #f4f4f5);
+  --t-glass: rgb(255 255 255 / 0.72);
+  --t-glow-strength: 14%;
+}
+
+/* ---- Thème sombre ------------------------------------------------------------------
+ * HORS couche CSS, comme le thème clair : une règle hors couche l'emporte toujours sur une
+ * règle en couche (@layer), quelle que soit sa spécificité. Le bloc « system » reprend les
+ * mêmes valeurs. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --t-background: color-mix(in oklab, var(--brand) 7%, #09090b);
+  --t-foreground: #fafafa;
+  --t-card: color-mix(in oklab, var(--brand) 6%, #111114);
+  --t-sidebar: color-mix(in oklab, var(--brand) 8%, #0c0c0f);
+  --t-muted: color-mix(in oklab, var(--brand) 9%, #1c1c21);
+  --t-muted-foreground: #a1a1aa;
+  --t-border: rgb(255 255 255 / 0.09);
+  --t-input: rgb(255 255 255 / 0.15);
+  --t-primary: #4f46e5;
+  --t-link: var(--brand-text-dark, #a5b4fc);
+  --t-primary-soft: var(--brand-soft-dark, #1e1b4b);
+  --t-success: #34d399;
+  --t-success-soft: #052e22;
+  --t-warning: #fbbf24;
+  --t-warning-soft: #2d2006;
+  --t-destructive: #f87171;
+  --t-destructive-soft: #3b0d0d;
+  --t-neutral-soft: color-mix(in oklab, var(--brand) 9%, #1c1c21);
+  --t-glass: color-mix(in oklab, var(--brand) 6%, rgb(17 17 20 / 0.7));
+  --t-glow-strength: 22%;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+    --t-background: color-mix(in oklab, var(--brand) 7%, #09090b);
+    --t-foreground: #fafafa;
+    --t-card: color-mix(in oklab, var(--brand) 6%, #111114);
+    --t-sidebar: color-mix(in oklab, var(--brand) 8%, #0c0c0f);
+    --t-muted: color-mix(in oklab, var(--brand) 9%, #1c1c21);
+    --t-muted-foreground: #a1a1aa;
+    --t-border: rgb(255 255 255 / 0.09);
+    --t-input: rgb(255 255 255 / 0.15);
+    --t-primary: #4f46e5;
+    --t-link: var(--brand-text-dark, #a5b4fc);
+    --t-primary-soft: var(--brand-soft-dark, #1e1b4b);
+    --t-success: #34d399;
+    --t-success-soft: #052e22;
+    --t-warning: #fbbf24;
+    --t-warning-soft: #2d2006;
+    --t-destructive: #f87171;
+    --t-destructive-soft: #3b0d0d;
+    --t-neutral-soft: color-mix(in oklab, var(--brand) 9%, #1c1c21);
+    --t-glass: color-mix(in oklab, var(--brand) 6%, rgb(17 17 20 / 0.7));
+    --t-glow-strength: 22%;
+  }
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
   }
-  body {
+  html {
     background-color: var(--color-background);
+  }
+  body {
+    min-height: 100vh;
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
+    /* Halos de la couleur du client en haut de page (fixes au défilement) */
+    background-color: var(--color-background);
+    background-image:
+      radial-gradient(
+        60rem 32rem at 12% -12%,
+        color-mix(in oklab, var(--brand) var(--t-glow-strength), transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        46rem 28rem at 100% -6%,
+        color-mix(in oklab, var(--brand-2) calc(var(--t-glow-strength) * 0.8), transparent),
+        transparent 70%
+      );
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
   }
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-link);
     outline-offset: 2px;
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--brand) 22%, transparent);
+  }
+}
+
+/* ---- Utilitaires d'effets ---------------------------------------------------------- */
+/** Texte en dégradé de la couleur du client (titres d'accueil, page carrière) */
+@utility text-gradient-brand {
+  background-image: linear-gradient(
+    100deg,
+    var(--color-link) 0%,
+    color-mix(in oklab, var(--brand-2) 80%, var(--color-foreground)) 45%,
+    color-mix(in oklab, var(--brand-3) 70%, var(--color-foreground)) 70%,
+    var(--color-link) 100%
+  );
+  background-size: 200% auto;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: var(--animate-gradient-pan);
+}
+
+/** Fond quadrillé estompé (pages publiques, connexion) */
+@utility bg-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in oklab, var(--brand) 14%, var(--color-border)) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--brand) 14%, var(--color-border)) 1px,
+      transparent 1px
+    );
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+}
+
+/** Fond à points estompé */
+@utility bg-dots {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--brand) 30%, var(--color-border)) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 30%, transparent 100%);
+}
+
+/** Verre dépoli (en-têtes, panneaux flottants) */
+@utility glass {
+  background-color: var(--t-glass);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+/** Dégradé de la couleur du client (boutons principaux, pastilles) */
+@utility bg-gradient-brand {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-primary) 0%,
+    color-mix(in oklab, var(--color-primary) 78%, var(--brand-2)) 100%
+  );
+}
+
+/* ---- Animations réduites ------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

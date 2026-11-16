@@ -59,13 +59,25 @@ export async function provisionTenant(
   return { result: res.body as ProvisionResult, slug, adminEmail };
 }
 
+/**
+ * Boîte aux lettres de test : quand le lien part par e-mail (ADR-066), il n'est plus renvoyé à
+ * l'administrateur ; la suite qui active l'envoi fournit de quoi le lire dans l'e-mail.
+ */
+type Mailbox = (invitation: InvitationIssued) => Promise<string>;
+let mailbox: Mailbox | null = null;
+export function useMailbox(m: Mailbox | null): void {
+  mailbox = m;
+}
+
 /** Active un compte invité (choix du mot de passe) */
 export async function acceptInvitation(
   app: NestExpressApplication,
   invitation: InvitationIssued,
   password = STRONG_PASSWORD,
 ): Promise<TenantAccount> {
-  const { tenant, token } = parseInvitation(invitation.invitationUrl);
+  const url = invitation.invitationUrl ?? (mailbox ? await mailbox(invitation) : null);
+  if (!url) throw new Error('No invitation link: e-mail delivery is on but no test mailbox is set');
+  const { tenant, token } = parseInvitation(url);
   await new Browser(app)
     .send('post', '/api/v1/auth/invitations/accept', { tenant, token, password })
     .expect(200);
@@ -114,7 +126,7 @@ export async function tenantSignIn(
 export async function tenantWithAdmin(
   app: NestExpressApplication,
   superadmin: Browser,
-  options: { maxUsers?: number } = {},
+  options: { maxUsers?: number; modules?: string[] } = {},
 ): Promise<TenantFixture & { browser: Browser }> {
   const { result, slug } = await provisionTenant(superadmin, options);
   const browser = new Browser(app);

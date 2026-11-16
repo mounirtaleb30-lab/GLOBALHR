@@ -51,6 +51,11 @@ describe('Calcul', () => {
     expect(run('1 + 2 * 3')).toBe('7');
     expect(run('max(1, 7, 3) - abs(-2) + floor(2.9) + ceil(0.1)')).toBe('8');
     expect(run('concat(upper("ab"), lower("CD"), toText(len("été")))')).toBe('ABcd3');
+    expect(run('substr("MA640011100000000000000123", 5)')).toBe('0011100000000000000123');
+    expect(run('substr("élève", 2, 3)')).toBe('lèv');
+    expect(run('substr("abc", 3, 10)')).toBe('c');
+    expect(run('replace("12 34 56", " ", "")')).toBe('123456');
+    expect(run('replace("abc", "", "x")')).toBe('abc');
     expect(run('oneOf(contractType, "CDI", "CDD")', { contractType: 'CDD' })).toBe(true);
     expect(run('contains("Responsable paie", "paie")')).toBe(true);
   });

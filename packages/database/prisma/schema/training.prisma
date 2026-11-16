@@ -1,0 +1,468 @@
+// =============================================================================
+// Domaine FORMATION & COMPÉTENCES (schéma public, données tenant → RLS) — ADR-067
+// Référentiels, catalogue, sessions par société, inscriptions et présences, demandes
+// validées par circuit, plan et budget annuels, évaluations à chaud / à froid,
+// compétences (référentiel, niveaux par collaborateur).
+// =============================================================================
+
+enum TrainingProviderType {
+  INTERNAL
+  EXTERNAL
+
+  @@schema("public")
+}
+
+enum TrainingModality {
+  IN_PERSON
+  REMOTE
+  BLENDED
+  E_LEARNING
+
+  @@schema("public")
+}
+
+enum TrainingSessionStatus {
+  PLANNED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum TrainingParticipantStatus {
+  REGISTERED
+  ATTENDED
+  ABSENT
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum TrainingResult {
+  PASSED
+  FAILED
+
+  @@schema("public")
+}
+
+enum TrainingRequestStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+  ENROLLED
+  COMPLETED
+
+  @@schema("public")
+}
+
+enum TrainingRequestOrigin {
+  EMPLOYEE
+  MANAGER
+  HR
+
+  @@schema("public")
+}
+
+enum EvaluationKind {
+  HOT
+  COLD
+
+  @@schema("public")
+}
+
+enum EvaluationRespondent {
+  PARTICIPANT
+  MANAGER
+
+  @@schema("public")
+}
+
+enum TrainingEvaluationStatus {
+  PENDING
+  SUBMITTED
+
+  @@schema("public")
+}
+
+enum SkillKind {
+  TECHNICAL
+  BEHAVIORAL
+
+  @@schema("public")
+}
+
+enum SkillSource {
+  SELF
+  ASSESSED
+  TRAINING
+
+  @@schema("public")
+}
+
+model TrainingDomain {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.Citext
+  labels    Json
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  courses TrainingCourse[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("training_domains")
+  @@schema("public")
+}
+
+model TrainingProvider {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  tenantId           String               @map("tenant_id") @db.Uuid
+  name               String
+  type               TrainingProviderType
+  email              String?
+  phone              String?
+  registrationNumber String?              @map("registration_number")
+  notes              String?
+  isActive           Boolean              @default(true) @map("is_active")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  courses TrainingCourse[]
+
+  @@unique([tenantId, id])
+  @@map("training_providers")
+  @@schema("public")
+}
+
+/// Motif d'une demande de formation (référentiel du client)
+model TrainingReason {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  code            String   @db.Citext
+  labels          Json
+  requiresDetails Boolean  @default(false) @map("requires_details")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requests TrainingRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("training_reasons")
+  @@schema("public")
+}
+
+/// Questionnaire d'évaluation ; questions figées dès la première évaluation ouverte (copie)
+model TrainingQuestionnaire {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  tenantId   String               @map("tenant_id") @db.Uuid
+  code       String               @db.Citext
+  labels     Json
+  kind       EvaluationKind
+  respondent EvaluationRespondent
+  questions  Json
+  isActive   Boolean              @default(true) @map("is_active")
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  hotCourses  TrainingCourse[]     @relation("HotQuestionnaire")
+  coldCourses TrainingCourse[]     @relation("ColdQuestionnaire")
+  evaluations TrainingEvaluation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("training_questionnaires")
+  @@schema("public")
+}
+
+model SkillCategory {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  code      String    @db.Citext
+  labels    Json
+  kind      SkillKind
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  skills Skill[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("skill_categories")
+  @@schema("public")
+}
+
+model Skill {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  categoryId  String   @map("category_id") @db.Uuid
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  category SkillCategory         @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_skills_category")
+  courses  TrainingCourseSkill[]
+  holders  EmployeeSkill[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("skills")
+  @@schema("public")
+}
+
+/// Formation du catalogue (commun à toutes les sociétés du client)
+model TrainingCourse {
+  id                  String           @id @default(uuid(7)) @db.Uuid
+  tenantId            String           @map("tenant_id") @db.Uuid
+  code                String           @db.Citext
+  title               String
+  description         String?
+  objectives          String?
+  domainId            String?          @map("domain_id") @db.Uuid
+  providerId          String?          @map("provider_id") @db.Uuid
+  modality            TrainingModality
+  durationHours       Decimal          @map("duration_hours") @db.Decimal(7, 2)
+  indicativeCost      Decimal?         @map("indicative_cost") @db.Decimal(14, 2)
+  currencyCode        String?          @map("currency_code") @db.Char(3)
+  hotQuestionnaireId  String?          @map("hot_questionnaire_id") @db.Uuid
+  coldQuestionnaireId String?          @map("cold_questionnaire_id") @db.Uuid
+  coldDelayDays       Int              @default(90) @map("cold_delay_days")
+  isActive            Boolean          @default(true) @map("is_active")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy           String?          @map("created_by") @db.Uuid
+  updatedBy           String?          @map("updated_by") @db.Uuid
+
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  domain            TrainingDomain?        @relation(fields: [tenantId, domainId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_courses_domain")
+  provider          TrainingProvider?      @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_courses_provider")
+  hotQuestionnaire  TrainingQuestionnaire? @relation("HotQuestionnaire", fields: [tenantId, hotQuestionnaireId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_courses_hot")
+  coldQuestionnaire TrainingQuestionnaire? @relation("ColdQuestionnaire", fields: [tenantId, coldQuestionnaireId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_courses_cold")
+  skills            TrainingCourseSkill[]
+  sessions          TrainingSession[]
+  requests          TrainingRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("training_courses")
+  @@schema("public")
+}
+
+/// Compétence développée par une formation, au niveau visé
+model TrainingCourseSkill {
+  tenantId String @map("tenant_id") @db.Uuid
+  courseId String @map("course_id") @db.Uuid
+  skillId  String @map("skill_id") @db.Uuid
+  level    Int
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  course TrainingCourse @relation(fields: [tenantId, courseId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_training_course_skills_course")
+  skill  Skill          @relation(fields: [tenantId, skillId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_course_skills_skill")
+
+  @@id([courseId, skillId])
+  @@index([tenantId, skillId])
+  @@map("training_course_skills")
+  @@schema("public")
+}
+
+/// Session d'une formation pour une société (coûts dans la devise de la société)
+model TrainingSession {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  tenantId           String                @map("tenant_id") @db.Uuid
+  reference          String
+  courseId           String                @map("course_id") @db.Uuid
+  companyId          String                @map("company_id") @db.Uuid
+  startDate          DateTime              @map("start_date") @db.Date
+  endDate            DateTime              @map("end_date") @db.Date
+  hours              Decimal               @db.Decimal(7, 2)
+  location           String?
+  trainerName        String?               @map("trainer_name")
+  capacity           Int?
+  cost               Decimal               @default(0) @db.Decimal(14, 2)
+  currencyCode       String                @map("currency_code") @db.Char(3)
+  notes              String?
+  status             TrainingSessionStatus @default(PLANNED)
+  cancellationReason String?               @map("cancellation_reason")
+  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(6)
+  completedBy        String?               @map("completed_by") @db.Uuid
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?               @map("created_by") @db.Uuid
+  updatedBy          String?               @map("updated_by") @db.Uuid
+
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  course       TrainingCourse        @relation(fields: [tenantId, courseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_sessions_course")
+  company      Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_sessions_company")
+  participants TrainingParticipant[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reference])
+  @@index([tenantId, companyId, startDate])
+  @@index([tenantId, courseId])
+  @@map("training_sessions")
+  @@schema("public")
+}
+
+model TrainingParticipant {
+  id            String                    @id @default(uuid(7)) @db.Uuid
+  tenantId      String                    @map("tenant_id") @db.Uuid
+  sessionId     String                    @map("session_id") @db.Uuid
+  employmentId  String                    @map("employment_id") @db.Uuid
+  requestId     String?                   @map("request_id") @db.Uuid
+  status        TrainingParticipantStatus @default(REGISTERED)
+  hoursAttended Decimal?                  @map("hours_attended") @db.Decimal(7, 2)
+  result        TrainingResult?
+  enrolledAt    DateTime                  @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  enrolledBy    String?                   @map("enrolled_by") @db.Uuid
+  updatedAt     DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  session     TrainingSession      @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_participants_session")
+  employment  Employment           @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_participants_employment")
+  request     TrainingRequest?     @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_participants_request")
+  evaluations TrainingEvaluation[]
+  skills      EmployeeSkill[]
+
+  @@unique([tenantId, id])
+  /// Une inscription active par personne et par session
+  @@unique([sessionId, employmentId], map: "ux_training_participants_active", where: raw("status = 'REGISTERED' OR status = 'ATTENDED' OR status = 'ABSENT'"))
+  @@index([tenantId, employmentId])
+  @@index([tenantId, requestId])
+  @@map("training_participants")
+  @@schema("public")
+}
+
+/// Demande de formation (motif obligatoire) ; validée par circuit ou saisie par les RH
+model TrainingRequest {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  tenantId           String                @map("tenant_id") @db.Uuid
+  employmentId       String                @map("employment_id") @db.Uuid
+  courseId           String?               @map("course_id") @db.Uuid
+  title              String
+  reasonId           String                @map("reason_id") @db.Uuid
+  reasonDetails      String?               @map("reason_details")
+  desiredPeriod      String?               @map("desired_period")
+  estimatedCost      Decimal?              @map("estimated_cost") @db.Decimal(14, 2)
+  currencyCode       String                @map("currency_code") @db.Char(3)
+  origin             TrainingRequestOrigin
+  status             TrainingRequestStatus
+  directEntry        Boolean               @default(false) @map("direct_entry")
+  workflowInstanceId String?               @map("workflow_instance_id") @db.Uuid
+  planYear           Int?                  @map("plan_year")
+  requestedBy        String                @map("requested_by") @db.Uuid
+  requestedAt        DateTime              @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedAt          DateTime?             @map("decided_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment   Employment            @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_requests_employment")
+  course       TrainingCourse?       @relation(fields: [tenantId, courseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_requests_course")
+  reason       TrainingReason        @relation(fields: [tenantId, reasonId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_requests_reason")
+  participants TrainingParticipant[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employmentId, requestedAt(sort: Desc)])
+  @@index([tenantId, status, requestedAt(sort: Desc)])
+  @@map("training_requests")
+  @@schema("public")
+}
+
+/// Plan de formation annuel d'une société et son budget
+model TrainingPlan {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  year         Int
+  budget       Decimal  @db.Decimal(14, 2)
+  currencyCode String   @map("currency_code") @db.Char(3)
+  notes        String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_plans_company")
+
+  @@unique([tenantId, companyId, year])
+  @@map("training_plans")
+  @@schema("public")
+}
+
+/// Évaluation d'un participant (à chaud / à froid) : questions copiées du questionnaire
+model TrainingEvaluation {
+  id               String                   @id @default(uuid(7)) @db.Uuid
+  tenantId         String                   @map("tenant_id") @db.Uuid
+  participantId    String                   @map("participant_id") @db.Uuid
+  kind             EvaluationKind
+  questionnaireId  String                   @map("questionnaire_id") @db.Uuid
+  questions        Json
+  respondentUserId String?                  @map("respondent_user_id") @db.Uuid
+  availableAt      DateTime                 @map("available_at") @db.Timestamptz(6)
+  status           TrainingEvaluationStatus @default(PENDING)
+  answers          Json?
+  submittedAt      DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  notifiedAt       DateTime?                @map("notified_at") @db.Timestamptz(6)
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  participant   TrainingParticipant   @relation(fields: [tenantId, participantId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_evaluations_participant")
+  questionnaire TrainingQuestionnaire @relation(fields: [tenantId, questionnaireId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_training_evaluations_questionnaire")
+
+  @@unique([participantId, kind])
+  @@index([tenantId, respondentUserId, status])
+  @@index([tenantId, status, availableAt])
+  @@map("training_evaluations")
+  @@schema("public")
+}
+
+/// Niveau d'une compétence d'un collaborateur, par origine (auto-déclaré, évalué, formation)
+model EmployeeSkill {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  employeeId    String      @map("employee_id") @db.Uuid
+  skillId       String      @map("skill_id") @db.Uuid
+  source        SkillSource
+  level         Int
+  assessedOn    DateTime    @map("assessed_on") @db.Date
+  assessedBy    String?     @map("assessed_by") @db.Uuid
+  comment       String?
+  participantId String?     @map("participant_id") @db.Uuid
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee    Employee             @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_skills_employee")
+  skill       Skill                @relation(fields: [tenantId, skillId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_skills_skill")
+  participant TrainingParticipant? @relation(fields: [tenantId, participantId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_skills_participant")
+
+  @@unique([employeeId, skillId, source])
+  @@index([tenantId, skillId])
+  @@map("employee_skills")
+  @@schema("public")
+}
+
+/// Paramètres de formation du client (attestation)
+model TrainingSetting {
+  tenantId    String   @id @map("tenant_id") @db.Uuid
+  attestation Json
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("training_settings")
+  @@schema("public")
+}

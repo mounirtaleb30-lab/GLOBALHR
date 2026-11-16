@@ -9,6 +9,7 @@ import { useApiErrorMessage } from '@/lib/use-api-error';
 import { platformApi, platformKeys } from '../api';
 import { PageHeader, TenantStatusBadge } from '../ui';
 import { TenantAdmins } from './tenant-admins';
+import { TenantBranding } from './tenant-branding';
 import { TenantLicenses } from './tenant-licenses';
 import { TenantModules } from './tenant-modules';
 import { TenantOverview } from './tenant-overview';
@@ -51,6 +52,7 @@ export function TenantDetail({ tenantId }: { tenantId: string }) {
           <TabsTrigger value="licenses">{t('tabs.licenses')}</TabsTrigger>
           <TabsTrigger value="modules">{t('tabs.modules')}</TabsTrigger>
           <TabsTrigger value="admins">{t('tabs.admins')}</TabsTrigger>
+          <TabsTrigger value="branding">{t('tabs.branding')}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <TenantOverview tenant={data} />
@@ -63,6 +65,9 @@ export function TenantDetail({ tenantId }: { tenantId: string }) {
         </TabsContent>
         <TabsContent value="admins">
           <TenantAdmins tenant={data} />
+        </TabsContent>
+        <TabsContent value="branding">
+          <TenantBranding tenantId={data.id} />
         </TabsContent>
       </Tabs>
     </div>

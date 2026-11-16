@@ -54,6 +54,8 @@ export const platformMeSchema = z.object({
   role: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
   lastLoginAt: z.iso.datetime().nullable(),
+  /** Thème de l'interface (ADR-061) */
+  themePreference: z.enum(['SYSTEM', 'LIGHT', 'DARK']),
 });
 export type PlatformMe = z.infer<typeof platformMeSchema>;
 

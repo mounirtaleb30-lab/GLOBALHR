@@ -1,0 +1,143 @@
+// =============================================================================
+// Domaine NOTIFICATIONS (schéma public, données tenant → RLS) — ADR-066
+// Notifications dans l'application, textes personnalisés par client, préférences des
+// utilisateurs, relances des validations et file d'envoi des e-mails.
+// =============================================================================
+
+enum EmailMessageStatus {
+  QUEUED
+  SENT
+  FAILED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Notification dans l'application, destinée à UN utilisateur. Le texte est rendu à la
+/// création (langue du destinataire) ; `dedup_key` rend la création idempotente.
+model Notification {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  eventType  String    @map("event_type")
+  category   String
+  title      String
+  body       String
+  /// Chemin dans l'application (sans la langue), ex. /app/tasks
+  link       String?
+  entityType String?   @map("entity_type")
+  entityId   String?   @map("entity_id") @db.Uuid
+  dedupKey   String    @map("dedup_key")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt     DateTime? @map("read_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_notifications_user")
+
+  @@unique([tenantId, userId, dedupKey])
+  @@index([tenantId, userId, createdAt(sort: Desc)])
+  @@index([tenantId, userId], map: "ix_notifications_unread", where: raw("read_at IS NULL"))
+  @@index([tenantId, createdAt])
+  @@map("notifications")
+  @@schema("public")
+}
+
+/// Texte personnalisé d'un événement dans une langue (sinon : texte standard du catalogue)
+model NotificationTemplate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  eventType String   @map("event_type")
+  locale    String
+  title     String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, eventType, locale])
+  @@map("notification_templates")
+  @@schema("public")
+}
+
+/// Choix d'un utilisateur : recevoir aussi l'e-mail pour une catégorie (absent : oui)
+model NotificationPreference {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  category  String
+  email     Boolean
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_notification_preferences_user")
+
+  @@id([tenantId, userId, category])
+  @@map("notification_preferences")
+  @@schema("public")
+}
+
+/// Paramètres de notification d'un client (relances des validations)
+model NotificationSetting {
+  tenantId           String   @id @map("tenant_id") @db.Uuid
+  /// Première relance après N jours sans décision ; 0 : aucune relance
+  reminderAfterDays  Int      @default(2) @map("reminder_after_days")
+  reminderRepeatDays Int      @default(2) @map("reminder_repeat_days")
+  reminderMax        Int      @default(3) @map("reminder_max")
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy          String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("notification_settings")
+  @@schema("public")
+}
+
+/// Relance envoyée pour une tâche de validation (une ligne par numéro : jamais deux fois)
+model WorkflowTaskReminder {
+  tenantId String   @map("tenant_id") @db.Uuid
+  taskId   String   @map("task_id") @db.Uuid
+  number   Int
+  sentAt   DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  task   WorkflowTask @relation(fields: [tenantId, taskId], references: [tenantId, id], onDelete: Cascade, map: "fk_workflow_task_reminders_task")
+
+  @@id([taskId, number])
+  @@index([tenantId, taskId])
+  @@map("workflow_task_reminders")
+  @@schema("public")
+}
+
+/// File d'envoi des e-mails : contenu (objet, texte, HTML) CHIFFRÉ et EFFACÉ dès que l'envoi
+/// est terminé (envoyé, échoué ou annulé) ; seules les métadonnées restent (journal).
+model EmailMessage {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  tenantId          String             @map("tenant_id") @db.Uuid
+  /// Destinataire (compte) ; l'adresse est figée à la mise en file
+  userId            String?            @map("user_id") @db.Uuid
+  toAddress         String             @map("to_address") @db.Citext
+  locale            String
+  eventType         String             @map("event_type")
+  category          String
+  contentEnc        String?            @map("content_enc")
+  status            EmailMessageStatus @default(QUEUED)
+  attempts          Int                @default(0)
+  availableAt       DateTime           @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedBy          String?            @map("locked_by")
+  lockedAt          DateTime?          @map("locked_at") @db.Timestamptz(6)
+  sentAt            DateTime?          @map("sent_at") @db.Timestamptz(6)
+  lastError         String?            @map("last_error")
+  providerMessageId String?            @map("provider_message_id")
+  dedupKey          String             @map("dedup_key")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User?  @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_email_messages_user")
+
+  @@unique([tenantId, dedupKey])
+  @@index([tenantId, availableAt], map: "ix_email_messages_queued", where: raw("status = 'QUEUED'"))
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("email_messages")
+  @@schema("public")
+}

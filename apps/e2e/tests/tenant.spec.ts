@@ -9,7 +9,7 @@
  * anti-CSRF se comportent exactement comme dans l'application web.
  */
 import { readFileSync } from 'node:fs';
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import { EICAR, samplePdf } from '@ghr/server-kit/testing';
 import { createPlatformAccount } from '../global-setup.js';
 import { totpCode } from './totp.js';
@@ -93,7 +93,18 @@ test.beforeAll(async ({ browser }) => {
       slug,
       name: `Client E2E ${suffix}`,
       environment: 'PRODUCTION',
-      modules: ['leave', 'builder'],
+      modules: [
+        'leave',
+        'builder',
+        'contract',
+        'payroll',
+        'skill',
+        'training',
+        'performance',
+        'talent',
+        'time',
+        'recruitment',
+      ],
       license: {
         plan: 'ENTERPRISE',
         startsOn: new Date().toISOString().slice(0, 10),
@@ -1036,6 +1047,746 @@ test('congés : arrêt maladie avec justificatif C3, calcul des droits, fiche co
   ).toBeVisible();
 });
 
+/** Action critique : confirme son identité si l'API la demande, puis attend le résultat */
+async function confirmIdentityIfAsked(expected: Locator) {
+  const reauth = page.getByRole('heading', { name: 'Confirmez votre identité' });
+  await expect(expected.or(reauth)).toBeVisible();
+  if (await reauth.isVisible()) {
+    const dialog = page.getByRole('dialog').filter({ has: reauth });
+    await dialog.getByLabel('Mot de passe').fill(ADMIN_PASSWORD);
+    await dialog
+      .getByLabel("Code de votre application d'authentification")
+      .fill(totpCode(adminSecret));
+    await dialog.getByRole('button', { name: 'Confirmer' }).click();
+  }
+  await expect(expected).toBeVisible();
+}
+
+test('paie : pack Maroc à valider, séparation des tâches, éléments de paie, simulation expliquée', async () => {
+  await nav('Paie').click();
+  await expect(page.getByRole('heading', { name: 'Paie', exact: true })).toBeVisible();
+  // Onglet par défaut d'un gestionnaire de paie : les périodes ; les règles se paramètrent à côté
+  await page.getByRole('tab', { name: 'Règles de paie' }).click();
+  await page.getByRole('button', { name: 'Installer' }).click();
+  await expect(page.getByText('Pack installé : un brouillon a été créé.')).toBeVisible();
+  const version = page.getByRole('region', { name: 'Version 1' });
+  await expect(version.getByText(/validation facultative/)).toBeVisible();
+  await version.getByRole('tab', { name: /Constantes/ }).click();
+  await expect(version.getByLabel('Valeur de CNSS_CEILING')).toHaveValue('6000');
+  await version.getByRole('button', { name: 'Publier' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Publier' }).click();
+  await expect(page.getByText('Version publiée.')).toBeVisible();
+
+  // L'administrateur a publié la version : il ne peut pas la valider (expert distinct)
+  await version.getByRole('button', { name: 'Valider (expert paie)' }).click();
+  const validation = page.getByRole('dialog').filter({ hasText: 'Valider les règles de paie' });
+  await validation.getByLabel('Attestation').fill('Taux CNSS, AMO et barème IR 2025 vérifiés.');
+  await validation.getByRole('button', { name: 'Valider (expert paie)' }).click();
+  await confirmIdentityIfAsked(page.getByText(/Séparation des tâches/));
+  await validation.getByRole('button', { name: 'Annuler' }).click();
+
+  // Nouvelle version : rubrique créée avec l'assistant, rubrique désactivée (brouillon daté)
+  await page.getByRole('button', { name: 'Nouvelle version' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer le brouillon' }).click();
+  const draft = page.getByRole('region', { name: 'Version 2' });
+  await draft.getByRole('button', { name: 'Nouvelle rubrique (assistant)' }).click();
+  const wizard = page.getByRole('dialog');
+  await wizard.getByLabel('Code', { exact: true }).fill('SALISSURE');
+  await wizard.getByLabel('Libellé (français)').fill('Prime de salissure');
+  await expect(wizard.getByText('SALISSURE_AMOUNT * EMPLOYED_DAYS / PERIOD_DAYS')).toBeVisible();
+  await wizard.getByRole('button', { name: 'Ajouter au brouillon' }).click();
+  await draft.getByRole('switch', { name: 'Rubrique MEAL_EXEMPT active' }).uncheck();
+  await draft.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Brouillon enregistré.')).toBeVisible();
+  await expect(draft.getByRole('cell', { name: 'SALISSURE', exact: true })).toBeVisible();
+  await expect(
+    draft.getByRole('row').filter({ hasText: 'MEAL_EXEMPT' }).getByText('Désactivée'),
+  ).toBeVisible();
+
+  // Jeu de règles créé par le client, sans pack : Côte d'Ivoire à partir d'un socle vide
+  await page.getByRole('button', { name: 'Nouveau jeu de règles' }).click();
+  const createSet = page.getByRole('dialog');
+  await createSet.getByLabel('Pays', { exact: true }).selectOption('CI');
+  await createSet.getByLabel('Nom (français)').fill('Côte d’Ivoire');
+  await createSet.getByRole('button', { name: 'Créer le brouillon' }).click();
+  await expect(
+    page.getByText('Jeu de règles créé : complétez le brouillon puis publiez-le.'),
+  ).toBeVisible();
+  const ivorian = page.getByRole('region', { name: 'Version 1' });
+  await expect(ivorian.getByRole('cell', { name: 'SALARY_BASE', exact: true })).toBeVisible();
+  await ivorian.getByRole('tab', { name: /Barèmes/ }).click();
+  await ivorian.getByRole('button', { name: 'Ajouter un barème' }).click();
+  const scaleDialog = page.getByRole('dialog');
+  await scaleDialog.getByLabel('Code', { exact: true }).fill('ITS');
+  await scaleDialog.getByLabel('Libellé (français)').fill('Impôt sur les traitements');
+  await scaleDialog.getByRole('button', { name: 'Appliquer' }).click();
+  await ivorian.getByRole('button', { name: 'Enregistrer' }).click();
+  // La notification du brouillon précédent peut encore être affichée : la plus récente
+  await expect(page.getByText('Brouillon enregistré.').last()).toBeVisible();
+  const download = page.waitForEvent('download');
+  await ivorian.getByRole('button', { name: 'Exporter' }).click();
+  expect((await download).suggestedFilename()).toBe('regles-paie-CI-v1.json');
+
+  // Éléments de paie du dossier (C3) : lecture après authentification récente
+  await nav('Collaborateurs').click();
+  await page.getByRole('cell', { name: 'Yasmine Idrissi' }).click();
+  const pay = page.getByRole('region', { name: 'Éléments de paie' });
+  await pay.getByRole('button', { name: 'Afficher les éléments de paie' }).click();
+  await confirmIdentityIfAsked(pay.getByText('Aucun élément de paie pour ce contrat.'));
+  await pay.getByRole('button', { name: 'Nouvelle situation' }).click();
+  const situation = page.getByRole('dialog');
+  await situation.getByLabel('Salaire de base mensuel').fill('8000');
+  await situation.getByLabel('Personnes à charge').fill('2');
+  await situation.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Éléments de paie enregistrés.')).toBeVisible();
+  await expect(pay.getByText(/8\s000,00\sMAD/)).toBeVisible();
+
+  // Simulation depuis le dossier : salaire, ancienneté et charges de famille viennent du dossier
+  await nav('Paie').click();
+  await page.getByRole('tab', { name: 'Simulation' }).click();
+  const employee = page.getByLabel('Collaborateur', { exact: true });
+  await expect(employee.locator('option', { hasText: 'Yasmine Idrissi' })).toBeAttached();
+  await employee.selectOption(
+    (await employee.locator('option', { hasText: 'Yasmine Idrissi' }).getAttribute('value'))!,
+  );
+  await page.getByRole('button', { name: 'Calculer' }).click();
+  const payslip = page.getByRole('region', { name: 'Bulletin simulé' });
+  // 8 000 brut, 2 personnes à charge, moins de 2 ans : net 7 356,99 (calcul détaillé : docs/payroll)
+  await expect(payslip.getByText(/7\s356,99\sMAD/)).toBeVisible();
+  await payslip.getByText('CNSS — prestations sociales').click();
+  await expect(payslip.getByText(/Plafond appliqué/)).toBeVisible();
+  await shot('payroll-simulation');
+
+  // Paie réelle : période du mois, calcul par lots en arrière-plan, résultats (C3)
+  await page.getByRole('tab', { name: 'Périodes de paie' }).click();
+  await page.getByRole('button', { name: 'Nouvelle période' }).click();
+  const create = page.getByRole('dialog');
+  const company = create.getByLabel('Société');
+  await company.selectOption(
+    (await company.locator('option', { hasText: 'Atlas Maroc SA' }).getAttribute('value'))!,
+  );
+  await create.getByRole('button', { name: 'Nouvelle période' }).click();
+  await expect(page.getByText('Période ouverte.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /^Paie \d{4}-\d{2} — Atlas Maroc SA$/ }),
+  ).toBeVisible();
+  const contracts = page.getByRole('region', { name: 'Contrats de la période' });
+  await expect(contracts.getByText('Yasmine Idrissi')).toBeVisible();
+  await page.getByRole('button', { name: 'Calculer la paie' }).click();
+  await expect(page.getByText('Calcul lancé : il se poursuit en arrière-plan.')).toBeVisible();
+  // Suivi en direct jusqu'à la fin du calcul
+  await expect(page.getByText(/^Calcul (terminé|avec erreurs) :/)).toBeVisible({ timeout: 30_000 });
+  const yasmine = contracts.getByRole('row').filter({ hasText: 'Yasmine Idrissi' });
+  await expect(yasmine.getByText('Calculé', { exact: true })).toBeVisible();
+  const results = page.getByRole('region', { name: 'Résultats du calcul' });
+  await results.getByRole('button', { name: 'Afficher les montants' }).click();
+  await confirmIdentityIfAsked(results.getByRole('row').filter({ hasText: 'Yasmine Idrissi' }));
+  await expect(
+    results
+      .getByRole('row')
+      .filter({ hasText: 'Yasmine Idrissi' })
+      .getByText(/7\s356,99/),
+  ).toBeVisible();
+  await results
+    .getByRole('row')
+    .filter({ hasText: 'Yasmine Idrissi' })
+    .getByRole('button', { name: 'Bulletin' })
+    .click();
+  const slip = page.getByRole('dialog');
+  await expect(
+    slip.getByRole('heading', { name: 'Bulletin — Yasmine Idrissi' }).first(),
+  ).toBeVisible();
+  await expect(slip.getByText('Dossier', { exact: true }).first()).toBeVisible();
+  await shot('payroll-period');
+  await slip.getByRole('button', { name: 'Fermer' }).click();
+  // Bulletin PDF (provisoire : période non clôturée)
+  const pdf = page.waitForEvent('download');
+  await results
+    .getByRole('row')
+    .filter({ hasText: 'Yasmine Idrissi' })
+    .getByRole('button', { name: /^PDF/ })
+    .click();
+  expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
+  // Fichiers de paie (virements, comptabilité, déclarations) : après clôture seulement
+  await expect(
+    page
+      .getByRole('region', { name: 'Fichiers de paie' })
+      .getByText(/se produisent une fois la période clôturée/),
+  ).toBeVisible();
+
+  // Modèle de bulletin du pays : réglages guidés, aperçu avec des données fictives
+  await nav('Paie').click();
+  await page.getByRole('tab', { name: 'Modèles de bulletin' }).click();
+  const templates = page.getByRole('region', { name: 'Modèles de bulletin' });
+  await expect(
+    templates.getByText("Aucun modèle : les réglages par défaut s'appliquent."),
+  ).toBeVisible();
+  await templates.getByRole('button', { name: 'Nouveau modèle' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('Nom', { exact: true }).fill('Bulletin Maroc');
+  await editor.getByRole('button', { name: 'Ajouter un identifiant' }).click();
+  await editor.getByLabel('Libellé', { exact: true }).fill('N° CNSS');
+  await editor.getByLabel('Valeur', { exact: true }).fill('1234567');
+  await editor.getByLabel('Cotisations patronales', { exact: true }).uncheck();
+  const preview = page.waitForResponse((r) => r.url().includes('/payslip-templates/preview'));
+  await editor.getByRole('button', { name: 'Aperçu' }).click();
+  expect((await preview).status()).toBe(200);
+  await editor.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Modèle enregistré.')).toBeVisible();
+  await expect(
+    templates
+      .getByRole('row')
+      .filter({ hasText: 'Bulletin Maroc' })
+      .getByText('Pays', { exact: true }),
+  ).toBeVisible();
+  // Espace personnel : aucun bulletin tant qu'aucun mois n'est clôturé
+  await nav('Mes bulletins').click();
+  await expect(page.getByText("Aucun bulletin disponible pour l'instant.")).toBeVisible();
+
+  // Élément récurrent propre au collaborateur : prime de transport sur sa fiche
+  await nav('Collaborateurs').click();
+  await expect(page).toHaveURL(/\/fr\/app\/employees$/);
+  await page.getByRole('cell', { name: 'Yasmine Idrissi' }).click();
+  const payCard = page.getByRole('region', { name: 'Éléments de paie' });
+  await payCard.getByRole('button', { name: 'Afficher les éléments de paie' }).click();
+  const recurring = payCard.getByRole('region', { name: 'Éléments récurrents' });
+  await confirmIdentityIfAsked(recurring.getByText('Aucun élément récurrent pour ce contrat.'));
+  await recurring.getByRole('button', { name: 'Ajouter un élément' }).click();
+  const itemDialog = page.getByRole('dialog');
+  await itemDialog.getByLabel('Élément').selectOption({ label: 'Prime de transport' });
+  await itemDialog.getByLabel('Montant mensuel').fill('300');
+  await itemDialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(
+    page.getByText('Élément enregistré : il sera repris par les prochains calculs de paie.'),
+  ).toBeVisible();
+  await expect(
+    recurring.getByRole('row').filter({ hasText: 'Prime de transport' }).getByText('300,00'),
+  ).toBeVisible();
+
+  // Coordonnées bancaires : une demande, validée par une AUTRE personne avant tout virement
+  const bankSection = payCard.getByRole('region', { name: 'Coordonnées bancaires' });
+  await bankSection.getByRole('button', { name: 'Nouvelles coordonnées' }).click();
+  const bankDialog = page.getByRole('dialog');
+  await bankDialog.getByLabel('Titulaire du compte').fill('Yasmine Idrissi');
+  await bankDialog.getByLabel('IBAN', { exact: true }).fill('MA64 0115 1900 0001 2050 0053 4920');
+  await expect(bankDialog.getByText('IBAN invalide (longueur ou clé de contrôle).')).toBeVisible();
+  await bankDialog.getByLabel('IBAN', { exact: true }).fill('MA64 0115 1900 0001 2050 0053 4921');
+  await bankDialog.getByRole('button', { name: 'Envoyer pour validation' }).click();
+  await expect(
+    page.getByText('Demande enregistrée : elle doit être validée par une autre personne.'),
+  ).toBeVisible();
+  const bankRow = bankSection.getByRole('row').filter({ hasText: 'Yasmine Idrissi' });
+  await expect(bankRow.getByText('À valider')).toBeVisible();
+  await expect(bankRow.getByText('•••• 4921')).toBeVisible();
+  // Son auteur ne peut pas la valider ; il peut la retirer
+  await expect(bankRow.getByRole('button', { name: 'Valider' })).toHaveCount(0);
+  await expect(bankRow.getByRole('button', { name: 'Retirer' })).toBeVisible();
+
+  // Modèle d'export depuis la bibliothèque (à vérifier), aperçu sur données fictives
+  await nav('Paie').click();
+  await page.getByRole('tab', { name: 'Exports' }).click();
+  const exportsCard = page.getByRole('region', { name: "Modèles d'export" });
+  await exportsCard.getByRole('button', { name: 'Depuis la bibliothèque' }).click();
+  const libraryDialog = page.getByRole('dialog');
+  await libraryDialog.getByText('Virements de salaires — CSV générique').click();
+  await libraryDialog.getByRole('button', { name: 'Installer' }).click();
+  await expect(page.getByText("Modèle installé : vérifiez-le avant de l'utiliser.")).toBeVisible();
+  const exportEditor = page.getByRole('dialog');
+  await exportEditor.getByRole('tab', { name: 'Aperçu' }).click();
+  await exportEditor.getByRole('button', { name: "Générer l'aperçu" }).click();
+  await expect(exportEditor.getByLabel("Contenu de l'aperçu")).toContainText(
+    'Matricule;Bénéficiaire;Compte;BIC;Montant;Devise;Libellé',
+  );
+  await shot('payroll-export-preview');
+  await exportEditor.getByRole('button', { name: 'Annuler' }).click();
+  await expect(
+    exportsCard
+      .getByRole('row')
+      .filter({ hasText: 'Virements de salaires' })
+      .getByText('À vérifier'),
+  ).toBeVisible();
+});
+
+/** Captures d'écran facultatives (revue visuelle) : E2E_SCREENSHOTS_DIR=<dossier> */
+const shot = async (name: string) => {
+  const dir = process.env['E2E_SCREENSHOTS_DIR'];
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+};
+
+test('identité visuelle : couleur et logo du client, thème sombre retenu', async () => {
+  // Page absente du menu personnalisé enregistré avant sa création : accès direct
+  await page.goto('/fr/app/branding');
+  await expect(page.getByRole('heading', { name: 'Identité visuelle', level: 1 })).toBeVisible();
+  await shot('home-light-before');
+
+  const color = page.getByRole('region', { name: 'Couleur principale' });
+  await color.getByLabel('Couleur (#rrggbb)').fill('#0f766e');
+  await color.getByRole('button', { name: 'Enregistrer la couleur' }).click();
+  await expect(page.getByText('Couleur enregistrée.')).toBeVisible();
+  // Appliquée à toute l'interface (variables du thème)
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--brand-primary').trim(),
+      ),
+    )
+    .toBe('#0f766e');
+
+  const logo = page.getByRole('region', { name: 'Logo', exact: true });
+  await logo.getByLabel('Choisir un logo').setInputFiles({
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(page.getByText('Logo enregistré.')).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Logo de Client E2E/ })).toBeVisible();
+  await shot('branding-light');
+
+  // Thème sombre : appliqué aussitôt, retenu après rechargement (cookie + compte)
+  await page.getByRole('radio', { name: 'Sombre' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // Couleurs réellement rendues (et pas seulement l'attribut) : luminance du fond, quelle que
+  // soit la syntaxe de couleur (le fond est teinté par la couleur du client, ADR-073)
+  const background = () =>
+    page.evaluate(() => {
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return Math.round((0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 2.55);
+    });
+  await expect.poll(background).toBeLessThan(12);
+  await shot('branding-dark');
+  await nav('Accueil').click();
+  await expect(page.getByRole('heading', { name: /^Bonjour/ })).toBeVisible();
+  await shot('home-dark');
+  await page.getByRole('radio', { name: 'Clair' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect.poll(background).toBeGreaterThan(92);
+  await shot('home-light');
+});
+
+test('notifications : cloche, texte personnalisé contrôlé avec aperçu, relances, préférences', async () => {
+  // Cloche : l'enrôlement MFA de l'administrateur a produit un avis de sécurité
+  await page.goto('/fr/app');
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  const panel = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('heading', { name: 'Notifications' }) });
+  await expect(panel.getByText('Double authentification activée')).toBeVisible();
+  await panel.getByRole('button', { name: 'Tout marquer comme lu' }).click();
+  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Page absente du menu personnalisé enregistré avant sa création : accès direct
+  await page.goto('/fr/app/notifications');
+  await expect(page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible();
+  await expect(page.getByText(/Aucun envoi d'e-mail n'est configuré/)).toBeVisible();
+  await page
+    .getByRole('listitem')
+    .filter({ has: page.getByText(/^Demande à valider$/) })
+    .getByRole('button', { name: 'Modifier' })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'Demande à valider' });
+  const title = editor.getByLabel("Titre (objet de l'e-mail)");
+  await title.fill('À valider : {{summary}} {{salaire}}');
+  await expect(editor.getByText(/la variable « salaire » n'existe pas/)).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+  await title.fill('À valider : ');
+  await editor.getByRole('button', { name: 'Objet de la demande' }).click();
+  await expect(title).toHaveValue(/{{summary}}/);
+  await editor.getByRole('button', { name: 'Aperçu' }).click();
+  await expect(
+    editor.frameLocator('iframe').getByRole('heading', { name: /^À valider : Sara Alami/ }),
+  ).toBeVisible();
+  await editor.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Texte enregistré.')).toBeVisible();
+  await editor.getByRole('button', { name: 'Revenir au texte standard' }).click();
+  await expect(page.getByText('Texte standard rétabli.')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('tab', { name: 'Relances' }).click();
+  await page.getByLabel('Première relance après (jours)').fill('3');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Réglage des relances enregistré.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Journal des envois' }).click();
+  await expect(page.getByText('Aucun e-mail.')).toBeVisible();
+
+  // Préférences : e-mail par catégorie ; la sécurité ne se désactive pas
+  await page.goto('/fr/app/account');
+  const tasks = page.getByRole('checkbox', { name: /Validations à traiter/ });
+  await expect(tasks).toBeChecked();
+  await tasks.uncheck();
+  await expect(page.getByText('Préférence enregistrée.')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Sécurité du compte/ })).toBeDisabled();
+});
+
+test('entretiens : grille, campagne, lancement, évaluateur désigné, évaluation terminée', async () => {
+  await page.goto('/fr/app/performance');
+  await expect(page.getByRole('heading', { name: 'Entretiens', level: 1 })).toBeVisible();
+  // Grille : une question notée par le manager et l'appréciation globale
+  await page.getByRole('tab', { name: 'Grilles' }).click();
+  await page.getByRole('button', { name: 'Nouvelle grille' }).click();
+  const grid = page.getByRole('dialog', { name: 'Nouvelle grille' });
+  await grid.getByLabel('Code', { exact: true }).fill('E2E');
+  await grid.getByLabel('Libellé (français)').fill('Grille E2E');
+  await grid.getByLabel('Ajouter une section').selectOption('QUESTIONS');
+  await grid.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await grid.getByLabel('Répondent').selectOption('MANAGER');
+  await grid.getByLabel('Question', { exact: true }).fill('Qualité du travail');
+  await grid.getByLabel('Ajouter une section').selectOption('OVERALL');
+  await grid.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await grid.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Grille E2E')).toBeVisible();
+  // Campagne sans auto-évaluation, revue RH ni signature : l'entretien se termine à l'envoi
+  await page.getByRole('tab', { name: 'Campagnes' }).click();
+  await page.getByRole('button', { name: 'Nouvelle campagne' }).click();
+  const campaign = page.getByRole('dialog', { name: 'Nouvelle campagne' });
+  await campaign.getByLabel('Libellé (français)').fill('Entretiens E2E');
+  await campaign.getByRole('checkbox').first().check();
+  await campaign.getByLabel('Grille par défaut').selectOption({ label: 'Grille E2E' });
+  await campaign.getByLabel('Auto-évaluation du collaborateur').uncheck();
+  await campaign.getByLabel('Signature du collaborateur et du manager').uncheck();
+  await campaign.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/performance\/campaigns\//);
+  await expect(page.getByText(/collaborateurs? concernés?/)).toBeVisible();
+  await page.getByRole('button', { name: 'Lancer' }).click();
+  await page
+    .getByRole('dialog', { name: 'Lancer la campagne' })
+    .getByRole('button', { name: 'Lancer' })
+    .click();
+  await expect(page.getByText('Lancée')).toBeVisible();
+  // Entretien de Yasmine : l'administrateur se désigne évaluateur, évalue, envoie
+  await page.getByRole('row').filter({ hasText: 'Yasmine' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/performance\/reviews\//);
+  await page.getByLabel('Évaluateur', { exact: true }).selectOption({ label: 'Admin Client E2E' });
+  await page.getByRole('button', { name: 'Désigner' }).click();
+  await expect(
+    page
+      .getByText('Conduisez l’entretien', { exact: false })
+      .or(page.getByText("Conduisez l'entretien", { exact: false })),
+  ).toBeVisible();
+  await page.getByRole('radio', { name: '4' }).click();
+  await page.getByLabel('Appréciation globale *').selectOption({ label: 'Au-delà des attentes' });
+  await page.getByLabel('Commentaire du manager').fill('Très bonne année.');
+  await page.getByRole('button', { name: "Envoyer l'évaluation" }).click();
+  await expect(page.getByText('Terminé').first()).toBeVisible();
+  await expect(page.getByText('Très bonne année.')).toBeVisible();
+});
+
+test('talents : revue par comité, matrice 9 cases, clôture, poste clé et risque', async () => {
+  await page.goto('/fr/app/talent');
+  await expect(page.getByRole('heading', { name: 'Carrière et talents', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Nouvelle revue' }).click();
+  const create = page.getByRole('dialog', { name: 'Nouvelle revue' });
+  await create.getByLabel('Nom', { exact: true }).fill('Revue E2E');
+  for (const company of await create.getByRole('checkbox').all()) await company.check();
+  await create.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/talent\/sessions\//);
+  await page.getByRole('button', { name: 'Lancer' }).click();
+  await page
+    .getByRole('dialog', { name: 'Lancer la revue des talents ?' })
+    .getByRole('button', { name: 'Lancer' })
+    .click();
+  // Yasmine : performance reprise de son entretien terminé (4/5), potentiel élevé proposé
+  const yasmine = page.getByRole('row').filter({ hasText: 'Yasmine' });
+  await yasmine.getByRole('button', { name: 'Proposer' }).click();
+  const propose = page.getByRole('dialog', { name: /Positionner Yasmine/ });
+  await expect(propose.getByText(/appréciation 4\/5/)).toBeVisible();
+  for (const high of await propose.getByRole('radio', { name: 'Élevé' }).all()) await high.check();
+  await propose.getByLabel('Risque de départ').selectOption('HIGH');
+  await propose.getByRole('button', { name: 'Proposer' }).click();
+  await expect(yasmine.getByText('9 · Étoile')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Case 9, Étoile : 1 personne/ })).toBeVisible();
+  // Calibrage par le comité, puis clôture : le positionnement est retenu et figé
+  await page.getByRole('button', { name: 'Passer au calibrage' }).click();
+  await page
+    .getByRole('dialog', { name: 'Clore les propositions ?' })
+    .getByRole('button', { name: 'Passer au calibrage' })
+    .click();
+  await page.getByRole('button', { name: 'Clôturer' }).click();
+  await page
+    .getByRole('dialog', { name: 'Clôturer la revue ?' })
+    .getByRole('button', { name: 'Clôturer' })
+    .click();
+  await expect(yasmine.getByText('Retenu')).toBeVisible();
+
+  // Poste clé tenu par une étoile à fort risque de départ, sans successeur : risque élevé
+  await page.goto('/fr/app/talent?tab=positions');
+  await page.getByRole('button', { name: 'Nouveau poste' }).click();
+  const position = page.getByRole('dialog', { name: 'Nouveau poste' });
+  await position.getByLabel('Code', { exact: true }).fill('DIR-E2E');
+  await position.getByLabel('Société').selectOption({ label: 'MA01 — Atlas Maroc SA' });
+  await position.getByLabel('Libellé (français)').fill('Direction E2E');
+  await position.getByLabel('Rechercher un collaborateur').fill('Yasmine');
+  const holder = position.getByLabel('Collaborateur', { exact: true });
+  await expect(holder.locator('option', { hasText: 'Yasmine' })).toHaveCount(1);
+  await holder.selectOption({ index: 1 });
+  await position.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/talent\/positions\//);
+  await expect(page.getByText('9 · Étoile')).toBeVisible();
+  await expect(page.getByText('Risque : élevé')).toBeVisible();
+});
+
+test('temps : horaire, planning, connecteur de pointeuse et envoi signé', async () => {
+  await page.goto('/fr/app/time?tab=settings');
+  await expect(page.getByRole('heading', { name: 'Temps et présences', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Nouvel horaire' }).click();
+  const schedule = page.getByRole('dialog', { name: 'Nouvel horaire' });
+  await schedule.getByLabel('Code', { exact: true }).fill('BUREAU');
+  await schedule.getByLabel('Libellé (français)').fill('Bureau E2E');
+  await schedule.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Bureau E2E' })).toBeVisible();
+
+  // Planning : l'administrateur attribue l'horaire à Yasmine, qui apparaît 08:30–17:30
+  await page.getByRole('tab', { name: 'Planning' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Yasmine' });
+  await row.getByRole('button', { name: 'Attribuer un horaire' }).click();
+  const assign = page.getByRole('dialog', { name: /Horaire de Yasmine/ });
+  await assign.getByLabel('Horaire', { exact: true }).selectOption({ index: 1 });
+  // Attribution datée du lundi de la semaine affichée (sinon : horaire à partir d'aujourd'hui)
+  const monday = new Date();
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  await assign.getByLabel('À partir du').fill(monday.toISOString().slice(0, 10));
+  await assign.getByRole('button', { name: 'Attribuer un horaire' }).click();
+  await expect(row.getByText('08:30–17:30').first()).toBeVisible();
+
+  // Connecteur à envoi + badge de Yasmine
+  await page.getByRole('tab', { name: 'Connecteurs' }).click();
+  await page.getByLabel('Rechercher un collaborateur').fill('Yasmine');
+  const employee = page.getByLabel('Collaborateur', { exact: true });
+  await expect(employee.locator('option', { hasText: 'Yasmine' })).toHaveCount(1);
+  await employee.selectOption({ index: 1 });
+  await page.getByLabel('Numéro de badge').fill('E2E-42');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(page.getByText('E2E-42')).toBeVisible();
+  await page.getByRole('button', { name: 'Nouveau connecteur' }).click();
+  const connector = page.getByRole('dialog', { name: 'Nouveau connecteur' });
+  await connector.getByLabel('Code', { exact: true }).fill('HALL');
+  await connector.getByLabel('Libellé (français)').fill('Badgeuse du hall');
+  await connector.getByLabel('Fuseau horaire').fill('Africa/Casablanca');
+  await connector.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/time\/connectors\//);
+  await page.getByRole('button', { name: 'Émettre la clé' }).click();
+  const key = await page.getByTestId('ingest-key').innerText();
+
+  // Envoi signé par « la pointeuse » (HMAC calculé dans le navigateur)
+  const result = await page.evaluate(async (key) => {
+    const body = JSON.stringify({
+      punches: [
+        {
+          externalId: 'x1',
+          badge: 'E2E-42',
+          at: new Date(Date.now() - 3_600_000).toISOString(),
+          direction: 'IN',
+        },
+      ],
+    });
+    const ts = Math.floor(Date.now() / 1000);
+    const k = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(key),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const sig = new Uint8Array(
+      await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`${ts}.${body}`)),
+    );
+    const hex = [...sig].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const res = await fetch('/api/v1/time/ingest', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+        'X-GHR-Timestamp': String(ts),
+        'X-GHR-Signature': `sha256=${hex}`,
+      },
+      body,
+    });
+    return { status: res.status, body: await res.json() };
+  }, key);
+  expect(result).toMatchObject({ status: 200, body: { accepted: 1, rejected: [] } });
+  await page.reload();
+  await expect(page.getByText('Envoi').first()).toBeVisible();
+  await expect(page.getByText('Réussi').first()).toBeVisible();
+});
+
+test('recrutement : demande, offre publiée, candidature en ligne, proposition et embauche', async ({
+  browser,
+}) => {
+  // Circuits « validés d'emblée » (début → approuvé) : la démonstration reste mono-utilisateur
+  for (const [subjectType, code] of [
+    ['JOB_REQUISITION', 'OUVERTURE_E2E'],
+    ['JOB_OFFER', 'PROPOSITION_E2E'],
+  ] as const) {
+    const created = await call<{ id: string }>('POST', '/api/v1/workflow/definitions', {
+      code,
+      labels: { fr: code },
+      subjectType,
+    });
+    await call('PUT', `/api/v1/workflow/definitions/${created.id}/draft`, {
+      graph: {
+        nodes: [
+          { key: 'start', type: 'start', labels: { fr: 'Début' } },
+          { key: 'ok', type: 'end', result: 'APPROVED', labels: { fr: 'Approuvé' } },
+        ],
+        transitions: [{ from: 'start', to: 'ok' }],
+      },
+    });
+    await call('POST', `/api/v1/workflow/definitions/${created.id}/publish`);
+    await call('PATCH', `/api/v1/workflow/definitions/${created.id}`, { isActive: true });
+  }
+
+  // Paramètres : page carrière publique activée
+  await page.goto('/fr/app/recruitment?tab=settings');
+  await expect(page.getByRole('heading', { name: 'Recrutement', level: 1 })).toBeVisible();
+  await page.getByLabel('Activer la page carrière publique').check();
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Enregistré.').first()).toBeVisible();
+
+  // Demande d'ouverture (approuvée par le circuit), puis offre publiée
+  await page.getByRole('tab', { name: 'Demandes' }).click();
+  await page.getByRole('button', { name: 'Nouvelle demande' }).click();
+  const requisition = page.getByRole('dialog', { name: 'Nouvelle demande' });
+  await requisition.getByLabel('Intitulé du poste').fill('Développeur E2E');
+  await requisition.getByLabel('Société').selectOption({ label: 'MA01 — Atlas Maroc SA' });
+  await requisition.getByLabel('Justification').fill('Renfort de l’équipe produit');
+  await requisition.getByRole('button', { name: 'Soumettre' }).click();
+  const card = page.getByRole('listitem').filter({ hasText: 'Développeur E2E' });
+  await expect(card.getByText('Approuvée')).toBeVisible();
+  await card.getByRole('button', { name: "Créer l'offre" }).click();
+  const opening = page.getByRole('dialog', { name: "Créer l'offre" });
+  await opening
+    .getByLabel('Description du poste')
+    .fill('Rejoignez notre équipe produit à Casablanca.');
+  await opening.getByLabel('Lieu').fill('Casablanca');
+  await opening.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/recruitment\/openings\//);
+  const openingUrl = page.url();
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await expect(page.getByText('Publiée', { exact: true })).toBeVisible();
+
+  // Candidature en ligne sur la page carrière (visiteur anonyme), avec CV
+  const origin = new URL(page.url()).origin;
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(`${origin}/fr/careers/${slug}`);
+  const shots = process.env['E2E_SCREENSHOTS_DIR'];
+  await expect(visitor.getByRole('link', { name: /Développeur E2E/ })).toBeVisible();
+  if (shots) await visitor.screenshot({ path: shots + '/careers-list.png', fullPage: true });
+  await visitor.getByRole('link', { name: /Développeur E2E/ }).click();
+  await visitor.getByLabel('Prénom').fill('Salma');
+  await visitor.getByLabel('Nom', { exact: true }).fill('Berrada');
+  await visitor.getByLabel('E-mail').fill(`salma.${slug}@example.test`);
+  await visitor.getByLabel('CV (facultatif)').setInputFiles({
+    name: 'cv-salma.pdf',
+    mimeType: 'application/pdf',
+    buffer: samplePdf(),
+  });
+  await visitor.getByRole('checkbox').check();
+  await visitor.getByRole('button', { name: 'Envoyer ma candidature' }).click();
+  await expect(visitor.getByText('Merci, votre candidature a bien été reçue.')).toBeVisible();
+  await visitor.context().close();
+
+  // Pipeline : la candidature arrive en présélection ; proposition validée, acceptée, embauche
+  await page.goto(openingUrl);
+  const screening = page.getByRole('region', { name: 'Présélection' });
+  await expect(screening.getByRole('link', { name: /Salma Berrada/ })).toBeVisible();
+  await shot('recruitment-pipeline');
+  await screening.getByRole('link', { name: /Salma Berrada/ }).click();
+  await expect(page.getByRole('heading', { name: 'Salma Berrada', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'CV' })).toBeVisible();
+  await page.getByRole('button', { name: 'Faire une proposition' }).click();
+  const offer = page.getByRole('dialog', { name: 'Faire une proposition' });
+  await offer.getByLabel('Salaire brut mensuel').fill('15000');
+  const start = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  await offer.getByLabel("Date d'entrée").fill(start);
+  await offer.getByRole('button', { name: 'Soumettre à validation' }).click();
+  await expect(page.getByText('Approuvée').first()).toBeVisible();
+  await shot('recruitment-application');
+  await page.getByRole('button', { name: 'Le candidat accepte' }).click();
+  await page.getByRole('button', { name: 'Convertir en collaborateur' }).click();
+  const convert = page.getByRole('dialog', { name: 'Convertir en collaborateur' });
+  await convert.getByLabel('Inviter le candidat à activer son compte').uncheck();
+  await convert.getByRole('button', { name: 'Créer le collaborateur' }).click();
+  await expect(convert.getByText('Collaborateur créé.')).toBeVisible();
+  await convert.getByRole('link', { name: 'Ouvrir le dossier du collaborateur' }).click();
+  await expect(page.getByRole('heading', { name: /Salma Berrada/ })).toBeVisible();
+});
+
+test('formation : catalogue, demande RH, session, présence, clôture et attestation', async () => {
+  await page.goto('/fr/app/training');
+  await expect(page.getByRole('heading', { name: 'Formation', level: 1 })).toBeVisible();
+  // Paramétrage : motifs standard
+  await page.getByRole('tab', { name: 'Paramétrage' }).click();
+  await page.getByRole('button', { name: 'Ajouter les motifs standard' }).click();
+  await expect(page.getByText('Adaptation au poste')).toBeVisible();
+  // Catalogue : nouvelle formation
+  await page.getByRole('tab', { name: 'Catalogue' }).click();
+  await page.getByRole('button', { name: 'Nouvelle formation' }).click();
+  const course = page.getByRole('dialog', { name: 'Nouvelle formation' });
+  await course.getByLabel('Code', { exact: true }).fill('SECU01');
+  await course.getByLabel('Intitulé', { exact: true }).fill('Sécurité au travail');
+  await course.getByLabel('Durée (heures)').fill('7');
+  await course.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Sécurité au travail')).toBeVisible();
+  // Demande saisie par les RH : approuvée d'emblée (aucun circuit n'est requis)
+  await page.getByRole('tab', { name: 'Demandes' }).click();
+  await page.getByRole('button', { name: 'Nouvelle demande' }).click();
+  const request = page.getByRole('dialog', { name: 'Nouvelle demande' });
+  const who = request.getByLabel('Collaborateur', { exact: true });
+  await expect(who.locator('option', { hasText: 'Yasmine' })).toHaveCount(1);
+  await who.selectOption(
+    (await who.locator('option', { hasText: 'Yasmine' }).getAttribute('value'))!,
+  );
+  await request
+    .getByLabel('Formation du catalogue')
+    .selectOption({ label: 'Sécurité au travail (SECU01)' });
+  await request.getByLabel('Motif').selectOption({ label: 'Adaptation au poste' });
+  await request.getByRole('button', { name: 'Envoyer la demande' }).click();
+  await expect(page.getByText('Demande enregistrée et approuvée.')).toBeVisible();
+  // Session (hier), inscription au titre de la demande, présence, clôture
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  await page.getByRole('tab', { name: 'Sessions' }).click();
+  await page.getByRole('button', { name: 'Nouvelle session' }).click();
+  const session = page.getByRole('dialog', { name: 'Nouvelle session' });
+  await session
+    .getByLabel('Formation', { exact: true })
+    .selectOption({ label: 'Sécurité au travail (SECU01)' });
+  await session.getByLabel('Société').selectOption({ index: 1 });
+  await session.getByLabel('Début').fill(yesterday);
+  await session.getByLabel('Fin', { exact: true }).fill(yesterday);
+  await session.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page).toHaveURL(/\/fr\/app\/training\/sessions\//);
+  await page.getByRole('button', { name: 'Inscrire' }).click();
+  const enroll = page.getByRole('dialog', { name: 'Inscrire' });
+  await enroll.getByLabel('Demande approuvée').selectOption({ index: 1 });
+  await enroll.getByRole('button', { name: 'Inscrire' }).click();
+  await expect(
+    page.getByText('Inscription enregistrée ; le collaborateur est prévenu.'),
+  ).toBeVisible();
+  await expect(page.getByText('Sur demande')).toBeVisible();
+  await page.getByRole('button', { name: 'Présence' }).click();
+  const attendance = page.getByRole('dialog', { name: /^Présence/ });
+  await attendance.getByLabel('Résultat').selectOption('PASSED');
+  await attendance.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Réussite')).toBeVisible();
+  await page.getByRole('button', { name: 'Clôturer' }).click();
+  await page
+    .getByRole('dialog', { name: 'Clôturer la session' })
+    .getByRole('button', { name: 'Clôturer' })
+    .click();
+  await expect(page.getByText('Réalisée')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Attestation' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^attestation-SECU01/);
+});
+
 test('le collaborateur ne voit que ce que son rôle permet', async ({ browser }) => {
   const context = await browser.newContext();
   const user = await context.newPage();
@@ -1045,6 +1796,10 @@ test('le collaborateur ne voit que ce que son rôle permet', async ({ browser })
   await user.getByLabel('Confirmation').fill(USER_PASSWORD);
   await user.getByRole('button', { name: 'Activer mon compte' }).click();
   await user.getByRole('link', { name: 'Se connecter' }).click();
+  // Page de connexion aux couleurs de l'espace (logo et couleur publics)
+  await expect(user.getByRole('img', { name: 'Logo de votre espace' })).toBeVisible();
+  const dir = process.env['E2E_SCREENSHOTS_DIR'];
+  if (dir) await user.screenshot({ path: `${dir}/tenant-login.png`, fullPage: true });
   await user.getByLabel('Adresse e-mail').fill(USER_EMAIL);
   await user.getByLabel('Mot de passe').fill(USER_PASSWORD);
   await user.getByRole('button', { name: 'Se connecter' }).click();
@@ -1119,6 +1874,43 @@ test('réinitialise le mot de passe oublié d’un collaborateur par un lien', a
   await user.getByRole('button', { name: 'Se connecter' }).click();
   await expect(user.getByRole('heading', { name: 'Bonjour Nadia Collaboratrice' })).toBeVisible();
   await context.close();
+});
+
+test('fixe un mot de passe provisoire, que le collaborateur remplace à la connexion', async ({
+  browser,
+}) => {
+  await nav('Utilisateurs').click();
+  await page.getByRole('cell', { name: /Nadia Collaboratrice/ }).click();
+  await page.getByRole('button', { name: 'Mot de passe provisoire' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Le générer (recommandé)')).toBeChecked();
+  await dialog.getByRole('button', { name: 'Fixer le mot de passe' }).click();
+  await confirmIdentityIfAsked(page.getByRole('heading', { name: 'Mot de passe provisoire fixé' }));
+  const temporary = await page.getByTestId('temporary-password').innerText();
+  expect(temporary).toMatch(/^[a-km-zA-HJ-NP-Z2-9]{4}(-[a-km-zA-HJ-NP-Z2-9]{4}){3}$/);
+  await page.getByRole('button', { name: "J'ai noté le mot de passe" }).click();
+  await expect(
+    page.getByText(/Mot de passe provisoire à changer à la prochaine connexion/),
+  ).toBeVisible();
+
+  const context = await browser.newContext();
+  const user = await context.newPage();
+  await user.goto(`/fr/login?tenant=${slug}`);
+  await user.getByLabel('Adresse e-mail').fill(USER_EMAIL);
+  await user.getByLabel('Mot de passe').fill(temporary);
+  await user.getByRole('button', { name: 'Se connecter' }).click();
+  // Aucune session avant d'avoir choisi son propre mot de passe
+  await expect(user.getByRole('heading', { name: 'Choisissez votre mot de passe' })).toBeVisible();
+  await expect(user.getByText(/mot de passe provisoire/)).toBeVisible();
+  const OWN_PASSWORD = 'Erfoud-Dunes-Palmeraie-2026!';
+  await user.getByLabel('Nouveau mot de passe').fill(OWN_PASSWORD);
+  await user.getByLabel('Confirmation').fill(OWN_PASSWORD);
+  await user.getByRole('button', { name: 'Enregistrer et se connecter' }).click();
+  await expect(user.getByRole('heading', { name: 'Bonjour Nadia Collaboratrice' })).toBeVisible();
+  await context.close();
+
+  await page.reload();
+  await expect(page.getByText(/Mot de passe provisoire à changer/)).toHaveCount(0);
 });
 
 test('la connexion client s’affiche de droite à gauche en arabe', async () => {

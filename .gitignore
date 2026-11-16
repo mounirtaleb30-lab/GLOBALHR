@@ -41,3 +41,6 @@ Thumbs.db
 
 # Identifiants générés par les tests E2E (compte de test)
 apps/e2e/.auth/
+
+# E-mails écrits en fichiers en développement (MAIL_TRANSPORT=file, ADR-066)
+.mail/

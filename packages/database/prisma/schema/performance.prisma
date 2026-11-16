@@ -1,0 +1,220 @@
+// =============================================================================
+// Domaine ENTRETIENS & PERFORMANCE (schéma public, données tenant → RLS) — ADR-068
+// Grilles par population, campagnes, entretiens par étapes (auto-évaluation, manager,
+// revue RH, signatures), objectifs pondérés, plan de développement individuel.
+// =============================================================================
+
+enum ReviewKind {
+  ANNUAL
+  MID_YEAR
+  PROBATION
+  OTHER
+
+  @@schema("public")
+}
+
+enum ReviewCampaignStatus {
+  DRAFT
+  LAUNCHED
+  CLOSED
+
+  @@schema("public")
+}
+
+enum ReviewStatus {
+  SELF_ASSESSMENT
+  MANAGER_REVIEW
+  HR_REVIEW
+  SIGNATURE
+  COMPLETED
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum DevelopmentActionType {
+  TRAINING
+  COACHING
+  MENTORING
+  MOBILITY
+  PROJECT
+  OTHER
+
+  @@schema("public")
+}
+
+enum DevelopmentActionStatus {
+  PLANNED
+  IN_PROGRESS
+  DONE
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum DevelopmentTrainingLink {
+  NONE
+  CREATED
+  NO_WORKFLOW
+  MODULE_DISABLED
+
+  @@schema("public")
+}
+
+/// Grille d'entretien ; copiée dans chaque entretien au lancement (figée dès son utilisation)
+model ReviewTemplate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.Citext
+  labels    Json
+  sections  Json
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  campaigns ReviewCampaign[]
+  reviews   Review[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("review_templates")
+  @@schema("public")
+}
+
+model ReviewCampaign {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  tenantId          String               @map("tenant_id") @db.Uuid
+  code              String               @db.Citext
+  labels            Json
+  kind              ReviewKind
+  year              Int
+  companyIds        String[]             @map("company_ids") @db.Uuid
+  hiredBefore       DateTime             @map("hired_before") @db.Date
+  dueDate           DateTime             @map("due_date") @db.Date
+  selfAssessment    Boolean              @default(true) @map("self_assessment")
+  hrReview          Boolean              @default(false) @map("hr_review")
+  signature         Boolean              @default(true)
+  defaultTemplateId String               @map("default_template_id") @db.Uuid
+  /// Règles population → grille (ordre significatif)
+  populations       Json
+  status            ReviewCampaignStatus @default(DRAFT)
+  launchedAt        DateTime?            @map("launched_at") @db.Timestamptz(6)
+  launchedBy        String?              @map("launched_by") @db.Uuid
+  closedAt          DateTime?            @map("closed_at") @db.Timestamptz(6)
+  closedBy          String?              @map("closed_by") @db.Uuid
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?              @map("created_by") @db.Uuid
+  updatedBy         String?              @map("updated_by") @db.Uuid
+
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  defaultTemplate ReviewTemplate @relation(fields: [tenantId, defaultTemplateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_review_campaigns_template")
+  reviews         Review[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("review_campaigns")
+  @@schema("public")
+}
+
+/// Entretien d'un collaborateur pour une campagne ; figé une fois terminé (trigger)
+model Review {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  tenantId           String       @map("tenant_id") @db.Uuid
+  campaignId         String       @map("campaign_id") @db.Uuid
+  employmentId       String       @map("employment_id") @db.Uuid
+  templateId         String       @map("template_id") @db.Uuid
+  /// Sections de la grille au lancement
+  sections           Json
+  evaluatorUserId    String?      @map("evaluator_user_id") @db.Uuid
+  status             ReviewStatus
+  selfAnswers        Json?        @map("self_answers")
+  managerAnswers     Json?        @map("manager_answers")
+  hrComment          String?      @map("hr_comment")
+  employeeComment    String?      @map("employee_comment")
+  overallRating      Int?         @map("overall_rating")
+  objectivesScore    Decimal?     @map("objectives_score") @db.Decimal(5, 1)
+  selfSubmittedAt    DateTime?    @map("self_submitted_at") @db.Timestamptz(6)
+  managerSubmittedAt DateTime?    @map("manager_submitted_at") @db.Timestamptz(6)
+  hrReviewedAt       DateTime?    @map("hr_reviewed_at") @db.Timestamptz(6)
+  hrReviewedBy       String?      @map("hr_reviewed_by") @db.Uuid
+  signedByEmployeeAt DateTime?    @map("signed_by_employee_at") @db.Timestamptz(6)
+  signedByManagerAt  DateTime?    @map("signed_by_manager_at") @db.Timestamptz(6)
+  completedAt        DateTime?    @map("completed_at") @db.Timestamptz(6)
+  cancelledAt        DateTime?    @map("cancelled_at") @db.Timestamptz(6)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  campaign          ReviewCampaign      @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_reviews_campaign")
+  employment        Employment          @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_reviews_employment")
+  template          ReviewTemplate      @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_reviews_template")
+  evaluator         User?               @relation(fields: [tenantId, evaluatorUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_reviews_evaluator")
+  objectives        Objective[]
+  actions           DevelopmentAction[]
+  talentAssessments TalentAssessment[]
+
+  @@unique([tenantId, id])
+  @@unique([campaignId, employmentId])
+  @@index([tenantId, evaluatorUserId, status])
+  @@index([tenantId, employmentId])
+  @@map("reviews")
+  @@schema("public")
+}
+
+/// Objectif individuel d'une année (poids : somme = 100 par année, contrôlée à l'entretien)
+model Objective {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  employmentId String   @map("employment_id") @db.Uuid
+  year         Int
+  title        String
+  description  String?
+  indicator    String?
+  target       String?
+  weight       Int
+  /// Taux d'atteinte (%) retenu à l'entretien de l'année
+  achievement  Decimal? @db.Decimal(5, 1)
+  /// Entretien au cours duquel l'objectif a été fixé
+  reviewId     String?  @map("review_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_objectives_employment")
+  review     Review?    @relation(fields: [tenantId, reviewId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_objectives_review")
+
+  @@index([tenantId, employmentId, year])
+  @@map("objectives")
+  @@schema("public")
+}
+
+/// Action du plan de développement individuel (PDI) décidée à l'entretien
+model DevelopmentAction {
+  id                String                  @id @default(uuid(7)) @db.Uuid
+  tenantId          String                  @map("tenant_id") @db.Uuid
+  reviewId          String                  @map("review_id") @db.Uuid
+  employmentId      String                  @map("employment_id") @db.Uuid
+  type              DevelopmentActionType
+  title             String
+  description       String?
+  dueDate           DateTime?               @map("due_date") @db.Date
+  courseId          String?                 @map("course_id") @db.Uuid
+  reasonId          String?                 @map("reason_id") @db.Uuid
+  status            DevelopmentActionStatus @default(PLANNED)
+  trainingLink      DevelopmentTrainingLink @default(NONE) @map("training_link")
+  trainingRequestId String?                 @map("training_request_id") @db.Uuid
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy         String?                 @map("created_by") @db.Uuid
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  review Review @relation(fields: [tenantId, reviewId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_development_actions_review")
+
+  @@index([tenantId, reviewId])
+  @@index([tenantId, employmentId])
+  @@map("development_actions")
+  @@schema("public")
+}

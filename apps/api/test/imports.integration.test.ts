@@ -160,6 +160,15 @@ describe('Référentiels', () => {
     await t.browser.send('post', `${I}/${job.id}/run`).expect(200);
     const done = await waitFor(t.browser, job.id, ['COMPLETED', 'COMPLETED_WITH_ERRORS']);
     expect(done).toMatchObject({ status: 'COMPLETED', counts: { APPLIED: 2, SKIPPED: 2 } });
+    // L'auteur est prévenu de la fin de la simulation puis de l'import (ADR-066)
+    const notices = (await t.browser.send('get', '/api/v1/account/notifications').expect(200)).body
+      .data as { eventType: string; body: string; link: string }[];
+    expect(notices.map((n) => n.eventType)).toEqual(
+      expect.arrayContaining(['import.simulated', 'import.completed']),
+    );
+    const completed = notices.find((n) => n.eventType === 'import.completed')!;
+    expect(completed.link).toBe(`/app/imports/${job.id}`);
+    expect(completed.body).toContain('2 lignes appliquées, 2 en erreur, sur 4');
     const jobs = (await t.browser.send('get', `${O}/jobs`).expect(200)).body as {
       code: string;
       labels: Record<string, string>;

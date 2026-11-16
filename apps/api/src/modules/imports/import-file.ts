@@ -117,6 +117,12 @@ async function readXlsx(bytes: Buffer): Promise<string[][]> {
   return Array.from(rows, (r) => r ?? []);
 }
 
+/** Tableau brut d'un fichier CSV ou XLSX (première feuille), sans contrôle de colonnes */
+export async function readTable(bytes: Buffer): Promise<string[][]> {
+  const isXlsx = bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  return isXlsx ? readXlsx(bytes) : parseCsv(decodeText(bytes));
+}
+
 /**
  * Fichier d'import (CSV ou XLSX) → lignes nommées selon les colonnes attendues. Refus global
  * si une colonne obligatoire manque, si une colonne est inconnue ou en double, si le

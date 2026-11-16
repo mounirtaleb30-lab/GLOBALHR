@@ -10,8 +10,9 @@ import {
   platformMeSchema,
   type Reauthenticate,
   reauthenticateSchema,
+  themePreferenceSchema,
 } from '@ghr/contracts';
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
@@ -163,6 +164,16 @@ export class PlatformAuthController {
     @Body({ schema: reauthenticateSchema }) body: Reauthenticate,
   ): Promise<void> {
     await this.auth.reauthenticate(body.password, body.code);
+  }
+
+  @Put('me/theme')
+  @PlatformAccess()
+  @ApiOperation({ summary: 'Thème de l’interface : système, clair ou sombre' })
+  @ApiOkResponse({ schema: openApiSchema(platformMeSchema) })
+  setTheme(@Body({ schema: themePreferenceSchema }) body: z.infer<typeof themePreferenceSchema>) {
+    const actor = RequestContext.get()?.platform;
+    if (!actor) throw new Error('Platform actor missing from context');
+    return this.auth.setTheme(actor.userId, body.theme);
   }
 
   @Get('me')

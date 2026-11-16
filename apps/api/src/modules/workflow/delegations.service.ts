@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { recordUserAudit } from '../../core/audit/tenant-audit.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
+import { NotificationsService } from '../notifications/index.js';
 import {
   ConflictError,
   DomainError,
@@ -50,7 +51,32 @@ function toDto(d: Row): DelegationDto {
  */
 @Injectable()
 export class DelegationsService {
-  constructor(private readonly db: TenantDatabase) {}
+  constructor(
+    private readonly db: TenantDatabase,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /** Le délégataire est prévenu (ADR-066) ; jamais l'auteur de l'action */
+  private notify(
+    tx: TenantTransaction,
+    d: Row,
+    eventType: 'delegation.received' | 'delegation.revoked',
+  ) {
+    return this.notifications.notify(tx, {
+      eventType,
+      recipients: [d.toUserId],
+      exclude: [currentTenantActor().userId],
+      values: {
+        delegatorName: d.fromUser.displayName,
+        startDate: { date: d.startsAt.toISOString() },
+        endDate: { date: d.endsAt.toISOString() },
+        reason: d.reason,
+      },
+      link: '/app/tasks',
+      entity: { type: 'delegation', id: d.id },
+      dedupKey: `${eventType}:${d.id}`,
+    });
+  }
 
   private async audit(tx: TenantTransaction, action: string, d: Row) {
     await recordUserAudit(tx, currentTenantActor().tenantId, {
@@ -175,6 +201,7 @@ export class DelegationsService {
         include,
       });
       await this.audit(tx, 'delegation.created', d);
+      await this.notify(tx, d, 'delegation.received');
       return toDto(d);
     });
   }
@@ -195,6 +222,7 @@ export class DelegationsService {
         include,
       });
       await this.audit(tx, 'delegation.revoked', updated);
+      await this.notify(tx, updated, 'delegation.revoked');
       return toDto(updated);
     });
   }

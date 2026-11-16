@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  type AuthStepResponse,
-  ErrorCode,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-  loginRequestSchema,
-} from '@ghr/contracts';
+import { type AuthStepResponse, PASSWORD_MIN_LENGTH, loginRequestSchema } from '@ghr/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound, ShieldCheck } from 'lucide-react';
@@ -14,7 +8,6 @@ import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form-controls';
 import {
@@ -24,8 +17,8 @@ import {
   MfaVerifyStep,
   RecoveryCodesStep,
 } from '@/features/auth/mfa-steps';
+import { PasswordStep } from '@/features/auth/password-step';
 import { useRouter } from '@/i18n/navigation';
-import { ApiError } from '@/lib/api-client';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { authApi } from '../api';
 
@@ -90,75 +83,6 @@ function CredentialsStep({ onStep }: { onStep: (r: AuthStepResponse) => void }) 
   );
 }
 
-function PasswordStep({
-  challengeToken,
-  onStep,
-  onExpired,
-}: {
-  challengeToken: string;
-  onStep: (r: AuthStepResponse) => void;
-  onExpired: (e: unknown) => void;
-}) {
-  const t = useTranslations('login.passwordStep');
-  const errorMessage = useApiErrorMessage();
-  const [error, setError] = useState<string | null>(null);
-  const schema = z
-    .object({
-      password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
-      confirm: z.string(),
-    })
-    .refine((v) => v.password === v.confirm, { path: ['confirm'], message: t('mismatch') });
-  const form = useForm({
-    resolver: zodResolver(schema),
-    defaultValues: { password: '', confirm: '' },
-  });
-  return (
-    <form
-      noValidate
-      className="space-y-4"
-      onSubmit={form.handleSubmit(async ({ password }) => {
-        setError(null);
-        try {
-          onStep(await authApi.changePassword(challengeToken, password));
-        } catch (e) {
-          if (e instanceof ApiError && e.code === ErrorCode.CHALLENGE_EXPIRED) onExpired(e);
-          else setError(errorMessage(e));
-        }
-      })}
-    >
-      <p className="text-sm text-muted-foreground">{t('intro')}</p>
-      <Field
-        id="new-password"
-        label={t('newPassword')}
-        error={form.formState.errors.password?.message}
-      >
-        <Input
-          id="new-password"
-          type="password"
-          autoComplete="new-password"
-          {...form.register('password')}
-        />
-      </Field>
-      <Field
-        id="confirm-password"
-        label={t('confirm')}
-        error={form.formState.errors.confirm?.message}
-      >
-        <Input
-          id="confirm-password"
-          type="password"
-          autoComplete="new-password"
-          {...form.register('confirm')}
-        />
-      </Field>
-      <ErrorMessage message={error} />
-      <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
-        {t('submit')}
-      </Button>
-    </form>
-  );
-}
-
 /** Parcours de connexion SuperAdmin : identifiants → MFA → [mot de passe] → console */
 export function LoginFlow() {
   const t = useTranslations('login');
@@ -202,9 +126,9 @@ export function LoginFlow() {
   };
 
   return (
-    <div className="w-full max-w-md space-y-6 rounded-lg border bg-card p-6 shadow-sm sm:p-8">
+    <div className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-[var(--shadow-raised)] sm:p-8">
       <div className="space-y-2">
-        <span className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
           {step.kind === 'CREDENTIALS' ? (
             <KeyRound aria-hidden className="size-5" />
           ) : (
@@ -238,7 +162,13 @@ export function LoginFlow() {
         />
       )}
       {step.kind === 'PASSWORD_CHANGE' && (
-        <PasswordStep challengeToken={step.challengeToken} onStep={handle} onExpired={restart} />
+        <PasswordStep
+          minLength={PASSWORD_MIN_LENGTH}
+          intro={t('passwordStep.intro')}
+          submit={(password) => authApi.changePassword(step.challengeToken, password)}
+          onStep={handle}
+          onExpired={restart}
+        />
       )}
       {step.kind !== 'CREDENTIALS' && step.kind !== 'RECOVERY_CODES' && (
         <Button variant="ghost" className="w-full" onClick={() => restart()}>

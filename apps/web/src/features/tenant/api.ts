@@ -1,4 +1,6 @@
 import type {
+  Branding,
+  ThemePreference,
   Assignment,
   AuditIntegrity,
   Capabilities,
@@ -11,6 +13,8 @@ import type {
   InviteUser,
   Role,
   SecurityPolicy,
+  SetTemporaryPassword,
+  TemporaryPasswordIssued,
   TenantAuditEntry,
   TenantAuthStep,
   TenantMe,
@@ -20,6 +24,21 @@ import type {
   UserSummary,
 } from '@ghr/contracts';
 import { api, query } from '@/lib/api-client';
+
+/** Identité visuelle du client (ADR-061) ; le logo est servi à part, versionné (cache) */
+export const brandingApi = {
+  get: () => api<Branding>('/api/v1/branding'),
+  logoUrl: (version: string) => `/api/v1/branding/logo?v=${version}`,
+  setColor: (primaryColor: string | null) =>
+    api<Branding>('/api/v1/branding', { method: 'PUT', body: { primaryColor } }),
+  setLogo: (file: File) => api<Branding>('/api/v1/branding/logo', { method: 'PUT', file }),
+  removeLogo: () => api<Branding>('/api/v1/branding/logo', { method: 'DELETE' }),
+  /** Page de connexion (sans authentification) */
+  public: (slug: string) =>
+    api<Branding>(`/api/v1/public/tenants/${encodeURIComponent(slug)}/branding`),
+  publicLogoUrl: (slug: string, version: string) =>
+    `/api/v1/public/tenants/${encodeURIComponent(slug)}/logo?v=${version}`,
+};
 
 export interface Page<T> {
   data: T[];
@@ -39,6 +58,7 @@ export const tenantKeys = {
   audit: (params: object) => ['tenant', 'audit', params] as const,
   companies: (params: object) => ['tenant', 'companies', params] as const,
   countries: ['tenant', 'countries'] as const,
+  branding: ['tenant', 'branding'] as const,
 };
 
 type MfaBody = { challengeToken: string; code?: string; recoveryCode?: string };
@@ -60,6 +80,13 @@ export const tenantAuthApi = {
     }),
   mfaVerify: (body: MfaBody) =>
     api<TenantAuthStep>('/api/v1/auth/mfa/verify', { method: 'POST', body, noRefresh: true }),
+  /** Remplacement obligatoire du mot de passe provisoire (ADR-069) */
+  changeRequiredPassword: (challengeToken: string, newPassword: string) =>
+    api<TenantAuthStep>('/api/v1/auth/password/required', {
+      method: 'POST',
+      body: { challengeToken, newPassword },
+      noRefresh: true,
+    }),
   logout: () => api<void>('/api/v1/auth/logout', { method: 'POST', noRefresh: true }),
   lookupInvitation: (body: { tenant: string; token: string }) =>
     api<InvitationInfo>('/api/v1/auth/invitations/lookup', {
@@ -93,6 +120,9 @@ export const accountApi = {
   capabilities: () => api<Capabilities>(`${ACCOUNT}/capabilities`),
   /** Menu personnalisé filtré par le serveur (null : menu standard) */
   menu: () => api<{ menu: UserMenu }>(`${ACCOUNT}/menu`).then((r) => r.menu),
+  /** Thème de l'interface enregistré dans le compte (ADR-061) */
+  setTheme: (theme: ThemePreference) =>
+    api<TenantMe>(`${ACCOUNT}/preferences/theme`, { method: 'PUT', body: { theme } }),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     api<void>(`${ACCOUNT}/password`, { method: 'POST', body }),
   sessions: () => api<UserSession[]>(`${ACCOUNT}/sessions`),
@@ -127,6 +157,8 @@ export const iamApi = {
   unlock: (id: string) => api<UserDetail>(`${IAM}/users/${id}/unlock`, { method: 'POST' }),
   issuePasswordReset: (id: string) =>
     api<InvitationIssued>(`${IAM}/users/${id}/password-reset`, { method: 'POST' }),
+  setTemporaryPassword: (id: string, body: SetTemporaryPassword) =>
+    api<TemporaryPasswordIssued>(`${IAM}/users/${id}/temporary-password`, { method: 'POST', body }),
   resetMfa: (id: string) => api<UserDetail>(`${IAM}/users/${id}/reset-mfa`, { method: 'POST' }),
   revokeSessions: (id: string) =>
     api<{ revoked: number }>(`${IAM}/users/${id}/sessions/revoke`, { method: 'POST' }),

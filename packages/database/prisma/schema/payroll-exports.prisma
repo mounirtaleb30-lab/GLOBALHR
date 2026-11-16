@@ -1,0 +1,130 @@
+// Paie — coordonnées bancaires et moteur d'exports paramétrable (incrément 6.12, ADR-065)
+
+enum BankAccountScheme {
+  /// IBAN (contrôle ISO 13616 : longueur et clé mod 97)
+  IBAN
+  /// Autre numéro de compte (pays sans IBAN) : sans contrôle de clé
+  OTHER
+
+  @@schema("public")
+}
+
+enum BankAccountStatus {
+  /// Saisi, en attente de validation par une autre personne : jamais utilisé dans un virement
+  PENDING
+  /// Validé : seul compte utilisé pour les virements du contrat
+  ACTIVE
+  REJECTED
+  /// Demande retirée par son auteur avant décision
+  CANCELLED
+  /// Remplacé par un compte validé plus récent
+  SUPERSEDED
+
+  @@schema("public")
+}
+
+/// Coordonnées bancaires d'un contrat : numéro CHIFFRÉ (C3). Tout changement est une
+/// demande validée par une AUTRE personne avant d'être utilisée (protection contre le
+/// détournement de salaire) ; jamais par l'intéressé.
+model EmployeeBankAccount {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  tenantId        String            @map("tenant_id") @db.Uuid
+  employmentId    String            @map("employment_id") @db.Uuid
+  scheme          BankAccountScheme
+  holderName      String            @map("holder_name")
+  bankName        String?           @map("bank_name")
+  /// TenantDataCipher, contexte `bank-account:<id>` : { identifier, bic }
+  accountEnc      String            @map("account_enc")
+  /// 4 derniers caractères (affichage masqué « •••• 1234 »)
+  accountLast4    String            @map("account_last4")
+  status          BankAccountStatus @default(PENDING)
+  requestedBy     String            @map("requested_by") @db.Uuid
+  requestedAt     DateTime          @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedBy       String?           @map("decided_by") @db.Uuid
+  decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(6)
+  decisionComment String?           @map("decision_comment")
+  /// Fin d'usage (remplacé par un compte validé plus récent)
+  endedAt         DateTime?         @map("ended_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_bank_accounts_employment")
+
+  @@unique([tenantId, id])
+  /// Au plus une demande en attente et un compte actif par contrat
+  @@unique([tenantId, employmentId, status], map: "ux_employee_bank_accounts_current", where: raw("status = 'PENDING' OR status = 'ACTIVE'"))
+  @@index([tenantId, employmentId, requestedAt])
+  @@map("employee_bank_accounts")
+  @@schema("public")
+}
+
+enum PayrollExportKind {
+  BANK_TRANSFER
+  ACCOUNTING
+  DECLARATION
+  OTHER
+
+  @@schema("public")
+}
+
+/// Modèle d'export (virement, écritures comptables, déclaration…) : définition en DONNÉES
+/// (format, enregistrements, champs calculés par le moteur d'expressions), par pays ou propre
+/// à une société
+model PayrollExportTemplate {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  countryCode   String            @map("country_code") @db.Char(2)
+  /// null : toutes les sociétés du pays
+  companyId     String?           @map("company_id") @db.Uuid
+  code          String
+  name          String
+  kind          PayrollExportKind
+  /// Définition validée par @ghr/contracts (payrollExportDefinitionSchema)
+  definition    Json
+  /// Modèle de la bibliothèque d'origine (`code@version`), si installé depuis elle
+  sourceLibrary String?           @map("source_library")
+  active        Boolean           @default(true)
+  version       Int               @default(1)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?           @map("created_by") @db.Uuid
+  updatedBy     String?           @map("updated_by") @db.Uuid
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company?        @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_export_templates_company")
+  exports PayrollExport[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, countryCode])
+  @@map("payroll_export_templates")
+  @@schema("public")
+}
+
+/// Fichier produit (journal en ajout seul) : empreinte SHA-256 et définition figée ; le contenu
+/// n'est pas conservé (il se régénère à l'identique depuis les résultats clôturés)
+model PayrollExport {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  periodId        String    @map("period_id") @db.Uuid
+  templateId      String    @map("template_id") @db.Uuid
+  templateVersion Int       @map("template_version")
+  /// Définition appliquée (copie) : traçabilité même si le modèle change ensuite
+  definition      Json
+  fileName        String    @map("file_name")
+  sha256          String    @db.Char(64)
+  byteSize        Int       @map("byte_size")
+  rowCount        Int       @map("row_count")
+  paymentDate     DateTime? @map("payment_date") @db.Date
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy       String    @map("created_by") @db.Uuid
+
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  period   PayrollPeriod         @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_exports_period")
+  template PayrollExportTemplate @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_exports_template")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, periodId, createdAt])
+  @@map("payroll_exports")
+  @@schema("public")
+}

@@ -39,5 +39,7 @@ import { UsersService } from './users/users.service.js';
     SecurityPolicyService,
     TenantAuditService,
   ],
+  // Invitation du compte d'une recrue (conversion d'un candidat, ADR-072)
+  exports: [UsersService],
 })
 export class IamModule {}

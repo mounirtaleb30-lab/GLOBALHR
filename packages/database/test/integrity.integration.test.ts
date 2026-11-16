@@ -914,3 +914,489 @@ describe('Menu personnalisé : cohérence garantie par la base (ADR-051)', () =>
     expect(underLeaf).toBe('P0001');
   });
 });
+
+describe('Coordonnées bancaires et exports de paie : garanties de la base (ADR-065)', () => {
+  async function account(c: pg.PoolClient) {
+    const { rows } = await c.query<{ id: string }>('SELECT id FROM companies LIMIT 1');
+    const [employee, employment, requester, approver, id] = [
+      uuidv7(),
+      uuidv7(),
+      uuidv7(),
+      uuidv7(),
+      uuidv7(),
+    ];
+    await c.query(`INSERT INTO employees (id, tenant_id, updated_at) VALUES ($1, $2, now())`, [
+      employee,
+      TENANT_A,
+    ]);
+    await c.query(
+      `INSERT INTO employments (id, tenant_id, employee_id, company_id, employee_number, hire_date, seniority_date, updated_at)
+       VALUES ($1, $2, $3, $4, $5, '2026-01-01', '2026-01-01', now())`,
+      [employment, TENANT_A, employee, rows[0]!.id, `B${employment.slice(-8)}`],
+    );
+    await c.query(
+      `INSERT INTO employee_bank_accounts (id, tenant_id, employment_id, scheme, holder_name, account_enc, account_last4, requested_by, updated_at)
+       VALUES ($1, $2, $3, 'IBAN', 'Titulaire', 'v1:chiffre', '4921', $4, now())`,
+      [id, TENANT_A, employment, requester],
+    );
+    return { id, employment, requester, approver };
+  }
+
+  it('validation par une autre personne ; numéro jamais modifié ; jamais supprimé', async () => {
+    const self = await inTenant(app, TENANT_A, async (c) => {
+      const a = await account(c);
+      return pgErrorCode(
+        c.query(
+          `UPDATE employee_bank_accounts SET status = 'ACTIVE', decided_by = $2, decided_at = now() WHERE id = $1`,
+          [a.id, a.requester],
+        ),
+      );
+    });
+    expect(self).toBe('23514');
+    const changed = await inTenant(app, TENANT_A, async (c) => {
+      const a = await account(c);
+      return pgErrorCode(
+        c.query(`UPDATE employee_bank_accounts SET account_enc = 'v1:autre' WHERE id = $1`, [a.id]),
+      );
+    });
+    expect(changed).toBe('23514');
+    const deleted = await inTenant(app, TENANT_A, async (c) => {
+      const a = await account(c);
+      return pgErrorCode(c.query(`DELETE FROM employee_bank_accounts WHERE id = $1`, [a.id]));
+    });
+    // Droit DELETE retiré à l'application (et trigger pour le propriétaire)
+    expect(deleted).toBe('42501');
+    const reopened = await inTenant(app, TENANT_A, async (c) => {
+      const a = await account(c);
+      await c.query(
+        `UPDATE employee_bank_accounts SET status = 'REJECTED', decided_by = $2, decided_at = now() WHERE id = $1`,
+        [a.id, a.approver],
+      );
+      return pgErrorCode(
+        c.query(
+          `UPDATE employee_bank_accounts SET status = 'PENDING', decided_by = NULL, decided_at = NULL WHERE id = $1`,
+          [a.id],
+        ),
+      );
+    });
+    expect(reopened).toBe('23514');
+    const twoActive = await inTenant(app, TENANT_A, async (c) => {
+      const a = await account(c);
+      await c.query(
+        `UPDATE employee_bank_accounts SET status = 'ACTIVE', decided_by = $2, decided_at = now() WHERE id = $1`,
+        [a.id, a.approver],
+      );
+      return pgErrorCode(
+        c.query(
+          `INSERT INTO employee_bank_accounts (id, tenant_id, employment_id, scheme, holder_name, account_enc, account_last4, status, requested_by, decided_by, decided_at, updated_at)
+           VALUES ($1, $2, $3, 'IBAN', 'Autre', 'v1:x', '0001', 'ACTIVE', $4, $5, now(), now())`,
+          [uuidv7(), TENANT_A, a.employment, a.requester, a.approver],
+        ),
+      );
+    });
+    expect(twoActive).toBe('23505');
+  });
+
+  it('journal des fichiers produits en ajout seul ; le worker n’a pas accès', async () => {
+    const worker = createPool('worker');
+    try {
+      for (const table of [
+        'employee_bank_accounts',
+        'payroll_export_templates',
+        'payroll_exports',
+      ]) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    const update = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(c.query(`UPDATE payroll_exports SET row_count = 0`)),
+    );
+    expect(update).toBe('42501');
+  });
+});
+
+describe('Notifications et e-mails : garanties de la base (ADR-066)', () => {
+  const someUser = async (c: pg.PoolClient) => {
+    const id = uuidv7();
+    await c.query(
+      `INSERT INTO users (id, tenant_id, email, display_name, status, updated_at)
+       VALUES ($1, $2, $3, 'Sara', 'ACTIVE', now())`,
+      [id, TENANT_A, `${id}@atlas.test`],
+    );
+    return id;
+  };
+  const email = (c: pg.PoolClient, userId: string, status: string, content: string | null) =>
+    c.query(
+      `INSERT INTO email_messages (id, tenant_id, user_id, to_address, locale, event_type, category, content_enc, status, dedup_key, sent_at)
+       VALUES ($1, $2, $3, 'sara@atlas.test', 'fr', 'workflow.task_assigned', 'TASKS', $4, $5::"EmailMessageStatus", $6,
+               CASE WHEN $5 = 'SENT' THEN now() END)`,
+      [uuidv7(), TENANT_A, userId, content, status, uuidv7()],
+    );
+
+  it('contenu des e-mails présent seulement en attente d’envoi ; e-mails de sécurité imposés', async () => {
+    // Envoyé mais contenu conservé : refusé
+    const kept = await inTenant(app, TENANT_A, async (c) =>
+      pgErrorCode(email(c, await someUser(c), 'SENT', 'v1.chiffre')),
+    );
+    expect(kept).toBe('23514');
+    // En attente sans contenu : refusé
+    const empty = await inTenant(app, TENANT_A, async (c) =>
+      pgErrorCode(email(c, await someUser(c), 'QUEUED', null)),
+    );
+    expect(empty).toBe('23514');
+    const sent = await inTenant(app, TENANT_A, async (c) =>
+      pgErrorCode(email(c, await someUser(c), 'SENT', null)),
+    );
+    expect(sent).toBeUndefined();
+    // Préférence : l'e-mail de sécurité ne se désactive pas
+    const security = await inTenant(app, TENANT_A, async (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO notification_preferences (tenant_id, user_id, category, email, updated_at)
+           VALUES ($1, $2, 'SECURITY', false, now())`,
+          [TENANT_A, await someUser(c)],
+        ),
+      ),
+    );
+    expect(security).toBe('23514');
+    // Lien d'une notification : chemin interne à l'application seulement
+    for (const link of ['https://phishing.example/app', '//evil.example', '/app/../../x"']) {
+      const code = await inTenant(app, TENANT_A, async (c) =>
+        pgErrorCode(
+          c.query(
+            `INSERT INTO notifications (id, tenant_id, user_id, event_type, category, title, body, link, dedup_key)
+             VALUES ($1, $2, $3, 'workflow.task_assigned', 'TASKS', 'Titre', 'Texte', $4, $5)`,
+            [uuidv7(), TENANT_A, await someUser(c), link, uuidv7()],
+          ),
+        ),
+      );
+      expect(code, link).toBe('23514');
+    }
+  });
+
+  it('le worker n’a pas accès ; le SuperAdmin met en file sans rien relire ; relances en ajout seul', async () => {
+    const worker = createPool('worker');
+    try {
+      for (const table of [
+        'notifications',
+        'notification_templates',
+        'notification_preferences',
+        'notification_settings',
+        'workflow_task_reminders',
+        'email_messages',
+      ]) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    const platform = createPool('platform');
+    try {
+      const read = await inTenant(platform, TENANT_A, (c) =>
+        pgErrorCode(c.query(`SELECT content_enc FROM email_messages LIMIT 1`)),
+      );
+      expect(read).toBe('42501');
+      const notifications = await inTenant(platform, TENANT_A, (c) =>
+        pgErrorCode(c.query(`SELECT 1 FROM notifications LIMIT 1`)),
+      );
+      expect(notifications).toBe('42501');
+    } finally {
+      await platform.end();
+    }
+    const update = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(c.query(`UPDATE workflow_task_reminders SET number = 2`)),
+    );
+    expect(update).toBe('42501');
+  });
+});
+
+describe('Formation : garanties de la base (ADR-067)', () => {
+  async function session(c: pg.PoolClient, status = 'PLANNED') {
+    const { rows } = await c.query<{ id: string; currency_code: string }>(
+      'SELECT id, currency_code FROM companies LIMIT 1',
+    );
+    const company = rows[0]!;
+    const course = uuidv7();
+    await c.query(
+      `INSERT INTO training_courses (id, tenant_id, code, title, modality, duration_hours, updated_at)
+       VALUES ($1, $2, $3, 'Formation', 'IN_PERSON', 7, now())`,
+      [course, TENANT_A, `C${course.slice(-8)}`],
+    );
+    const id = uuidv7();
+    await c.query(
+      `INSERT INTO training_sessions (id, tenant_id, reference, course_id, company_id, start_date, end_date, hours, currency_code, status, completed_at, cancellation_reason, updated_at)
+       VALUES ($1, $2, $3, $4, $5, '2026-01-10', '2026-01-11', 7, $6, $7::"TrainingSessionStatus",
+               CASE WHEN $7 = 'COMPLETED' THEN now() END, CASE WHEN $7 = 'CANCELLED' THEN 'Annulée' END, now())`,
+      [id, TENANT_A, `R${id.slice(-10)}`, course, company.id, company.currency_code, status],
+    );
+    return id;
+  }
+
+  it('session clôturée ou annulée figée ; dates, coûts, motif d’annulation contrôlés', async () => {
+    for (const status of ['COMPLETED', 'CANCELLED']) {
+      const code = await inTenant(app, TENANT_A, async (c) => {
+        const id = await session(c, status);
+        return pgErrorCode(c.query(`UPDATE training_sessions SET cost = 1 WHERE id = $1`, [id]));
+      });
+      expect(code, status).toBe('23514');
+    }
+    const dates = await inTenant(app, TENANT_A, async (c) => {
+      const id = await session(c);
+      return pgErrorCode(
+        c.query(`UPDATE training_sessions SET end_date = '2025-01-01' WHERE id = $1`, [id]),
+      );
+    });
+    expect(dates).toBe('23514');
+    const silentCancel = await inTenant(app, TENANT_A, async (c) => {
+      const id = await session(c);
+      return pgErrorCode(
+        c.query(`UPDATE training_sessions SET status = 'CANCELLED' WHERE id = $1`, [id]),
+      );
+    });
+    expect(silentCancel).toBe('23514');
+    const deleted = await inTenant(app, TENANT_A, async (c) => {
+      const id = await session(c);
+      return pgErrorCode(c.query(`DELETE FROM training_sessions WHERE id = $1`, [id]));
+    });
+    expect(deleted).toBe('42501');
+  });
+
+  it('niveaux de compétence 1 à 4 ; le worker n’a pas accès', async () => {
+    const level = await inTenant(app, TENANT_A, async (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO training_course_skills (tenant_id, course_id, skill_id, level)
+           VALUES ($1, $2, $3, 7)`,
+          [TENANT_A, uuidv7(), uuidv7()],
+        ),
+      ),
+    );
+    expect(level).toBe('23514');
+    const worker = createPool('worker');
+    try {
+      for (const table of [
+        'training_sessions',
+        'training_requests',
+        'employee_skills',
+        'training_evaluations',
+      ]) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+  });
+});
+
+describe('Entretiens : garanties de la base (ADR-068)', () => {
+  it('poids et taux contrôlés ; le worker n’a pas accès', async () => {
+    const weight = await inTenant(app, TENANT_A, async (c) => {
+      return pgErrorCode(
+        c.query(
+          `INSERT INTO objectives (id, tenant_id, employment_id, year, title, weight, achievement, updated_at)
+           VALUES ($1, $2, $3, 2026, 'Objectif', 0, 250, now())`,
+          [uuidv7(), TENANT_A, uuidv7()],
+        ),
+      );
+    });
+    expect(weight).toBe('23514');
+    const worker = createPool('worker');
+    try {
+      for (const table of ['reviews', 'review_campaigns', 'objectives', 'development_actions']) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    const deleted = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(c.query(`DELETE FROM reviews WHERE false`)),
+    );
+    expect(deleted).toBe('42501');
+  });
+});
+
+describe('Carrière et talents : garanties de la base (ADR-070)', () => {
+  it('niveaux, seuil et étapes contrôlés ; suppressions interdites ; le worker n’a pas accès', async () => {
+    // Session lancée sans critères figés, seuil d'anonymat hors bornes : refusés par la base
+    const session = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO talent_review_sessions (id, tenant_id, name, year, company_ids, status,
+             committee_user_ids, launched_at, updated_at)
+           VALUES ($1, $2, 'Revue', 2026, ARRAY[$3]::uuid[], 'PROPOSALS', '{}', now(), now())`,
+          [uuidv7(), TENANT_A, uuidv7()],
+        ),
+      ),
+    );
+    expect(session).toBe('23514');
+    const threshold = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO talent_settings (tenant_id, criteria, anonymity_threshold, updated_at)
+           VALUES ($1, '[]', 1, now())`,
+          [TENANT_A],
+        ),
+      ),
+    );
+    expect(threshold).toBe('23514');
+    const worker = createPool('worker');
+    try {
+      for (const table of [
+        'talent_review_sessions',
+        'talent_assessments',
+        'positions',
+        'succession_candidates',
+        'talent_pools',
+        'talent_pool_members',
+        'mobility_wishes',
+        'feedback_requests',
+        'feedback_respondents',
+      ]) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    for (const table of [
+      'talent_assessments',
+      'feedback_respondents',
+      'mobility_wishes',
+      'positions',
+    ]) {
+      const deleted = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`DELETE FROM ${table} WHERE false`)),
+      );
+      expect(deleted, table).toBe('42501');
+    }
+  });
+});
+
+describe('Temps et présences : garanties de la base (ADR-071)', () => {
+  it('lundi, plages et motifs contrôlés ; suppressions interdites ; le worker n’a pas accès', async () => {
+    const planned = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO time_planned_days (id, tenant_id, employment_id, date, kind, start_time, end_time, updated_at)
+           VALUES ($1, $2, $3, '2026-11-16', 'WORK', '17:00', '09:00', now())`,
+          [uuidv7(), TENANT_A, uuidv7()],
+        ),
+      ),
+    );
+    expect(planned).toBe('23514');
+    const sheet = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO time_timesheets (id, tenant_id, employment_id, week_start, days, updated_at)
+           VALUES ($1, $2, $3, '2026-11-17', '{}', now())`,
+          [uuidv7(), TENANT_A, uuidv7()],
+        ),
+      ),
+    );
+    expect(sheet).toBe('23514');
+    const worker = createPool('worker');
+    try {
+      for (const table of [
+        'time_schedules',
+        'time_planned_days',
+        'time_badges',
+        'time_connectors',
+        'time_connector_runs',
+        'time_punches',
+        'time_days',
+        'time_timesheets',
+      ]) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    for (const table of ['time_punches', 'time_days', 'time_timesheets', 'time_connector_runs']) {
+      const deleted = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`DELETE FROM ${table} WHERE false`)),
+      );
+      expect(deleted, table).toBe('42501');
+    }
+  });
+});
+
+describe('Recrutement : garanties de la base (ADR-072)', () => {
+  it('effectif borné, candidat anonymisé sans coordonnées ; historique en ajout seul ; worker exclu', async () => {
+    const headcount = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO job_requisitions (id, tenant_id, reference, title, company_id, reason, headcount,
+             currency_code, justification, requested_by, updated_at)
+           VALUES ($1, $2, 'REQ-X', 'X', $3, 'CREATION', 0, 'MAD', 'x', $4, now())`,
+          [uuidv7(), TENANT_A, uuidv7(), uuidv7()],
+        ),
+      ),
+    );
+    expect(headcount).toBe('23514');
+    const anonymized = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO candidates (id, tenant_id, first_name, last_name, email, source, retention_until,
+             anonymized_at, updated_at)
+           VALUES ($1, $2, 'Anonyme', 'X', 'reste@example.test', 'MANUAL', '2030-01-01', now(), now())`,
+          [uuidv7(), TENANT_A],
+        ),
+      ),
+    );
+    expect(anonymized).toBe('23514');
+    const tables = [
+      'recruitment_settings',
+      'job_requisitions',
+      'job_openings',
+      'candidates',
+      'job_applications',
+      'application_events',
+      'interviews',
+      'interview_evaluations',
+      'job_offers',
+    ];
+    const worker = createPool('worker');
+    try {
+      for (const table of tables) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    // Rien n'est supprimé (anonymisation à échéance) ; historique et évaluations définitifs
+    for (const table of tables) {
+      const deleted = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`DELETE FROM ${table} WHERE false`)),
+      );
+      expect(deleted, table).toBe('42501');
+    }
+    for (const table of ['application_events', 'interview_evaluations']) {
+      const updated = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`UPDATE ${table} SET tenant_id = tenant_id WHERE false`)),
+      );
+      expect(updated, table).toBe('42501');
+    }
+  });
+});

@@ -8,6 +8,8 @@ import {
   pageOf,
   roleSchema,
   securityPolicySchema,
+  setTemporaryPasswordSchema,
+  temporaryPasswordIssuedSchema,
   tenantAuditEntrySchema,
   tenantAuditQuerySchema,
   updateRoleSchema,
@@ -22,6 +24,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
@@ -157,6 +160,23 @@ export class UsersController {
   @ApiOkResponse({ schema: openApiSchema(invitationIssuedSchema) })
   issuePasswordReset(@Param('id', uuid) id: string) {
     return this.users.issuePasswordReset(id);
+  }
+
+  @Post(':id/temporary-password')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @TenantAccess('iam.user:reset_password')
+  @RecentAuth()
+  @ApiOperation({
+    summary:
+      'Fixe un mot de passe provisoire (saisi ou généré, affiché une seule fois, 72 h) : à changer à la prochaine connexion ; sessions fermées',
+  })
+  @ApiOkResponse({ schema: openApiSchema(temporaryPasswordIssuedSchema) })
+  setTemporaryPassword(
+    @Param('id', uuid) id: string,
+    @Body({ schema: setTemporaryPasswordSchema }) body: z.infer<typeof setTemporaryPasswordSchema>,
+  ) {
+    return this.users.setTemporaryPassword(id, body);
   }
 
   @Post(':id/sessions/revoke')

@@ -14,15 +14,17 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form-controls';
 import { AttributesForm, effectiveLayout } from '@/features/builder/attributes-form';
 import { EmployeeLeaveCard } from '@/features/leave/employee-leave';
+import { EmployeePayCard } from '@/features/payroll/employee-pay';
+import { EmployeeSkillsCard } from '@/features/training/employee-skills';
 import { ConfirmDialog, PageHeader, useFormatDate, useLabel } from '@/features/shared/ui';
 import { iamApi, tenantKeys } from '@/features/tenant/api';
-import { useTenantMe } from '@/features/tenant/session';
+import { useHasModule, useTenantMe } from '@/features/tenant/session';
 import { Link } from '@/i18n/navigation';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { cn } from '@/lib/utils';
@@ -743,8 +745,17 @@ function AttributesCard({ employee }: { employee: EmployeeDetail }) {
   );
 }
 
+/** Compétences (module « skill ») : auto-déclaration sur sa propre fiche */
+function SkillsSection({ employee }: { employee: EmployeeDetail }) {
+  const hasModule = useHasModule();
+  const me = useTenantMe();
+  if (!hasModule('skill')) return null;
+  return <EmployeeSkillsCard employeeId={employee.id} self={employee.user?.id === me.id} />;
+}
+
 export function EmployeeDetailPage({ id }: { id: string }) {
   const t = useTranslations('employees');
+  const hasModule = useHasModule();
   const tc = useTranslations('common');
   const errorMessage = useApiErrorMessage();
   const employee = useQuery({
@@ -778,6 +789,16 @@ export function EmployeeDetailPage({ id }: { id: string }) {
             subtitle={
               primary ? `${primary.company.legalName} · ${primary.employeeNumber}` : undefined
             }
+            actions={
+              hasModule('talent') && (
+                <Link
+                  href={`/app/talent/employees/${e.id}`}
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  {t('talentProfile')}
+                </Link>
+              )
+            }
           />
         </div>
       </div>
@@ -787,6 +808,8 @@ export function EmployeeDetailPage({ id }: { id: string }) {
       ))}
       <HrDocumentsCard employee={e} />
       <EmployeeLeaveCard employee={e} />
+      <EmployeePayCard employee={e} />
+      <SkillsSection employee={e} />
       {e.access.restricted && <DocumentsCard employee={e} />}
       <AttributesCard employee={e} />
       <AccountCard employee={e} />

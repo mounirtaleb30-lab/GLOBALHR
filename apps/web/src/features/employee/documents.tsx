@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form-controls';
 import { ConfirmDialog, useFormatDate, useLabel } from '@/features/shared/ui';
+import { saveAs } from '@/lib/save-file';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { employeeApi, employeeKeys } from './api';
 import { todayIso, useApply } from './detail-shared';
@@ -33,18 +34,6 @@ const readableLevels = (e: EmployeeDetail): DocumentConfidentiality[] =>
 
 const sizeOf = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} Mo` : `${Math.ceil(bytes / 1024)} Ko`;
-
-/** Enregistre un contenu téléchargé sous son nom (lien temporaire, révoqué aussitôt) */
-function saveAs(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function UploadDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: () => void }) {
   const t = useTranslations('employees.files');

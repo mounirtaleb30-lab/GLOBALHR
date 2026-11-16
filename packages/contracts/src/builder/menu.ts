@@ -15,30 +15,95 @@ export interface SystemPage {
   module?: string;
   /** Toujours présente (début ou fin du menu), non déplaçable */
   pinned?: 'start' | 'end';
+  /** Rubrique du menu standard */
+  group?: 'hr' | 'admin';
 }
 
 export const SYSTEM_PAGES = {
   home: { href: '/app', permissions: [], pinned: 'start' },
   tasks: { href: '/app/tasks', permissions: [] },
-  employees: { href: '/app/employees', permissions: ['employee.record:read'] },
-  imports: { href: '/app/imports', permissions: ['employee.import:manage'] },
+  employees: { href: '/app/employees', permissions: ['employee.record:read'], group: 'hr' },
+  imports: { href: '/app/imports', permissions: ['employee.import:manage'], group: 'hr' },
   leave: {
     href: '/app/leave',
     permissions: ['leave.request:create', 'leave.request:read', 'leave.settings:manage'],
     module: 'leave',
+    group: 'hr',
   },
-  users: { href: '/app/users', permissions: ['iam.user:read'] },
-  roles: { href: '/app/roles', permissions: ['iam.role:read'] },
-  security: { href: '/app/security', permissions: ['iam.security-policy:read'] },
-  workflows: { href: '/app/workflows', permissions: ['workflow.definition:read'] },
+  payroll: {
+    href: '/app/payroll',
+    permissions: ['payroll.rules:read', 'payroll.simulation:run', 'payroll.period:manage'],
+    module: 'payroll',
+    group: 'hr',
+  },
+  payslips: {
+    href: '/app/payslips',
+    permissions: ['payroll.payslip:read'],
+    module: 'payroll',
+    group: 'hr',
+  },
+  users: { href: '/app/users', permissions: ['iam.user:read'], group: 'admin' },
+  roles: { href: '/app/roles', permissions: ['iam.role:read'], group: 'admin' },
+  security: { href: '/app/security', permissions: ['iam.security-policy:read'], group: 'admin' },
+  workflows: { href: '/app/workflows', permissions: ['workflow.definition:read'], group: 'admin' },
   builder: {
     href: '/app/builder',
     permissions: ['builder.field:manage', 'builder.form:manage', 'builder.menu:manage'],
     module: 'builder',
+    group: 'admin',
   },
-  audit: { href: '/app/audit', permissions: ['audit.log:read'] },
-  organization: { href: '/app/organization', permissions: ['organization.structure:read'] },
-  companies: { href: '/app/companies', permissions: ['organization.company:read'] },
+  audit: { href: '/app/audit', permissions: ['audit.log:read'], group: 'admin' },
+  branding: { href: '/app/branding', permissions: ['tenant.branding:manage'], group: 'admin' },
+  training: {
+    href: '/app/training',
+    permissions: [
+      'training.catalog:read',
+      'training.request:create',
+      'training.session:manage',
+      'training.catalog:manage',
+    ],
+    module: 'training',
+    group: 'hr',
+  },
+  performance: {
+    href: '/app/performance',
+    permissions: [],
+    module: 'performance',
+    group: 'hr',
+  },
+  recruitment: {
+    href: '/app/recruitment',
+    permissions: [
+      'recruitment.requisition:create',
+      'recruitment.requisition:read',
+      'recruitment.process:manage',
+    ],
+    module: 'recruitment',
+    group: 'hr',
+  },
+  time: {
+    href: '/app/time',
+    permissions: [],
+    module: 'time',
+    group: 'hr',
+  },
+  talent: {
+    href: '/app/talent',
+    permissions: [],
+    module: 'talent',
+    group: 'hr',
+  },
+  notifications: {
+    href: '/app/notifications',
+    permissions: ['notification.settings:manage'],
+    group: 'admin',
+  },
+  organization: {
+    href: '/app/organization',
+    permissions: ['organization.structure:read'],
+    group: 'hr',
+  },
+  companies: { href: '/app/companies', permissions: ['organization.company:read'], group: 'hr' },
   account: { href: '/app/account', permissions: [], pinned: 'end' },
 } as const satisfies Record<string, SystemPage>;
 export type SystemPageCode = keyof typeof SYSTEM_PAGES;

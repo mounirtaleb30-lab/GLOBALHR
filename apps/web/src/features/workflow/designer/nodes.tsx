@@ -66,7 +66,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
         <Handle type="target" position={Position.Left} className="!size-3 !bg-muted-foreground" />
       )}
       <p className="flex items-center gap-1.5 text-sm font-medium">
-        <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+        <Icon aria-hidden className="size-4 shrink-0 text-link" />
         <span className="truncate">{node.labels[locale] ?? node.labels.fr}</span>
       </p>
       {subtitle && <p className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</p>}

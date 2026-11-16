@@ -23,6 +23,8 @@ export async function createApp(
     {
       bufferLogs: true,
       bodyParser: false,
+      // Corps brut conservé (req.rawBody) : signature HMAC des pointeuses (ADR-071)
+      rawBody: true,
     },
   );
   app.useLogger(app.get(Logger));
@@ -36,6 +38,8 @@ export async function createApp(
   app.use(securityHeaders());
   app.use(cookieParser());
   app.useBodyParser('json', { limit: config.BODY_LIMIT });
+  // Pointages envoyés en CSV par une pointeuse (ADR-071)
+  app.useBodyParser('text', { type: ['text/csv', 'text/plain'], limit: config.BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: config.BODY_LIMIT, extended: false });
   // Dépôt de fichiers (ADR-055) : contenu binaire brut, borné ; le type réel est contrôlé
   // ensuite d'après la signature du contenu (jamais d'après cet en-tête)
@@ -44,8 +48,16 @@ export async function createApp(
     limit: `${config.FILE_MAX_SIZE_MB}mb`,
   });
 
-  // CORS volontairement NON activé : le frontend est servi sur la même origine
-  // (proxy /api) — docs/03-architecture-technique.md §4.
+  // CORS explicite : origine restreinte à WEB_ORIGIN, credentials autorisés.
+  // Le frontend est servi sur la même origine via le proxy Next.js / Caddy.
+  app.enableCors({
+    origin: config.WEB_ORIGIN,
+    credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
+    maxAge: 86_400,
+  });
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(createValidationPipe());

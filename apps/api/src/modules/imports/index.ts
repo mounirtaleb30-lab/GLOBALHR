@@ -152,3 +152,4 @@ export class ImportsController {
   providers: [ImportsService, ImportRunner],
 })
 export class ImportsModule {}
+export { normalizeHeader, readTable } from './import-file.js';

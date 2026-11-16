@@ -138,7 +138,7 @@ describe('Provisioning d’un tenant', () => {
     });
 
     // Lien d'invitation : jeton dans le fragment, jamais stocké en clair
-    const url = new URL(result.invitation.invitationUrl);
+    const url = new URL(result.invitation.invitationUrl!);
     expect(url.pathname).toBe('/fr/activation');
     const token = new URLSearchParams(url.hash.slice(1)).get('token')!;
     expect(token.length).toBeGreaterThanOrEqual(40);

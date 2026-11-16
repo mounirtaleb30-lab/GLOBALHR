@@ -1,8 +1,8 @@
 'use client';
 
-import { type TenantAuthStep, tenantLoginSchema } from '@ghr/contracts';
+import { PASSWORD_MIN_LENGTH, type TenantAuthStep, tenantLoginSchema } from '@ghr/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
@@ -17,15 +17,43 @@ import {
   MfaVerifyStep,
   RecoveryCodesStep,
 } from '@/features/auth/mfa-steps';
+import { PasswordStep } from '@/features/auth/password-step';
 import { Link, useRouter } from '@/i18n/navigation';
+import { useBrandColor } from '@/lib/appearance';
 import { useApiErrorMessage } from '@/lib/use-api-error';
-import { tenantAuthApi } from '../api';
+import { brandingApi, tenantAuthApi } from '../api';
+
+const SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
+
+/**
+ * Identité visuelle de l'espace sur la page de connexion (ADR-061) : identifiant passé dans
+ * l'adresse ou dernier espace utilisé sur ce navigateur ; inconnu : identité de la plateforme.
+ */
+function useLoginBranding(fromUrl: string | null) {
+  const [slug, setSlug] = useState<string | null>(fromUrl);
+  useEffect(() => {
+    if (!fromUrl) setSlug(window.localStorage.getItem(LAST_TENANT_KEY));
+  }, [fromUrl]);
+  const valid = slug && SLUG.test(slug) ? slug : null;
+  const branding = useQuery({
+    queryKey: ['public', 'branding', valid],
+    queryFn: () => brandingApi.public(valid!),
+    enabled: valid !== null,
+    staleTime: 300_000,
+    retry: false,
+  });
+  useBrandColor(branding.data?.primaryColor);
+  return valid && branding.data?.logoVersion
+    ? brandingApi.publicLogoUrl(valid, branding.data.logoVersion)
+    : null;
+}
 
 type Step =
   | { kind: 'CREDENTIALS' }
   | { kind: 'MFA_SETUP'; challengeToken: string }
   | { kind: 'RECOVERY_CODES'; codes: string[]; next: TenantAuthStep }
-  | { kind: 'MFA_VERIFY'; challengeToken: string };
+  | { kind: 'MFA_VERIFY'; challengeToken: string }
+  | { kind: 'PASSWORD_CHANGE'; challengeToken: string; minLength: number };
 
 /** Dernier espace utilisé sur ce navigateur (confort : l'identifiant d'espace n'est pas secret) */
 const LAST_TENANT_KEY = 'ghr.lastTenant';
@@ -124,6 +152,7 @@ export function TenantLoginFlow() {
   const nextPath = params.get('next');
   const [step, setStep] = useState<Step>({ kind: 'CREDENTIALS' });
   const [notice, setNotice] = useState<string | null>(null);
+  const logoUrl = useLoginBranding(params.get('tenant'));
 
   const finish = () => {
     queryClient.removeQueries({ queryKey: ['tenant'] });
@@ -143,6 +172,13 @@ export function TenantLoginFlow() {
     } else if (r.step === 'DONE') finish();
     else if (r.challengeToken && (r.step === 'MFA_SETUP' || r.step === 'MFA_VERIFY')) {
       setStep({ kind: r.step, challengeToken: r.challengeToken });
+    } else if (r.challengeToken && r.step === 'PASSWORD_CHANGE') {
+      // Mot de passe provisoire fixé par un administrateur : à remplacer avant la session
+      setStep({
+        kind: 'PASSWORD_CHANGE',
+        challengeToken: r.challengeToken,
+        minLength: r.passwordMinLength ?? PASSWORD_MIN_LENGTH,
+      });
     }
   };
 
@@ -156,12 +192,16 @@ export function TenantLoginFlow() {
     MFA_SETUP: tl('mfaSetup.title'),
     RECOVERY_CODES: tl('recovery.title'),
     MFA_VERIFY: tl('mfaVerify.title'),
+    PASSWORD_CHANGE: tl('passwordStep.title'),
   };
 
   return (
-    <div className="w-full max-w-md space-y-6 rounded-lg border bg-card p-6 shadow-sm sm:p-8">
+    <div className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-[var(--shadow-raised)] sm:p-8">
+      {logoUrl && (
+        <img src={logoUrl} alt={t('tenantLogo')} className="h-12 max-w-[12rem] object-contain" />
+      )}
       <div className="space-y-2">
-        <span className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
           {step.kind === 'CREDENTIALS' ? (
             <KeyRound aria-hidden className="size-5" />
           ) : (
@@ -192,6 +232,15 @@ export function TenantLoginFlow() {
         <MfaVerifyStep
           client={mfaClient}
           challengeToken={step.challengeToken}
+          onStep={handle}
+          onExpired={restart}
+        />
+      )}
+      {step.kind === 'PASSWORD_CHANGE' && (
+        <PasswordStep
+          minLength={step.minLength}
+          intro={tl('passwordStep.temporaryIntro', { min: step.minLength })}
+          submit={(password) => tenantAuthApi.changeRequiredPassword(step.challengeToken, password)}
           onStep={handle}
           onExpired={restart}
         />

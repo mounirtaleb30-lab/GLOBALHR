@@ -1,0 +1,342 @@
+// =============================================================================
+// Domaine RECRUTEMENT (schéma public, données tenant → RLS) — ADR-072
+// Demandes d'ouverture, offres, candidats (CVthèque), candidatures et pipeline,
+// entretiens évalués, propositions d'embauche, conversion en collaborateur.
+// =============================================================================
+
+enum RequisitionReason {
+  CREATION
+  REPLACEMENT
+  TEMPORARY
+  OTHER
+
+  @@schema("public")
+}
+
+enum RequisitionStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+  FILLED
+
+  @@schema("public")
+}
+
+enum OpeningStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+
+  @@schema("public")
+}
+
+enum CandidateSource {
+  CAREERS_PAGE
+  MANUAL
+  REFERRAL
+  JOB_BOARD
+  OTHER
+
+  @@schema("public")
+}
+
+enum ApplicationStatus {
+  ACTIVE
+  REJECTED
+  WITHDRAWN
+  HIRED
+
+  @@schema("public")
+}
+
+enum InterviewStatus {
+  PLANNED
+  DONE
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum InterviewRecommendation {
+  STRONG_YES
+  YES
+  NO
+  STRONG_NO
+
+  @@schema("public")
+}
+
+enum JobOfferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  ACCEPTED
+  DECLINED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Paramètres du client : pipeline par défaut, grille, conservation, page carrière
+model RecruitmentSettings {
+  tenantId         String    @id @map("tenant_id") @db.Uuid
+  stages           Json
+  scorecard        Json
+  retentionMonths  Int       @default(24) @map("retention_months")
+  careersEnabled   Boolean   @default(false) @map("careers_enabled")
+  careersIntro     Json?     @map("careers_intro")
+  notifyCandidates Boolean   @default(true) @map("notify_candidates")
+  /// Dernière anonymisation automatique (une fois par jour)
+  lastRetentionRun DateTime? @map("last_retention_run") @db.Date
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy        String?   @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("recruitment_settings")
+  @@schema("public")
+}
+
+/// Demande d'ouverture de poste (circuit « Ouverture de poste »)
+model JobRequisition {
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  tenantId             String            @map("tenant_id") @db.Uuid
+  reference            String            @db.Citext
+  title                String
+  companyId            String            @map("company_id") @db.Uuid
+  jobId                String?           @map("job_id") @db.Uuid
+  orgUnitId            String?           @map("org_unit_id") @db.Uuid
+  positionId           String?           @map("position_id") @db.Uuid
+  reason               RequisitionReason
+  replacedEmploymentId String?           @map("replaced_employment_id") @db.Uuid
+  headcount            Int               @default(1)
+  contractTypeId       String?           @map("contract_type_id") @db.Uuid
+  salaryMin            Decimal?          @map("salary_min") @db.Decimal(14, 2)
+  salaryMax            Decimal?          @map("salary_max") @db.Decimal(14, 2)
+  currencyCode         String            @map("currency_code") @db.Char(3)
+  targetDate           DateTime?         @map("target_date") @db.Date
+  justification        String
+  status               RequisitionStatus @default(PENDING_APPROVAL)
+  workflowInstanceId   String?           @map("workflow_instance_id") @db.Uuid
+  requestedBy          String            @map("requested_by") @db.Uuid
+  decidedAt            DateTime?         @map("decided_at") @db.Timestamptz(6)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company      Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_requisitions_company")
+  job          Job?                @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_requisitions_job")
+  orgUnit      OrganizationalUnit? @relation(fields: [tenantId, orgUnitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_requisitions_org_unit")
+  position     Position?           @relation(fields: [tenantId, positionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_requisitions_position")
+  replaced     Employment?         @relation("RequisitionReplaced", fields: [tenantId, replacedEmploymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_requisitions_replaced")
+  contractType ContractType?       @relation(fields: [tenantId, contractTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_requisitions_contract_type")
+  openings     JobOpening[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reference])
+  @@index([tenantId, status])
+  @@index([tenantId, requestedBy])
+  @@map("job_requisitions")
+  @@schema("public")
+}
+
+/// Offre d'emploi (pipeline et grille copiés à la création)
+model JobOpening {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  reference     String        @db.Citext
+  requisitionId String        @map("requisition_id") @db.Uuid
+  companyId     String        @map("company_id") @db.Uuid
+  title         String
+  description   String
+  location      String?
+  contractLabel String?       @map("contract_label")
+  isPublic      Boolean       @default(true) @map("is_public")
+  status        OpeningStatus @default(DRAFT)
+  stages        Json
+  scorecard     Json
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  closedAt      DateTime?     @map("closed_at") @db.Timestamptz(6)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?       @map("created_by") @db.Uuid
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requisition  JobRequisition   @relation(fields: [tenantId, requisitionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_openings_requisition")
+  company      Company          @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_openings_company")
+  applications JobApplication[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reference])
+  @@index([tenantId, status])
+  @@map("job_openings")
+  @@schema("public")
+}
+
+/// Candidat (CVthèque) ; anonymisé à l'échéance de conservation
+model Candidate {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  firstName      String          @map("first_name")
+  lastName       String          @map("last_name")
+  email          String?         @db.Citext
+  phone          String?
+  locale         String          @default("fr")
+  source         CandidateSource
+  referrerUserId String?         @map("referrer_user_id") @db.Uuid
+  notes          String?
+  cvFileId       String?         @map("cv_file_id") @db.Uuid
+  consentAt      DateTime?       @map("consent_at") @db.Timestamptz(6)
+  retentionUntil DateTime        @map("retention_until") @db.Date
+  anonymizedAt   DateTime?       @map("anonymized_at") @db.Timestamptz(6)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?         @map("created_by") @db.Uuid
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  referrer     User?            @relation("CandidateReferrer", fields: [tenantId, referrerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_candidates_referrer")
+  cvFile       StoredFile?      @relation(fields: [tenantId, cvFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_candidates_cv_file")
+  applications JobApplication[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, email], map: "ux_candidates_email", where: raw("email IS NOT NULL"))
+  @@index([tenantId, retentionUntil])
+  @@map("candidates")
+  @@schema("public")
+}
+
+/// Candidature d'un candidat à une offre, à une étape du pipeline
+model JobApplication {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  tenantId          String            @map("tenant_id") @db.Uuid
+  candidateId       String            @map("candidate_id") @db.Uuid
+  openingId         String            @map("opening_id") @db.Uuid
+  stageCode         String            @map("stage_code")
+  /// Rang le plus avancé atteint (indicateurs) — code d'étape
+  furthestStage     String            @map("furthest_stage")
+  status            ApplicationStatus @default(ACTIVE)
+  source            CandidateSource
+  coverLetter       String?           @map("cover_letter")
+  rejectionReason   String?           @map("rejection_reason")
+  rejectedAt        DateTime?         @map("rejected_at") @db.Timestamptz(6)
+  hiredAt           DateTime?         @map("hired_at") @db.Timestamptz(6)
+  employeeId        String?           @map("employee_id") @db.Uuid
+  /// Dépôt du CV après une candidature en ligne : empreinte du jeton, échéance
+  cvUploadTokenHash Bytes?            @unique @map("cv_upload_token_hash")
+  cvUploadExpiresAt DateTime?         @map("cv_upload_expires_at") @db.Timestamptz(6)
+  appliedAt         DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  candidate  Candidate          @relation(fields: [tenantId, candidateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_applications_candidate")
+  opening    JobOpening         @relation(fields: [tenantId, openingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_applications_opening")
+  employee   Employee?          @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_applications_employee")
+  events     ApplicationEvent[]
+  interviews Interview[]
+  offers     JobOffer[]
+
+  @@unique([tenantId, id])
+  @@unique([openingId, candidateId])
+  @@index([tenantId, candidateId])
+  @@map("job_applications")
+  @@schema("public")
+}
+
+/// Historique d'une candidature (ajout seul)
+model ApplicationEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  kind          String
+  stageCode     String?  @map("stage_code")
+  comment       String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?  @map("created_by") @db.Uuid
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  application JobApplication @relation(fields: [tenantId, applicationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_application_events_application")
+
+  @@index([tenantId, applicationId, createdAt])
+  @@map("application_events")
+  @@schema("public")
+}
+
+/// Entretien planifié avec ses intervenants
+model Interview {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  applicationId      String          @map("application_id") @db.Uuid
+  stageCode          String          @map("stage_code")
+  scheduledAt        DateTime        @map("scheduled_at") @db.Timestamptz(6)
+  durationMinutes    Int             @default(60) @map("duration_minutes")
+  location           String?
+  interviewerUserIds String[]        @map("interviewer_user_ids") @db.Uuid
+  status             InterviewStatus @default(PLANNED)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy          String?         @map("created_by") @db.Uuid
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  application JobApplication        @relation(fields: [tenantId, applicationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_interviews_application")
+  evaluations InterviewEvaluation[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, applicationId])
+  @@map("interviews")
+  @@schema("public")
+}
+
+/// Évaluation d'un intervenant (grille notée 1 à 5, recommandation) — définitive
+model InterviewEvaluation {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  tenantId       String                  @map("tenant_id") @db.Uuid
+  interviewId    String                  @map("interview_id") @db.Uuid
+  userId         String                  @map("user_id") @db.Uuid
+  ratings        Json
+  recommendation InterviewRecommendation
+  comment        String?
+  submittedAt    DateTime                @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  interview Interview @relation(fields: [tenantId, interviewId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_interview_evaluations_interview")
+  user      User      @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_interview_evaluations_user")
+
+  @@unique([interviewId, userId])
+  @@map("interview_evaluations")
+  @@schema("public")
+}
+
+/// Proposition d'embauche (salaire chiffré), circuit « Proposition d'embauche »
+model JobOffer {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  tenantId           String         @map("tenant_id") @db.Uuid
+  applicationId      String         @map("application_id") @db.Uuid
+  /// Salaire proposé chiffré par la clé du client (C3)
+  salaryEnc          String         @map("salary_enc")
+  currencyCode       String         @map("currency_code") @db.Char(3)
+  startDate          DateTime       @map("start_date") @db.Date
+  contractTypeId     String?        @map("contract_type_id") @db.Uuid
+  probationEndDate   DateTime?      @map("probation_end_date") @db.Date
+  conditions         String?
+  /// Au-dessus de la fourchette de la demande (variable du circuit)
+  aboveBudget        Boolean        @default(false) @map("above_budget")
+  status             JobOfferStatus @default(DRAFT)
+  workflowInstanceId String?        @map("workflow_instance_id") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy          String?        @map("created_by") @db.Uuid
+  decidedAt          DateTime?      @map("decided_at") @db.Timestamptz(6)
+  respondedAt        DateTime?      @map("responded_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  application  JobApplication @relation(fields: [tenantId, applicationId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_offers_application")
+  contractType ContractType?  @relation(fields: [tenantId, contractTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_job_offers_contract_type")
+
+  @@unique([tenantId, id])
+  /// Une seule proposition vivante par candidature
+  @@unique([applicationId], map: "ux_job_offers_live", where: raw("status = 'DRAFT' OR status = 'PENDING_APPROVAL' OR status = 'APPROVED' OR status = 'ACCEPTED'"))
+  @@map("job_offers")
+  @@schema("public")
+}

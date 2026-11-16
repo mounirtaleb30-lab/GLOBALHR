@@ -7,6 +7,7 @@
 enum FilePurpose {
   EMPLOYEE_DOCUMENT
   EMPLOYEE_PHOTO
+  CANDIDATE_CV
 
   @@schema("public")
 }
@@ -39,9 +40,10 @@ model StoredFile {
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy    String?        @map("created_by") @db.Uuid
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  document EmployeeDocument? @relation("DocumentFile")
-  photoOf  Employee[]        @relation("EmployeePhoto")
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  document   EmployeeDocument? @relation("DocumentFile")
+  photoOf    Employee[]        @relation("EmployeePhoto")
+  candidates Candidate[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, storageKey])

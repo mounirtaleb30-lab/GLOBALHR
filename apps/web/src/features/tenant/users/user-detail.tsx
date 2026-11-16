@@ -20,6 +20,7 @@ import { iamApi, tenantKeys } from '../api';
 import { useCan, useTenantMe } from '../session';
 import { UserStatusBadge } from '../ui';
 import { AssignmentDialog } from './assignment-dialog';
+import { TemporaryPasswordDialog } from './temporary-password-dialog';
 
 function EditNameDialog({ user, onSaved }: { user: UserDetail; onSaved: (u: UserDetail) => void }) {
   const t = useTranslations('users');
@@ -334,6 +335,16 @@ export function UserDetailPage({ id }: { id: string }) {
               )}
             </p>
           </div>
+          {u.mustChangePassword && u.temporaryPasswordExpiresAt && (
+            <p className="text-sm text-warning sm:col-span-4">
+              {t(
+                new Date(u.temporaryPasswordExpiresAt) > new Date()
+                  ? 'temporaryPasswordPending'
+                  : 'temporaryPasswordExpired',
+                { date: format.dateTime(u.temporaryPasswordExpiresAt) },
+              )}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -381,6 +392,12 @@ export function UserDetailPage({ id }: { id: string }) {
                   {t('actions.passwordReset.button')}
                 </Button>
               )}
+            />
+          )}
+          {(u.status === 'ACTIVE' || u.status === 'INVITED') && can('iam.user:reset_password') && (
+            <TemporaryPasswordDialog
+              user={u}
+              onDone={() => void queryClient.invalidateQueries({ queryKey: tenantKeys.user(id) })}
             />
           )}
           {u.mfaEnabled &&

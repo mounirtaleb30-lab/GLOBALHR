@@ -44,6 +44,8 @@ model PlatformUser {
   passwordHash       String             @map("password_hash")
   role               PlatformRole       @default(SUPERADMIN)
   status             PlatformUserStatus @default(ACTIVE)
+  /// Thème de l'interface choisi par l'utilisateur (ADR-061)
+  themePreference    ThemePreference    @default(SYSTEM) @map("theme_preference")
   /// Secret TOTP chiffré (AES-256-GCM) — NULL tant que la MFA n'est pas activée
   mfaSecretEnc       String?            @map("mfa_secret_enc")
   mfaEnabledAt       DateTime?          @map("mfa_enabled_at") @db.Timestamptz(6)

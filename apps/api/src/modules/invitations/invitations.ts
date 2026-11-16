@@ -1,6 +1,7 @@
 import type { InvitationIssued } from '@ghr/contracts';
 import type { Prisma } from '@ghr/database';
 import { randomToken, sha256 } from '../../core/security/crypto.js';
+import type { NotificationsService } from '../notifications/index.js';
 
 export type InvitationPurpose = 'ACTIVATION' | 'PASSWORD_RESET';
 
@@ -37,12 +38,14 @@ export async function issueInvitation(
     createdByPlatformUserId?: string | null;
     /** Par défaut : activation d'un compte invité */
     purpose?: InvitationPurpose;
+    /** Envoi du lien par e-mail au titulaire (ADR-066) */
+    notifications: NotificationsService;
   },
 ): Promise<InvitationIssued> {
   const purpose = p.purpose ?? 'ACTIVATION';
   const token = randomToken();
   const expiresAt = new Date(Date.now() + p.ttlHours * 3_600_000);
-  await tx.userInvitation.create({
+  const invitation = await tx.userInvitation.create({
     data: {
       tenantId: p.tenantId,
       userId: p.userId,
@@ -66,10 +69,21 @@ export async function issueInvitation(
     ],
   });
   const fragment = new URLSearchParams({ tenant: p.tenantSlug, token }).toString();
+  const url = `${p.webOrigin}/${p.locale}/${PAGE[purpose]}#${fragment}`;
+  // Par e-mail quand l'envoi est configuré : le lien n'est alors JAMAIS remis à l'administrateur
+  const delivery = await p.notifications.deliverLink(tx, {
+    tenantId: p.tenantId,
+    userId: p.userId,
+    eventType: purpose === 'ACTIVATION' ? 'security.invitation' : 'security.password_reset',
+    url,
+    expiresAt,
+    dedupKey: `invitation:${invitation.id}`,
+  });
   return {
     userId: p.userId,
     email: p.email,
-    invitationUrl: `${p.webOrigin}/${p.locale}/${PAGE[purpose]}#${fragment}`,
+    delivery,
+    invitationUrl: delivery === 'MANUAL' ? url : null,
     expiresAt: expiresAt.toISOString(),
   };
 }

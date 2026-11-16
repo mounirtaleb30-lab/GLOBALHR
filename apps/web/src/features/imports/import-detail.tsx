@@ -39,7 +39,7 @@ function useRowError() {
           : e.message;
 }
 
-function Rows({ id, active }: { id: string; active: boolean }) {
+function Rows({ id, active, jobStatus }: { id: string; active: boolean; jobStatus: string }) {
   const t = useTranslations('imports');
   const tc = useTranslations('common');
   const describe = useRowError();
@@ -47,7 +47,9 @@ function Rows({ id, active }: { id: string; active: boolean }) {
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const rows = useQuery({
-    queryKey: importKeys.rows(id, status, cursor),
+    // L'état de l'import fait partie de la clé : à la fin du traitement (le suivi s'arrête),
+    // les lignes sont relues une dernière fois et montrent leur statut final
+    queryKey: [...importKeys.rows(id, status, cursor), jobStatus],
     queryFn: () => importApi.rows(id, status, cursor),
     refetchInterval: active ? 2000 : false,
   });
@@ -265,7 +267,7 @@ export function ImportDetailPage({ id }: { id: string }) {
           {j.status === 'SIMULATED' && <p className="text-xs">{t('runHelp')}</p>}
         </CardContent>
       </Card>
-      <Rows id={id} active={active} />
+      <Rows id={id} active={active} jobStatus={j.status} />
     </div>
   );
 }

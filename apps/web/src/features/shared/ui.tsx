@@ -16,9 +16,16 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+      <div className="min-w-0 space-y-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[1.875rem]">
+          {title}
+        </h1>
+        {/* Trait de la couleur du client sous le titre (ADR-073) */}
+        <span
+          aria-hidden
+          className="block h-1 w-12 rounded-full bg-[linear-gradient(90deg,var(--color-brand),var(--color-brand-2),var(--color-brand-3))]"
+        />
+        {subtitle && <p className="max-w-3xl text-sm text-muted-foreground">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -85,9 +92,7 @@ export function ConfirmDialog({
             {t('cancel')}
           </Button>
           <Button
-            className={
-              destructive ? 'bg-destructive text-white hover:bg-destructive/90' : undefined
-            }
+            variant={destructive ? 'destructive' : 'default'}
             disabled={pending || disabled}
             onClick={async () => {
               setPending(true);

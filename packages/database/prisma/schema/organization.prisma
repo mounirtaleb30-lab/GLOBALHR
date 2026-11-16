@@ -36,6 +36,15 @@ model Company {
   costCenters             CostCenter[]
   employments             Employment[]
   employeeNumberSequences EmployeeNumberSequence[]
+  payrollPeriods          PayrollPeriod[]
+  trainingSessions        TrainingSession[]
+  trainingPlans           TrainingPlan[]
+  payslipTemplate         PayslipTemplate?
+  payrollExportTemplates  PayrollExportTemplate[]
+  positions               Position[]
+  timeConnectors          TimeConnector[]
+  jobRequisitions         JobRequisition[]
+  jobOpenings             JobOpening[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -139,13 +148,16 @@ model OrganizationalUnit {
   createdBy String?  @map("created_by") @db.Uuid
   updatedBy String?  @map("updated_by") @db.Uuid
 
-  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  company             Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, map: "fk_organizational_units_company")
-  versions            OrgUnitVersion[]     @relation("UnitVersions")
-  childVersions       OrgUnitVersion[]     @relation("ParentUnit")
-  descendants         OrgUnitClosure[]     @relation("ClosureAncestor")
-  ancestors           OrgUnitClosure[]     @relation("ClosureDescendant")
-  employeeAssignments EmployeeAssignment[]
+  tenant               Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company              Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, map: "fk_organizational_units_company")
+  versions             OrgUnitVersion[]      @relation("UnitVersions")
+  childVersions        OrgUnitVersion[]      @relation("ParentUnit")
+  descendants          OrgUnitClosure[]      @relation("ClosureAncestor")
+  ancestors            OrgUnitClosure[]      @relation("ClosureDescendant")
+  employeeAssignments  EmployeeAssignment[]
+  talentReviewSessions TalentReviewSession[]
+  positions            Position[]
+  jobRequisitions      JobRequisition[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, companyId, code])
@@ -212,8 +224,11 @@ model Job {
   createdBy String?  @map("created_by") @db.Uuid
   updatedBy String?  @map("updated_by") @db.Uuid
 
-  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  assignments EmployeeAssignment[]
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignments     EmployeeAssignment[]
+  positions       Position[]
+  mobilityWishes  MobilityWish[]
+  jobRequisitions JobRequisition[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])

@@ -18,6 +18,7 @@ import type { z } from 'zod';
 import { recordUserAudit } from '../../core/audit/tenant-audit.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
+import { NotificationsService } from '../notifications/index.js';
 import {
   ConflictError,
   DomainError,
@@ -111,6 +112,7 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
     private readonly workflows: WorkflowService,
     private readonly registry: WorkflowSubjectRegistry,
     private readonly documents: DocumentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit(): void {
@@ -121,6 +123,44 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
       summarize: (tx, id) => this.summarize(tx, id),
       subjectEmployment: (tx, id) => this.subjectEmployment(tx, id),
       onCompleted: (tx, id, status) => this.onCancellationCompleted(tx, id, status),
+    });
+  }
+
+  /** Absence saisie ou annulée par les RH : la personne absente est prévenue (ADR-066) */
+  private async notifyAbsent(
+    tx: TenantTransaction,
+    eventType: 'leave.recorded' | 'leave.cancelled',
+    r: {
+      id: string;
+      userId: string | null;
+      typeLabels: Prisma.JsonValue;
+      startDate: Date | string;
+      endDate: Date | string;
+      quantity: number;
+      comment?: string | null;
+    },
+  ) {
+    const actor = currentTenantActor();
+    const author = await tx.user.findUnique({
+      where: { id: actor.userId },
+      select: { displayName: true },
+    });
+    const day = (d: Date | string) => ({ date: typeof d === 'string' ? d : d.toISOString() });
+    await this.notifications.notify(tx, {
+      eventType,
+      recipients: [r.userId],
+      exclude: [actor.userId],
+      values: {
+        leaveType: { labels: r.typeLabels as Record<string, string> },
+        startDate: day(r.startDate),
+        endDate: day(r.endDate),
+        days: r.quantity,
+        actorName: author?.displayName ?? null,
+        comment: r.comment ?? null,
+      },
+      link: '/app/leave',
+      entity: { type: 'leave_request', id: r.id },
+      dedupKey: `${eventType}:${r.id}`,
     });
   }
 
@@ -509,6 +549,16 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
           ],
         });
       }
+      if (direct) {
+        await this.notifyAbsent(tx, 'leave.recorded', {
+          id: requestId,
+          userId: employment.employee.userId,
+          typeLabels: type.labels,
+          startDate: input.startDate,
+          endDate: input.endDate,
+          quantity: computed.quantity,
+        });
+      }
       await this.audit(tx, direct ? 'leave.recorded' : 'leave.requested', employment.employeeId, {
         requestId,
         type: type.code,
@@ -580,6 +630,15 @@ export class LeaveRequestsService implements SubjectHandler, OnModuleInit {
       // Une demande d'annulation en cours devient sans objet : son circuit est arrêté
       if (r.cancellationInstanceId) await this.workflows.cancel(tx, r.cancellationInstanceId);
       await this.applyCancellation(tx, r, comment ?? null);
+      await this.notifyAbsent(tx, 'leave.cancelled', {
+        id: r.id,
+        userId: r.employment.employee.userId,
+        typeLabels: r.leaveType.labels,
+        startDate: r.startDate,
+        endDate: r.endDate,
+        quantity: num(r.quantity),
+        comment: comment ?? null,
+      });
     });
     return this.get(id);
   }

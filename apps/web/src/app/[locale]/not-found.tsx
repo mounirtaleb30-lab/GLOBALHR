@@ -7,7 +7,7 @@ export default function NotFound() {
     <div className="flex flex-col items-start gap-3 py-16">
       <p className="text-sm font-medium text-muted-foreground">404</p>
       <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-      <Link href="/" className="text-sm font-medium text-primary hover:underline">
+      <Link href="/" className="text-sm font-medium text-link hover:underline">
         {t('back')}
       </Link>
     </div>

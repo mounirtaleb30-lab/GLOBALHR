@@ -1,5 +1,6 @@
 import {
   ErrorCode,
+  WORKFLOW_SUBJECTS,
   type WorkflowInstanceDto,
   type WorkflowSubjectType,
   type WorkflowTaskDto,
@@ -27,10 +28,22 @@ import {
 } from '../../core/errors/domain-error.js';
 import { managersOfEmployment, primaryEmploymentOfUser } from './hierarchy.js';
 import { type CursorPage, cursorArgs, iso, toCursorPage } from '../../core/http/pagination.js';
+import { NotificationsService } from '../notifications/index.js';
 import { type CompletionStatus, WorkflowSubjectRegistry } from './subjects.js';
 
 const todayDate = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
 const labels = (value: Prisma.JsonValue) => value as Record<string, string>;
+
+/** Page du demandeur pour suivre sa demande (notifications, ADR-066) */
+const REQUEST_LINKS: Record<string, string> = {
+  ROLE_ASSIGNMENT: '/app/users',
+  EMPLOYEE_MOVEMENT: '/app/employees',
+  LEAVE_REQUEST: '/app/leave',
+  LEAVE_CANCELLATION: '/app/leave',
+  TRAINING_REQUEST: '/app/training',
+};
+/** Demandes dont la personne concernée est aussi prévenue de l'issue (ses absences) */
+const NOTIFY_CONCERNED = new Set(['LEAVE_REQUEST', 'LEAVE_CANCELLATION', 'TRAINING_REQUEST']);
 
 export interface StartWorkflowInput {
   definitionId: string;
@@ -55,6 +68,7 @@ export class WorkflowService {
     private readonly db: TenantDatabase,
     private readonly registry: WorkflowSubjectRegistry,
     private readonly capabilities: CapabilityService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Définition active (avec une version publiée) pour un type d'objet, s'il y en a une */
@@ -201,22 +215,28 @@ export class WorkflowService {
   ): Promise<CompletionStatus | null> {
     let completed: CompletionStatus | null = null;
     const now = new Date();
+    const tasksCreated: { nodeKey: string; assignees: string[]; dueAt: Date | null }[] = [];
     for (const effect of effects) {
       switch (effect.type) {
-        case 'CREATE_TASKS':
+        case 'CREATE_TASKS': {
+          const dueAt = effect.slaHours
+            ? new Date(now.getTime() + effect.slaHours * 3_600_000)
+            : null;
           await tx.workflowTask.createMany({
             data: effect.assignees.map((assigneeUserId) => ({
               tenantId: instance.tenantId,
               instanceId: instance.id,
               nodeKey: effect.nodeKey,
               assigneeUserId,
-              dueAt: effect.slaHours ? new Date(now.getTime() + effect.slaHours * 3_600_000) : null,
+              dueAt,
             })),
           });
           await this.event(tx, instance, 'TASKS_CREATED', effect.nodeKey, actorUserId, {
             assignees: effect.assignees,
           });
+          tasksCreated.push({ nodeKey: effect.nodeKey, assignees: effect.assignees, dueAt });
           break;
+        }
         case 'CANCEL_TASKS':
           await tx.workflowTask.updateMany({
             where: { instanceId: instance.id, nodeKey: effect.nodeKey, status: 'OPEN' },
@@ -246,8 +266,139 @@ export class WorkflowService {
         error: state.error ?? null,
       });
       await this.registry.get(instance.subjectType).onCompleted(tx, instance.subjectId, completed);
+      await this.notifyCompleted(tx, instance.id, completed);
+    } else {
+      // Instance toujours en cours : les nouveaux validateurs sont prévenus
+      for (const t of tasksCreated) {
+        await this.notifyTasks(tx, instance.id, t.nodeKey, t.assignees, t.dueAt);
+      }
     }
     return completed;
+  }
+
+  // -------------------------------------------------------------------------
+  // Notifications (ADR-066)
+  // -------------------------------------------------------------------------
+  /** Variables communes des notifications d'une demande (type, objet, demandeur, étape) */
+  async notificationValues(tx: TenantTransaction, instanceId: string, nodeKey: string | null) {
+    const instance = await tx.workflowInstance.findUniqueOrThrow({
+      where: { id: instanceId },
+      select: {
+        subjectType: true,
+        subjectId: true,
+        initiatorUserId: true,
+        excludedUserIds: true,
+        version: { select: { graph: true } },
+      },
+    });
+    const graph = instance.version.graph as unknown as WorkflowGraph;
+    const node = nodeKey ? graph.nodes.find((n) => n.key === nodeKey) : undefined;
+    const initiator = instance.initiatorUserId
+      ? await tx.user.findUnique({
+          where: { id: instance.initiatorUserId },
+          select: { displayName: true },
+        })
+      : null;
+    const subject = WORKFLOW_SUBJECTS[instance.subjectType as WorkflowSubjectType];
+    return {
+      instance,
+      values: {
+        requestType: subject ? { labels: subject.labels } : instance.subjectType,
+        summary: await this.registry.get(instance.subjectType).summarize(tx, instance.subjectId),
+        initiatorName: initiator?.displayName ?? null,
+        stepName: node ? { labels: node.labels as Record<string, string> } : null,
+      },
+    };
+  }
+
+  /** Destinataires d'une tâche : son titulaire et ses délégataires du moment */
+  async taskRecipients(tx: TenantTransaction, assignees: string[], excluded: string[]) {
+    const now = new Date();
+    const delegates = await tx.delegation.findMany({
+      where: {
+        fromUserId: { in: assignees },
+        revokedAt: null,
+        startsAt: { lte: now },
+        endsAt: { gt: now },
+      },
+      select: { toUserId: true },
+    });
+    return {
+      recipients: [...assignees, ...delegates.map((d) => d.toUserId)],
+      exclude: excluded,
+    };
+  }
+
+  private async notifyTasks(
+    tx: TenantTransaction,
+    instanceId: string,
+    nodeKey: string,
+    assignees: string[],
+    dueAt: Date | null,
+  ) {
+    if (!assignees.length) return;
+    const { instance, values } = await this.notificationValues(tx, instanceId, nodeKey);
+    await this.notifications.notify(tx, {
+      eventType: 'workflow.task_assigned',
+      ...(await this.taskRecipients(tx, assignees, instance.excludedUserIds)),
+      values: { ...values, dueDate: dueAt ? { date: dueAt.toISOString() } : null },
+      link: '/app/tasks',
+      entity: { type: 'workflow_instance', id: instanceId },
+      dedupKey: `task:${instanceId}:${nodeKey}`,
+    });
+  }
+
+  /** Issue d'une demande : son demandeur (et la personne concernée pour ses absences) */
+  private async notifyCompleted(
+    tx: TenantTransaction,
+    instanceId: string,
+    status: CompletionStatus,
+  ) {
+    if (status === 'CANCELLED') return; // retrait par le demandeur lui-même
+    const { instance, values } = await this.notificationValues(tx, instanceId, null);
+    const last = await tx.workflowTask.findFirst({
+      where: { instanceId, status: { in: ['APPROVED', 'REJECTED'] } },
+      orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }],
+      select: { assigneeUserId: true, decidedBy: true, comment: true },
+    });
+    const decider = last
+      ? await tx.user.findUnique({
+          where: { id: last.decidedBy ?? last.assigneeUserId },
+          select: { displayName: true },
+        })
+      : null;
+    let concerned: string | null = null;
+    if (NOTIFY_CONCERNED.has(instance.subjectType)) {
+      const handler = this.registry.get(instance.subjectType);
+      const employmentId = handler.subjectEmployment
+        ? await handler.subjectEmployment(tx, instance.subjectId)
+        : null;
+      concerned = employmentId
+        ? ((
+            await tx.employment.findUnique({
+              where: { id: employmentId },
+              select: { employee: { select: { userId: true } } },
+            })
+          )?.employee.userId ?? null)
+        : null;
+    }
+    await this.notifications.notify(tx, {
+      eventType:
+        status === 'APPROVED'
+          ? 'workflow.request_approved'
+          : status === 'REJECTED'
+            ? 'workflow.request_rejected'
+            : 'workflow.request_failed',
+      recipients: [instance.initiatorUserId, concerned],
+      values: {
+        ...values,
+        decidedByName: decider?.displayName ?? null,
+        comment: last?.comment ?? null,
+      },
+      link: REQUEST_LINKS[instance.subjectType] ?? '/app',
+      entity: { type: 'workflow_instance', id: instanceId },
+      dedupKey: `instance:${instanceId}:completed`,
+    });
   }
 
   private event(

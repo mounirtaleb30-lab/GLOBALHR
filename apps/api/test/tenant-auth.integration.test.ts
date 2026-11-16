@@ -50,7 +50,7 @@ afterAll(async () => {
 describe('Activation par invitation', () => {
   it('vérifie le lien, impose la politique de mot de passe et ne sert qu’une fois', async () => {
     const { result, slug } = await provisionTenant(superadmin);
-    const { tenant, token } = parseInvitation(result.invitation.invitationUrl);
+    const { tenant, token } = parseInvitation(result.invitation.invitationUrl!);
     expect(tenant).toBe(slug);
     const anonymous = new Browser(app);
 
@@ -77,7 +77,7 @@ describe('Activation par invitation', () => {
   it('refuse un jeton présenté avec le slug d’un autre tenant', async () => {
     const a = await provisionTenant(superadmin);
     const b = await provisionTenant(superadmin);
-    const { token } = parseInvitation(a.result.invitation.invitationUrl);
+    const { token } = parseInvitation(a.result.invitation.invitationUrl!);
     const res = await new Browser(app)
       .send('post', `${AUTH}/invitations/lookup`, { tenant: b.slug, token })
       .expect(400);

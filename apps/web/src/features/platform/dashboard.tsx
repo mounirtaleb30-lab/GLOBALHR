@@ -4,6 +4,7 @@ import { TENANT_STATUSES } from '@ghr/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Building2, CalendarClock, ShieldAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { BlurFade, NumberTicker, SpotlightCard } from '@/components/effects';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
@@ -34,47 +35,55 @@ export function PlatformDashboard() {
       {data && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('clients')}</CardTitle>
-                <Building2 aria-hidden className="size-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-semibold text-foreground">{data.clients.total}</p>
-                <p>{t('activeClients', { count: data.clients.active })}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('tenantsByStatus')}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-1.5">
-                  {TENANT_STATUSES.filter((s) => s !== 'PROVISIONING').map((status) => (
-                    <li key={status} className="flex items-center justify-between">
-                      <TenantStatusBadge status={status} />
-                      <span className="font-medium text-foreground">{data.tenants[status]}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('failedLogins')}</CardTitle>
-                <ShieldAlert aria-hidden className="size-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p
-                  className={`text-3xl font-semibold ${data.failedLoginsLast24h > 0 ? 'text-warning' : 'text-foreground'}`}
-                >
-                  {data.failedLoginsLast24h}
-                </p>
-              </CardContent>
-            </Card>
+            <BlurFade delay={0.0}>
+              <SpotlightCard className="h-full">
+                <CardHeader>
+                  <CardTitle>{t('clients')}</CardTitle>
+                  <Building2 aria-hidden className="size-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-3xl font-semibold tracking-tight text-foreground">
+                    <NumberTicker value={data.clients.total} />
+                  </p>
+                  <p>{t('activeClients', { count: data.clients.active })}</p>
+                </CardContent>
+              </SpotlightCard>
+            </BlurFade>
+            <BlurFade delay={0.06}>
+              <SpotlightCard className="h-full">
+                <CardHeader>
+                  <CardTitle>{t('tenantsByStatus')}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="space-y-1.5">
+                    {TENANT_STATUSES.filter((s) => s !== 'PROVISIONING').map((status) => (
+                      <li key={status} className="flex items-center justify-between">
+                        <TenantStatusBadge status={status} />
+                        <span className="font-medium text-foreground">{data.tenants[status]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </SpotlightCard>
+            </BlurFade>
+            <BlurFade delay={0.12}>
+              <SpotlightCard className="h-full">
+                <CardHeader>
+                  <CardTitle>{t('failedLogins')}</CardTitle>
+                  <ShieldAlert aria-hidden className="size-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <p
+                    className={`text-3xl font-semibold ${data.failedLoginsLast24h > 0 ? 'text-warning' : 'text-foreground'}`}
+                  >
+                    <NumberTicker value={data.failedLoginsLast24h} />
+                  </p>
+                </CardContent>
+              </SpotlightCard>
+            </BlurFade>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <BlurFade delay={0.2} className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>{t('expiringLicenses')}</CardTitle>
@@ -108,7 +117,7 @@ export function PlatformDashboard() {
                 <CardTitle>{t('recentActivity')}</CardTitle>
                 <Link
                   href="/platform/audit"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"
                 >
                   {t('viewAudit')}
                   <ArrowRight aria-hidden className="size-3 rtl:rotate-180" />
@@ -143,7 +152,7 @@ export function PlatformDashboard() {
                 </ul>
               </CardContent>
             </Card>
-          </div>
+          </BlurFade>
         </>
       )}
     </div>

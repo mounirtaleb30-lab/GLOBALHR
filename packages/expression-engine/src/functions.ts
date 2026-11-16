@@ -132,6 +132,40 @@ export const FUNCTIONS: Readonly<Record<string, FunctionSpec>> = {
     impl: ([s]) => str(s!).toUpperCase(),
     description: 'Majuscules',
   },
+  substr: {
+    params: ['string', 'number', 'number'],
+    optional: 1,
+    returns: 'string',
+    impl: ([s, start, length]) => {
+      const chars = [...str(s!)];
+      const from = int(start!, 'substr');
+      if (from < 1) {
+        throw new ExpressionError(
+          ExpressionErrorCode.INVALID_INPUT,
+          'substr expects a start position of 1 or more',
+          'substr',
+        );
+      }
+      const count = length === undefined || length === null ? chars.length : int(length, 'substr');
+      if (count < 0) {
+        throw new ExpressionError(
+          ExpressionErrorCode.INVALID_INPUT,
+          'substr expects a length of 0 or more',
+          'substr',
+        );
+      }
+      return chars.slice(from - 1, from - 1 + count).join('');
+    },
+    description:
+      'Extrait d’un texte : position de départ (1 = premier caractère), longueur facultative',
+  },
+  replace: {
+    params: ['string', 'string', 'string'],
+    returns: 'string',
+    impl: ([s, search, replacement]) =>
+      str(search!) === '' ? str(s!) : str(s!).split(str(search!)).join(str(replacement!)),
+    description: 'Remplace toutes les occurrences d’un fragment',
+  },
   contains: {
     params: ['string', 'string'],
     returns: 'boolean',

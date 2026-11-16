@@ -33,6 +33,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog, PageHeader, useFormatDate, useLabel } from '@/features/shared/ui';
 import { useCan } from '@/features/tenant/session';
 import { Link } from '@/i18n/navigation';
+import { useColorMode } from '@/lib/appearance';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { workflowApi, workflowKeys } from '../api';
 import { type CanvasNodeData, NODE_TYPES, SOURCE_HANDLES } from './nodes';
@@ -59,6 +60,7 @@ function nextKey(graph: BuilderGraph, type: string): string {
 }
 
 export function DesignerPage({ id }: { id: string }) {
+  const colorMode = useColorMode();
   const t = useTranslations('workflow.designer');
   const tw = useTranslations('workflow');
   const tc = useTranslations('common');
@@ -395,6 +397,7 @@ export function DesignerPage({ id }: { id: string }) {
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div dir="ltr" className="h-[32rem] overflow-hidden rounded-lg border bg-card">
           <ReactFlow
+            colorMode={colorMode}
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}

@@ -154,6 +154,89 @@ export const WORKFLOW_SUBJECTS = {
       },
     },
   },
+  TRAINING_REQUEST: {
+    labels: { fr: 'Demande de formation', en: 'Training request', ar: 'طلب تكوين' },
+    variables: {
+      estimatedCost: {
+        type: 'number',
+        labels: { fr: 'Coût estimé', en: 'Estimated cost', ar: 'التكلفة التقديرية' },
+      },
+      durationHours: {
+        type: 'number',
+        labels: { fr: 'Durée (heures)', en: 'Duration (hours)', ar: 'المدة (ساعات)' },
+      },
+      reasonCode: {
+        type: 'string',
+        labels: { fr: 'Code du motif', en: 'Reason code', ar: 'رمز السبب' },
+      },
+      origin: {
+        type: 'string',
+        labels: {
+          fr: 'Origine (EMPLOYEE, MANAGER, HR)',
+          en: 'Origin (EMPLOYEE, MANAGER, HR)',
+          ar: 'المصدر (EMPLOYEE, MANAGER, HR)',
+        },
+      },
+      inCatalog: {
+        type: 'boolean',
+        labels: { fr: 'Formation du catalogue', en: 'Catalog course', ar: 'تكوين من الدليل' },
+      },
+      companyCode: {
+        type: 'string',
+        labels: { fr: 'Code de la société', en: 'Company code', ar: 'رمز الشركة' },
+      },
+    },
+  },
+  JOB_REQUISITION: {
+    labels: { fr: 'Ouverture de poste', en: 'Job requisition', ar: 'فتح منصب' },
+    variables: {
+      reason: {
+        type: 'string',
+        labels: {
+          fr: 'Motif (CREATION, REPLACEMENT, TEMPORARY, OTHER)',
+          en: 'Reason (CREATION, REPLACEMENT, TEMPORARY, OTHER)',
+          ar: 'السبب (CREATION, REPLACEMENT, TEMPORARY, OTHER)',
+        },
+      },
+      headcount: {
+        type: 'number',
+        labels: { fr: 'Nombre de postes', en: 'Headcount', ar: 'عدد المناصب' },
+      },
+      salaryMax: {
+        type: 'number',
+        labels: {
+          fr: 'Salaire maximal prévu',
+          en: 'Maximum planned salary',
+          ar: 'الأجر الأقصى المتوقع',
+        },
+      },
+      companyCode: {
+        type: 'string',
+        labels: { fr: 'Code de la société', en: 'Company code', ar: 'رمز الشركة' },
+      },
+    },
+  },
+  JOB_OFFER: {
+    labels: { fr: 'Proposition d’embauche', en: 'Job offer', ar: 'عرض توظيف' },
+    variables: {
+      salary: {
+        type: 'number',
+        labels: { fr: 'Salaire proposé', en: 'Offered salary', ar: 'الأجر المقترح' },
+      },
+      aboveBudget: {
+        type: 'boolean',
+        labels: {
+          fr: 'Au-dessus de la fourchette de la demande',
+          en: 'Above the requisition range',
+          ar: 'أعلى من نطاق الطلب',
+        },
+      },
+      companyCode: {
+        type: 'string',
+        labels: { fr: 'Code de la société', en: 'Company code', ar: 'رمز الشركة' },
+      },
+    },
+  },
 } as const satisfies Record<string, WorkflowSubjectDefinition>;
 
 export type WorkflowSubjectType = keyof typeof WORKFLOW_SUBJECTS;

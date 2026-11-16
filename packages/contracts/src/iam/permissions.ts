@@ -59,9 +59,9 @@ export const PERMISSIONS = [
     code: 'iam.user:reset_password',
     module: 'iam',
     labels: {
-      fr: 'Émettre un lien de réinitialisation du mot de passe',
-      en: 'Issue a password reset link',
-      ar: 'إصدار رابط لإعادة تعيين كلمة المرور',
+      fr: 'Réinitialiser le mot de passe (lien ou mot de passe provisoire)',
+      en: 'Reset the password (link or temporary password)',
+      ar: 'إعادة تعيين كلمة المرور (رابط أو كلمة مرور مؤقتة)',
     },
   },
   {
@@ -303,6 +303,432 @@ export const PERMISSIONS = [
       ar: 'إعداد أنواع الإجازات وأوقات العمل والعطل الرسمية',
     },
   },
+  // ---- Paie (module sous licence « payroll », ADR-062) -------------------------------
+  // Les règles de paie sont celles d'un PAYS : périmètre tenant, pays, ou société /
+  // établissement / unité (le pays de leur société) — vérifié par le service de paie.
+  {
+    code: 'payroll.rules:read',
+    module: 'payroll',
+    labels: {
+      fr: 'Consulter les règles de paie (rubriques, constantes, barèmes)',
+      en: 'View payroll rules (components, constants, scales)',
+      ar: 'عرض قواعد الأجور (البنود، الثوابت، الجداول)',
+    },
+    scoped: true,
+  },
+  {
+    code: 'payroll.rules:manage',
+    module: 'payroll',
+    labels: {
+      fr: 'Installer, modifier et publier les règles de paie',
+      en: 'Install, edit and publish payroll rules',
+      ar: 'تثبيت قواعد الأجور وتعديلها ونشرها',
+    },
+    scoped: true,
+  },
+  {
+    // Séparation des tâches : le validateur n'a ni publié ni modifié la version
+    code: 'payroll.rules:validate',
+    module: 'payroll',
+    labels: {
+      fr: 'Valider les règles de paie (expert paie)',
+      en: 'Validate payroll rules (payroll expert)',
+      ar: 'المصادقة على قواعد الأجور (خبير الأجور)',
+    },
+    scoped: true,
+  },
+  {
+    code: 'payroll.simulation:run',
+    module: 'payroll',
+    labels: {
+      fr: 'Simuler un bulletin de paie',
+      en: 'Simulate a payslip',
+      ar: 'محاكاة ورقة الأجر',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  {
+    // Périmètre : tenant, pays ou société (une période de paie est celle d'une société)
+    code: 'payroll.period:manage',
+    module: 'payroll',
+    labels: {
+      fr: 'Préparer la paie : périodes, variables du mois, calculs',
+      en: 'Prepare payroll: periods, monthly variables, calculations',
+      ar: 'إعداد الأجور: الفترات، المتغيرات الشهرية، الاحتساب',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  {
+    // Séparation des tâches : la clôture est faite par une autre personne que le calcul
+    code: 'payroll.period:close',
+    module: 'payroll',
+    labels: {
+      fr: 'Valider et clôturer une période de paie',
+      en: 'Approve and close a payroll period',
+      ar: 'المصادقة على فترة الأجور وإقفالها',
+    },
+    scoped: true,
+  },
+  {
+    // Périmètre « soi-même » : ses propres bulletins (après clôture) ; sinon ceux du périmètre
+    code: 'payroll.payslip:read',
+    module: 'payroll',
+    labels: {
+      fr: 'Consulter et télécharger les bulletins de paie',
+      en: 'View and download payslips',
+      ar: 'الاطلاع على أوراق الأجر وتحميلها',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  {
+    // Coordonnées bancaires (ADR-065) : demande de changement, jamais utilisée avant validation
+    code: 'payroll.bank:manage',
+    module: 'payroll',
+    labels: {
+      fr: 'Saisir les coordonnées bancaires des collaborateurs',
+      en: 'Enter employee bank details',
+      ar: 'إدخال البيانات البنكية للمتعاونين',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  {
+    code: 'payroll.bank:validate',
+    module: 'payroll',
+    labels: {
+      fr: 'Valider les changements de coordonnées bancaires',
+      en: 'Approve bank detail changes',
+      ar: 'المصادقة على تغييرات البيانات البنكية',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  {
+    // Modèles d'export : par pays (comme les règles de paie)
+    code: 'payroll.export:manage',
+    module: 'payroll',
+    labels: {
+      fr: "Paramétrer les modèles d'export de paie",
+      en: 'Configure payroll export templates',
+      ar: 'إعداد نماذج تصدير الأجور',
+    },
+    scoped: true,
+  },
+  {
+    // Fichiers de virement, écritures comptables, déclarations : périodes clôturées seulement
+    code: 'payroll.export:run',
+    module: 'payroll',
+    labels: {
+      fr: 'Produire les fichiers de paie (virements, comptabilité, déclarations)',
+      en: 'Produce payroll files (transfers, accounting, declarations)',
+      ar: 'إنتاج ملفات الأجور (التحويلات، المحاسبة، التصريحات)',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  {
+    code: 'payroll.profile:manage',
+    module: 'payroll',
+    labels: {
+      fr: 'Gérer les éléments de paie du dossier (salaire, personnes à charge)',
+      en: 'Manage record pay data (salary, dependents)',
+      ar: 'تدبير عناصر الأجر في الملف (الأجر، الأشخاص المتكفل بهم)',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
+  // ---- Identité visuelle (ADR-061) --------------------------------------------------
+  {
+    code: 'tenant.branding:manage',
+    module: 'core',
+    labels: {
+      fr: 'Modifier l’identité visuelle (logo, couleur principale)',
+      en: 'Change the visual identity (logo, main color)',
+      ar: 'تعديل الهوية البصرية (الشعار، اللون الرئيسي)',
+    },
+  },
+  // ---- Notifications (ADR-066) -------------------------------------------------------
+  {
+    code: 'notification.settings:manage',
+    module: 'core',
+    labels: {
+      fr: 'Paramétrer les notifications (textes, relances, journal des envois)',
+      en: 'Configure notifications (texts, reminders, delivery log)',
+      ar: 'إعداد الإشعارات (النصوص، التذكيرات، سجل الإرسال)',
+    },
+  },
+  // ---- Formation et compétences (ADR-067) ------------------------------------------
+  // Référentiels et catalogue : portée « tout le client », accordés quel que soit le périmètre
+  // de l'attribution (un responsable formation d'une société gère le catalogue commun) ;
+  // sessions, demandes, plans et compétences des collaborateurs : filtrés par périmètre.
+  {
+    code: 'training.catalog:read',
+    module: 'training',
+    labels: {
+      fr: 'Consulter le catalogue de formations',
+      en: 'View the training catalog',
+      ar: 'الاطلاع على دليل التكوين',
+    },
+    scoped: true,
+  },
+  {
+    code: 'training.catalog:manage',
+    module: 'training',
+    labels: {
+      fr: 'Gérer le catalogue, les organismes, motifs et questionnaires de formation',
+      en: 'Manage the training catalog, providers, reasons and questionnaires',
+      ar: 'إدارة دليل التكوين والهيئات والأسباب والاستبيانات',
+    },
+    scoped: true,
+  },
+  {
+    code: 'training.session:manage',
+    module: 'training',
+    labels: {
+      fr: 'Gérer les sessions de formation (inscriptions, présences, attestations)',
+      en: 'Manage training sessions (enrollments, attendance, certificates)',
+      ar: 'إدارة دورات التكوين (التسجيل، الحضور، الشهادات)',
+    },
+    scoped: true,
+  },
+  {
+    code: 'training.request:create',
+    module: 'training',
+    labels: {
+      fr: 'Demander une formation',
+      en: 'Request a training',
+      ar: 'طلب تكوين',
+    },
+    scoped: true,
+  },
+  {
+    code: 'training.request:read',
+    module: 'training',
+    labels: {
+      fr: 'Consulter les demandes de formation',
+      en: 'View training requests',
+      ar: 'الاطلاع على طلبات التكوين',
+    },
+    scoped: true,
+  },
+  {
+    code: 'training.request:manage',
+    module: 'training',
+    labels: {
+      fr: 'Traiter les demandes de formation (saisie directe, annulation)',
+      en: 'Handle training requests (direct entry, cancellation)',
+      ar: 'معالجة طلبات التكوين (إدخال مباشر، إلغاء)',
+    },
+    scoped: true,
+  },
+  {
+    code: 'training.plan:manage',
+    module: 'training',
+    labels: {
+      fr: 'Gérer le plan de formation et son budget',
+      en: 'Manage the training plan and budget',
+      ar: 'إدارة مخطط التكوين وميزانيته',
+    },
+    sensitivity: 'C2',
+    scoped: true,
+  },
+  {
+    code: 'skill.referential:manage',
+    module: 'skill',
+    labels: {
+      fr: 'Gérer le référentiel de compétences',
+      en: 'Manage the skills framework',
+      ar: 'إدارة مرجع الكفاءات',
+    },
+    scoped: true,
+  },
+  {
+    code: 'skill.employee:assess',
+    module: 'skill',
+    labels: {
+      fr: 'Évaluer les compétences des collaborateurs (soi-même : auto-déclaration)',
+      en: 'Assess employee skills (self: self-assessment)',
+      ar: 'تقييم كفاءات الموظفين (الذات: تصريح ذاتي)',
+    },
+    scoped: true,
+  },
+  // ---- Entretiens et performance (ADR-068) ------------------------------------------
+  // Le manager conduit les entretiens dont il est l'évaluateur (aucune permission requise) ;
+  // grilles et campagnes : tout le client ; lecture et suivi RH : filtrés par périmètre.
+  {
+    code: 'performance.campaign:manage',
+    module: 'performance',
+    labels: {
+      fr: 'Gérer les campagnes et les grilles d’entretien',
+      en: 'Manage review campaigns and templates',
+      ar: 'إدارة حملات ونماذج المقابلات',
+    },
+    sensitivity: 'C2',
+  },
+  {
+    code: 'performance.review:read',
+    module: 'performance',
+    labels: {
+      fr: 'Consulter les entretiens',
+      en: 'View reviews',
+      ar: 'الاطلاع على المقابلات',
+    },
+    sensitivity: 'C2',
+    scoped: true,
+  },
+  {
+    code: 'performance.review:manage',
+    module: 'performance',
+    labels: {
+      fr: 'Suivre les entretiens (revue RH, évaluateur, objectifs, plan de développement)',
+      en: 'Follow up reviews (HR review, evaluator, objectives, development plan)',
+      ar: 'متابعة المقابلات (مراجعة الموارد البشرية، المقيِّم، الأهداف، خطة التطوير)',
+    },
+    sensitivity: 'C2',
+    scoped: true,
+  },
+  // ---- Carrière et talents (ADR-070) -------------------------------------------------
+  // Le manager propose le positionnement des collaborateurs dont il est le proposeur désigné
+  // (aucune permission requise) ; sessions, postes clés et viviers : tout le client ;
+  // lecture des données talents et feedback 360° : filtrés par périmètre.
+  {
+    code: 'talent.review:manage',
+    module: 'talent',
+    labels: {
+      fr: 'Piloter les revues des talents (sessions, critères, calibrage)',
+      en: 'Run talent reviews (sessions, criteria, calibration)',
+      ar: 'إدارة مراجعات المواهب (الجلسات، المعايير، المعايرة)',
+    },
+    sensitivity: 'C2',
+  },
+  {
+    code: 'talent.succession:manage',
+    module: 'talent',
+    labels: {
+      fr: 'Gérer les postes clés, les plans de succession et les viviers',
+      en: 'Manage key positions, succession plans and talent pools',
+      ar: 'إدارة المناصب الرئيسية وخطط التعاقب ومجمعات المواهب',
+    },
+    sensitivity: 'C2',
+  },
+  {
+    code: 'talent.profile:read',
+    module: 'talent',
+    labels: {
+      fr: 'Consulter la vue 360° et les données talents (matrice, risque de départ)',
+      en: 'View the 360° profile and talent data (9-box, flight risk)',
+      ar: 'الاطلاع على العرض الشامل وبيانات المواهب (المصفوفة، خطر المغادرة)',
+    },
+    sensitivity: 'C2',
+    scoped: true,
+  },
+  {
+    code: 'talent.feedback:manage',
+    module: 'talent',
+    labels: {
+      fr: 'Lancer des feedbacks 360° et en consulter les résultats',
+      en: 'Launch 360° feedback and view the results',
+      ar: 'إطلاق تقييمات 360° والاطلاع على نتائجها',
+    },
+    sensitivity: 'C2',
+    scoped: true,
+  },
+  // ---- Temps et présences (ADR-071) -------------------------------------------------
+  // Le collaborateur pointe, consulte sa présence et remplit sa feuille de temps sans
+  // permission ; horaires et connecteurs : tout le client ; planning et présences : périmètre.
+  {
+    code: 'time.settings:manage',
+    module: 'time',
+    labels: {
+      fr: 'Paramétrer les horaires, postes types et le pointage',
+      en: 'Configure schedules, shift types and clocking',
+      ar: 'إعداد الجداول الزمنية وأنواع المناوبات والتسجيل',
+    },
+  },
+  {
+    code: 'time.connector:manage',
+    module: 'time',
+    labels: {
+      fr: 'Gérer les connecteurs de pointeuses et les badges',
+      en: 'Manage time clock connectors and badges',
+      ar: 'إدارة موصلات أجهزة التسجيل والشارات',
+    },
+  },
+  {
+    code: 'time.planning:manage',
+    module: 'time',
+    labels: {
+      fr: 'Établir le planning et attribuer les horaires',
+      en: 'Plan shifts and assign schedules',
+      ar: 'إعداد التخطيط وإسناد الجداول الزمنية',
+    },
+    scoped: true,
+  },
+  {
+    code: 'time.attendance:read',
+    module: 'time',
+    labels: {
+      fr: 'Consulter les présences et les anomalies',
+      en: 'View attendance and anomalies',
+      ar: 'الاطلاع على الحضور والحالات الشاذة',
+    },
+    scoped: true,
+  },
+  {
+    code: 'time.attendance:manage',
+    module: 'time',
+    labels: {
+      fr: 'Corriger les pointages, traiter les anomalies, valider les feuilles de temps',
+      en: 'Correct punches, handle anomalies, approve timesheets',
+      ar: 'تصحيح التسجيلات ومعالجة الحالات الشاذة واعتماد أوراق الوقت',
+    },
+    scoped: true,
+  },
+  // ---- Recrutement (ADR-072) --------------------------------------------------------
+  // Le demandeur suit ses demandes et les candidatures de ses offres ; un intervenant évalue
+  // les entretiens auxquels il participe (aucune permission requise).
+  {
+    code: 'recruitment.requisition:create',
+    module: 'recruitment',
+    labels: {
+      fr: 'Demander l’ouverture d’un poste',
+      en: 'Request a job opening',
+      ar: 'طلب فتح منصب',
+    },
+    // Accordée aussi par un périmètre « équipe » (le manager demande pour son équipe)
+    scoped: true,
+  },
+  {
+    code: 'recruitment.requisition:read',
+    module: 'recruitment',
+    labels: {
+      fr: 'Consulter toutes les demandes d’ouverture de poste',
+      en: 'View all job requisitions',
+      ar: 'الاطلاع على كل طلبات فتح المناصب',
+    },
+  },
+  {
+    code: 'recruitment.process:manage',
+    module: 'recruitment',
+    labels: {
+      fr: 'Recruter : offres, candidats, entretiens, propositions, embauche',
+      en: 'Recruit: openings, candidates, interviews, offers, hiring',
+      ar: 'التوظيف: العروض، المرشحون، المقابلات، المقترحات، التعيين',
+    },
+    sensitivity: 'C2',
+  },
+  {
+    code: 'recruitment.settings:manage',
+    module: 'recruitment',
+    labels: {
+      fr: 'Paramétrer le recrutement (étapes, grille, conservation, page carrière)',
+      en: 'Configure recruitment (stages, scorecard, retention, careers page)',
+      ar: 'إعداد التوظيف (المراحل، الشبكة، الحفظ، صفحة الوظائف)',
+    },
+  },
   // ---- Paramétrage no-code ---------------------------------------------------------
   {
     code: 'builder.field:manage',
@@ -414,6 +840,27 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'employee.import:manage',
     ...LEAVE_HR,
     'leave.settings:manage',
+    'payroll.rules:read',
+    'training.catalog:read',
+    'training.request:create',
+    'training.request:read',
+    'skill.employee:assess',
+    'performance.campaign:manage',
+    'performance.review:read',
+    'performance.review:manage',
+    'talent.review:manage',
+    'talent.succession:manage',
+    'talent.profile:read',
+    'talent.feedback:manage',
+    'time.settings:manage',
+    'time.connector:manage',
+    'time.planning:manage',
+    'time.attendance:read',
+    'time.attendance:manage',
+    'recruitment.requisition:create',
+    'recruitment.requisition:read',
+    'recruitment.process:manage',
+    'recruitment.settings:manage',
   ],
   HR_OFFICER: [
     'iam.user:read',
@@ -423,16 +870,107 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'employee.movement:request',
     'employee.import:manage',
     ...LEAVE_HR,
+    'training.catalog:read',
+    'training.request:create',
+    'training.request:read',
+    'skill.employee:assess',
+    'performance.review:read',
+    'performance.review:manage',
+    'talent.profile:read',
+    'talent.feedback:manage',
+    'time.planning:manage',
+    'time.attendance:read',
+    'time.attendance:manage',
+    'recruitment.requisition:create',
+    'recruitment.requisition:read',
+    'recruitment.process:manage',
   ],
-  PAYROLL_MANAGER: [...ORG_READ, ...EMPLOYEE_READ_ALL, 'leave.request:read'],
-  PAYROLL_OFFICER: [...ORG_READ, ...EMPLOYEE_READ, 'leave.request:read'],
-  TRAINING_MANAGER: [...ORG_READ, ...EMPLOYEE_READ],
-  RECRUITER: [...ORG_READ],
+  PAYROLL_MANAGER: [
+    ...ORG_READ,
+    ...EMPLOYEE_READ_ALL,
+    'leave.request:read',
+    'payroll.rules:read',
+    'payroll.rules:manage',
+    'payroll.rules:validate',
+    'payroll.simulation:run',
+    'payroll.profile:manage',
+    'payroll.period:manage',
+    'payroll.period:close',
+    'payroll.payslip:read',
+    'payroll.bank:manage',
+    'payroll.bank:validate',
+    'payroll.export:manage',
+    'payroll.export:run',
+  ],
+  // Le gestionnaire de paie traite les montants (docs/05 §3.4 « R $ ») : lecture C3 incluse
+  PAYROLL_OFFICER: [
+    ...ORG_READ,
+    ...EMPLOYEE_READ_ALL,
+    'leave.request:read',
+    'payroll.rules:read',
+    'payroll.simulation:run',
+    'payroll.profile:manage',
+    'payroll.period:manage',
+    'payroll.payslip:read',
+    'payroll.bank:manage',
+  ],
+  TRAINING_MANAGER: [
+    ...ORG_READ,
+    ...EMPLOYEE_READ,
+    'training.catalog:read',
+    'training.catalog:manage',
+    'training.session:manage',
+    'training.request:create',
+    'training.request:read',
+    'training.request:manage',
+    'training.plan:manage',
+    'skill.referential:manage',
+    'skill.employee:assess',
+  ],
+  RECRUITER: [
+    ...ORG_READ,
+    'recruitment.requisition:create',
+    'recruitment.requisition:read',
+    'recruitment.process:manage',
+  ],
   // Manager et collaborateur : à attribuer avec les périmètres « équipe » / « soi-même »
-  MANAGER: [...ORG_READ, ...EMPLOYEE_READ, 'employee.movement:request', 'leave.request:read'],
-  EMPLOYEE: [...EMPLOYEE_READ_ALL, 'leave.request:read', 'leave.request:create'],
+  MANAGER: [
+    ...ORG_READ,
+    ...EMPLOYEE_READ,
+    'employee.movement:request',
+    'leave.request:read',
+    'training.catalog:read',
+    'training.request:create',
+    'training.request:read',
+    'skill.employee:assess',
+    'performance.review:read',
+    'talent.profile:read',
+    'talent.feedback:manage',
+    'time.planning:manage',
+    'time.attendance:read',
+    'time.attendance:manage',
+    'recruitment.requisition:create',
+  ],
+  // Ses propres bulletins (périmètre « soi-même » de l'attribution automatique)
+  EMPLOYEE: [
+    ...EMPLOYEE_READ_ALL,
+    'leave.request:read',
+    'leave.request:create',
+    'payroll.payslip:read',
+    'training.catalog:read',
+    'training.request:create',
+    'training.request:read',
+    'skill.employee:assess',
+  ],
   AUDITOR: [
     'leave.request:read',
+    'performance.review:read',
+    'talent.profile:read',
+    'time.attendance:read',
+    'recruitment.requisition:read',
+    'training.catalog:read',
+    'training.request:read',
+    'payroll.rules:read',
     ...EMPLOYEE_READ_ALL,
     'iam.user:read',
     'iam.role:read',

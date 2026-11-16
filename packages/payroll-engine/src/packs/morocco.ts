@@ -1,0 +1,800 @@
+import type { PayrollPack } from './types.js';
+
+const CNSS =
+  'Régime de sécurité sociale (dahir n° 1-72-184) — taux et plafond en vigueur à vérifier';
+const AMO = 'Loi n° 65-00 portant code de la couverture médicale de base (AMO) — taux à vérifier';
+const CGI = 'Code général des impôts (LF 2025)';
+const CT = 'Code du travail (loi n° 65-99)';
+
+/**
+ * Pack Maroc — salariés du secteur privé non agricole, paie mensuelle (LF 2025).
+ *
+ * PRÉ-REMPLI, À VALIDER : les valeurs reflètent les règles connues pour 2025 ; elles DOIVENT
+ * être vérifiées par un expert paie (et la loi de finances 2026) avant toute paie réelle.
+ * Hors périmètre de ce pack : SMIG, exonérations particulières (indemnités de transport,
+ * de représentation…), régimes spéciaux, régularisation annuelle de l'IR.
+ *
+ * Versions : 2025.1 (socle, 6.9) ; 2025.2 (6.10) — prorata du salaire de base aux jours
+ * calendaires sous contrat (entrée / sortie en cours de mois) et absences non payées validées
+ * dans le module Congés ajoutées à celles saisies (`LEAVE_UNPAID_DAYS`).
+ * 2025.3 (6.10 bis) — primes propres à chaque collaborateur (transport, panier, déplacement,
+ * représentation) : part exonérée jusqu'au plafond (à valider), excédent imposable et soumis.
+ */
+export const MOROCCO_PACK: PayrollPack = {
+  code: 'MA',
+  version: '2025.3',
+  country: 'MA',
+  currency: 'MAD',
+  label: {
+    fr: 'Maroc — secteur privé, paie mensuelle',
+    en: 'Morocco — private sector, monthly payroll',
+    ar: 'المغرب — القطاع الخاص، الأجر الشهري',
+  },
+  effectiveFrom: '2025-01-01',
+  legalReference: `${CT} ; ${CNSS} ; ${AMO} ; ${CGI}, art. 56 à 76`,
+  precision: 2,
+
+  inputs: [
+    {
+      code: 'BASE_SALARY',
+      type: 'number',
+      source: 'EMPLOYEE',
+      label: {
+        fr: 'Salaire de base mensuel',
+        en: 'Monthly base salary',
+        ar: 'الأجر الأساسي الشهري',
+      },
+    },
+    {
+      code: 'SENIORITY_YEARS',
+      type: 'number',
+      source: 'EMPLOYEE',
+      label: { fr: "Années d'ancienneté", en: 'Years of seniority', ar: 'سنوات الأقدمية' },
+    },
+    {
+      code: 'DEPENDENTS',
+      type: 'number',
+      source: 'EMPLOYEE',
+      default: '0',
+      label: { fr: 'Personnes à charge', en: 'Dependents', ar: 'الأشخاص المتكفل بهم' },
+    },
+    {
+      code: 'CIMR_RATE',
+      type: 'number',
+      source: 'EMPLOYEE',
+      default: '0',
+      label: {
+        fr: 'Taux salarial CIMR',
+        en: 'CIMR employee rate',
+        ar: 'نسبة مساهمة الأجير في CIMR',
+      },
+    },
+    {
+      code: 'PERIOD_DAYS',
+      type: 'number',
+      source: 'EMPLOYEE',
+      default: '30',
+      label: {
+        fr: 'Jours calendaires du mois',
+        en: 'Calendar days in the month',
+        ar: 'الأيام التقويمية للشهر',
+      },
+    },
+    {
+      code: 'EMPLOYED_DAYS',
+      type: 'number',
+      source: 'EMPLOYEE',
+      default: '30',
+      label: {
+        fr: 'Jours du mois sous contrat',
+        en: 'Days of the month under contract',
+        ar: 'أيام الشهر تحت العقد',
+      },
+    },
+    {
+      code: 'LEAVE_UNPAID_DAYS',
+      type: 'number',
+      source: 'EMPLOYEE',
+      default: '0',
+      label: {
+        fr: 'Absences non payées validées (congés)',
+        en: 'Validated unpaid absences (leave)',
+        ar: 'الغيابات غير المؤدى عنها المصادق عليها (الإجازات)',
+      },
+    },
+    {
+      code: 'UNPAID_ABSENCE_DAYS',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: {
+        fr: "Jours d'absence non rémunérés",
+        en: 'Unpaid absence days',
+        ar: 'أيام الغياب غير المؤدى عنها',
+      },
+    },
+    {
+      code: 'OVERTIME_HOURS_25',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: {
+        fr: 'Heures supplémentaires à 25 %',
+        en: 'Overtime hours at 25%',
+        ar: 'الساعات الإضافية بزيادة 25%',
+      },
+    },
+    {
+      code: 'OVERTIME_HOURS_50',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: {
+        fr: 'Heures supplémentaires à 50 %',
+        en: 'Overtime hours at 50%',
+        ar: 'الساعات الإضافية بزيادة 50%',
+      },
+    },
+    {
+      code: 'OVERTIME_HOURS_100',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: {
+        fr: 'Heures supplémentaires à 100 %',
+        en: 'Overtime hours at 100%',
+        ar: 'الساعات الإضافية بزيادة 100%',
+      },
+    },
+    {
+      code: 'BONUS',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: { fr: 'Prime exceptionnelle', en: 'One-off bonus', ar: 'منحة استثنائية' },
+    },
+    {
+      code: 'BENEFIT_IN_KIND',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: { fr: 'Avantages en nature', en: 'Benefits in kind', ar: 'الامتيازات العينية' },
+    },
+    {
+      code: 'SALARY_ADVANCE',
+      type: 'number',
+      source: 'VARIABLE',
+      default: '0',
+      label: { fr: 'Avance sur salaire', en: 'Salary advance', ar: 'تسبيق على الأجر' },
+    },
+    // Éléments récurrents propres à chaque collaborateur (montant mensuel saisi sur sa fiche)
+    {
+      code: 'TRANSPORT_ALLOWANCE',
+      type: 'number',
+      source: 'RECURRING',
+      default: '0',
+      label: { fr: 'Prime de transport', en: 'Transport allowance', ar: 'تعويض النقل' },
+    },
+    {
+      code: 'MEAL_ALLOWANCE',
+      type: 'number',
+      source: 'RECURRING',
+      default: '0',
+      label: { fr: 'Prime de panier', en: 'Meal allowance', ar: 'منحة السلة' },
+    },
+    {
+      code: 'TRAVEL_ALLOWANCE',
+      type: 'number',
+      source: 'RECURRING',
+      default: '0',
+      label: { fr: 'Indemnité de déplacement', en: 'Travel allowance', ar: 'تعويض التنقل' },
+    },
+    {
+      code: 'REPRESENTATION_ALLOWANCE',
+      type: 'number',
+      source: 'RECURRING',
+      default: '0',
+      label: { fr: 'Prime de représentation', en: 'Representation allowance', ar: 'منحة التمثيل' },
+    },
+  ],
+
+  constants: [
+    {
+      code: 'MONTHLY_LEGAL_HOURS',
+      value: '191',
+      label: {
+        fr: 'Heures mensuelles légales',
+        en: 'Legal monthly hours',
+        ar: 'ساعات العمل الشهرية القانونية',
+      },
+      legalReference: `${CT}, art. 184 (2 288 h/an, secteur non agricole)`,
+    },
+    {
+      code: 'WORKING_DAYS_PER_MONTH',
+      value: '26',
+      label: {
+        fr: 'Jours ouvrables par mois',
+        en: 'Working days per month',
+        ar: 'أيام العمل في الشهر',
+      },
+      legalReference: 'Usage (salaire journalier = salaire mensuel / 26)',
+    },
+    {
+      code: 'OT_RATE_25',
+      value: '0.25',
+      label: {
+        fr: 'Majoration HS 25 %',
+        en: 'Overtime premium 25%',
+        ar: 'زيادة الساعات الإضافية 25%',
+      },
+      legalReference: `${CT}, art. 201`,
+    },
+    {
+      code: 'OT_RATE_50',
+      value: '0.50',
+      label: {
+        fr: 'Majoration HS 50 %',
+        en: 'Overtime premium 50%',
+        ar: 'زيادة الساعات الإضافية 50%',
+      },
+      legalReference: `${CT}, art. 201`,
+    },
+    {
+      code: 'OT_RATE_100',
+      value: '1.00',
+      label: {
+        fr: 'Majoration HS 100 %',
+        en: 'Overtime premium 100%',
+        ar: 'زيادة الساعات الإضافية 100%',
+      },
+      legalReference: `${CT}, art. 201`,
+    },
+    {
+      code: 'CNSS_CEILING',
+      value: '6000',
+      label: {
+        fr: 'Plafond mensuel CNSS',
+        en: 'CNSS monthly ceiling',
+        ar: 'السقف الشهري للضمان الاجتماعي',
+      },
+      legalReference: CNSS,
+    },
+    {
+      code: 'CNSS_RATE_EMPLOYEE',
+      value: '0.0448',
+      label: {
+        fr: 'CNSS prestations sociales — part salariale',
+        en: 'CNSS social benefits — employee rate',
+        ar: 'الضمان الاجتماعي — حصة الأجير',
+      },
+      legalReference: CNSS,
+    },
+    {
+      code: 'CNSS_RATE_EMPLOYER',
+      value: '0.0898',
+      label: {
+        fr: 'CNSS prestations sociales — part patronale',
+        en: 'CNSS social benefits — employer rate',
+        ar: 'الضمان الاجتماعي — حصة المشغل',
+      },
+      legalReference: CNSS,
+    },
+    {
+      code: 'AMO_RATE_EMPLOYEE',
+      value: '0.0226',
+      label: {
+        fr: 'AMO — part salariale',
+        en: 'AMO — employee rate',
+        ar: 'التأمين الإجباري عن المرض — حصة الأجير',
+      },
+      legalReference: AMO,
+    },
+    {
+      code: 'AMO_RATE_EMPLOYER',
+      value: '0.0226',
+      label: {
+        fr: 'AMO — part patronale',
+        en: 'AMO — employer rate',
+        ar: 'التأمين الإجباري عن المرض — حصة المشغل',
+      },
+      legalReference: AMO,
+    },
+    {
+      code: 'AMO_PARTICIPATION_RATE',
+      value: '0.0185',
+      label: {
+        fr: 'AMO — contribution de solidarité patronale',
+        en: 'AMO — employer solidarity contribution',
+        ar: 'التأمين الإجباري عن المرض — مساهمة التضامن للمشغل',
+      },
+      legalReference: AMO,
+    },
+    {
+      code: 'AF_RATE',
+      value: '0.064',
+      label: {
+        fr: 'Allocations familiales (patronal)',
+        en: 'Family allowances (employer)',
+        ar: 'التعويضات العائلية (المشغل)',
+      },
+      legalReference: CNSS,
+    },
+    {
+      code: 'TFP_RATE',
+      value: '0.016',
+      label: {
+        fr: 'Taxe de formation professionnelle (patronal)',
+        en: 'Vocational training tax (employer)',
+        ar: 'رسم التكوين المهني (المشغل)',
+      },
+      legalReference: 'Taxe de formation professionnelle, recouvrée par la CNSS — taux à vérifier',
+    },
+    {
+      code: 'CIMR_EMPLOYER_FACTOR',
+      value: '1.3',
+      label: {
+        fr: 'Coefficient part patronale CIMR',
+        en: 'CIMR employer factor',
+        ar: 'معامل حصة المشغل في CIMR',
+      },
+      legalReference: "Contrat d'adhésion CIMR de l'employeur — à adapter",
+    },
+    {
+      code: 'FP_MONTHLY_THRESHOLD',
+      value: '6500',
+      label: {
+        fr: 'Seuil frais professionnels (mensuel)',
+        en: 'Professional expenses threshold (monthly)',
+        ar: 'عتبة المصاريف المهنية (شهريا)',
+      },
+      legalReference: `${CGI}, art. 59 (78 000 MAD/an)`,
+    },
+    {
+      code: 'FP_RATE_LOW',
+      value: '0.35',
+      label: {
+        fr: 'Taux frais professionnels (sous le seuil)',
+        en: 'Professional expenses rate (below threshold)',
+        ar: 'نسبة المصاريف المهنية (دون العتبة)',
+      },
+      legalReference: `${CGI}, art. 59`,
+    },
+    {
+      code: 'FP_RATE_HIGH',
+      value: '0.25',
+      label: {
+        fr: 'Taux frais professionnels (au-delà du seuil)',
+        en: 'Professional expenses rate (above threshold)',
+        ar: 'نسبة المصاريف المهنية (فوق العتبة)',
+      },
+      legalReference: `${CGI}, art. 59`,
+    },
+    {
+      code: 'FP_MONTHLY_CAP',
+      value: '2916.67',
+      label: {
+        fr: 'Plafond frais professionnels (mensuel)',
+        en: 'Professional expenses cap (monthly)',
+        ar: 'سقف المصاريف المهنية (شهريا)',
+      },
+      legalReference: `${CGI}, art. 59 (35 000 MAD/an)`,
+    },
+    {
+      code: 'FAMILY_CHARGE_MONTHLY',
+      value: '41.67',
+      label: {
+        fr: 'Réduction pour charge de famille (par personne, mensuelle)',
+        en: 'Family charge reduction (per person, monthly)',
+        ar: 'الخصم عن الأعباء العائلية (لكل شخص، شهريا)',
+      },
+      legalReference: `${CGI}, art. 74 (500 MAD/an par personne)`,
+    },
+    {
+      code: 'FAMILY_MAX_DEPENDENTS',
+      value: '6',
+      label: {
+        fr: 'Nombre maximal de personnes à charge',
+        en: 'Maximum number of dependents',
+        ar: 'العدد الأقصى للأشخاص المتكفل بهم',
+      },
+      legalReference: `${CGI}, art. 74`,
+    },
+    {
+      code: 'TRANSPORT_EXEMPT_CAP',
+      value: '500',
+      label: {
+        fr: 'Plafond exonéré — prime de transport (mensuel)',
+        en: 'Exempt cap — transport allowance (monthly)',
+        ar: 'السقف المعفى — تعويض النقل (شهريا)',
+      },
+      legalReference: `${CGI}, art. 57 — 500 MAD/mois en périmètre urbain (750 hors périmètre) : à valider`,
+    },
+    {
+      code: 'MEAL_DAILY_EXEMPT',
+      value: '34.20',
+      label: {
+        fr: 'Plafond exonéré — prime de panier (par jour)',
+        en: 'Exempt cap — meal allowance (per day)',
+        ar: 'السقف المعفى — منحة السلة (لكل يوم)',
+      },
+      legalReference: `${CGI}, art. 57 — 2 × SMIG horaire par jour travaillé (SMIG horaire à vérifier) : à valider`,
+    },
+    {
+      code: 'TRAVEL_EXEMPT_CAP',
+      value: '0',
+      label: {
+        fr: 'Plafond exonéré — indemnité de déplacement (mensuel)',
+        en: 'Exempt cap — travel allowance (monthly)',
+        ar: 'السقف المعفى — تعويض التنقل (شهريا)',
+      },
+      legalReference: `${CGI}, art. 57 — exonérée si justifiée (frais réels) ; 0 = entièrement imposable par prudence, à renseigner par l'expert`,
+    },
+    {
+      code: 'REPRESENTATION_EXEMPT_RATE',
+      value: '0.10',
+      label: {
+        fr: 'Part exonérée — prime de représentation (du salaire de base)',
+        en: 'Exempt share — representation allowance (of base salary)',
+        ar: 'الحصة المعفاة — منحة التمثيل (من الأجر الأساسي)',
+      },
+      legalReference: `${CGI}, art. 57 — 10 % du salaire de base, personnel dirigeant : à valider`,
+    },
+  ],
+
+  scales: [
+    {
+      code: 'IR_MONTHLY',
+      mode: 'PROGRESSIVE',
+      label: {
+        fr: "Barème mensuel de l'IR",
+        en: 'Monthly income tax scale',
+        ar: 'جدول الضريبة على الدخل الشهري',
+      },
+      legalReference: `${CGI}, art. 73-I (barème annuel / 12, avec somme à déduire)`,
+      brackets: [
+        { from: '0', rate: '0', deduction: '0' },
+        { from: '3333.33', rate: '0.10', deduction: '333.33' },
+        { from: '5000', rate: '0.20', deduction: '833.33' },
+        { from: '6666.67', rate: '0.30', deduction: '1500' },
+        { from: '8333.33', rate: '0.34', deduction: '1833.33' },
+        { from: '15000', rate: '0.37', deduction: '2283.33' },
+      ],
+    },
+    {
+      code: 'SENIORITY_RATES',
+      mode: 'LOOKUP',
+      label: {
+        fr: "Taux de la prime d'ancienneté",
+        en: 'Seniority bonus rates',
+        ar: 'نسب منحة الأقدمية',
+      },
+      legalReference: `${CT}, art. 350`,
+      brackets: [
+        { from: '0', value: '0' },
+        { from: '2', value: '0.05' },
+        { from: '5', value: '0.10' },
+        { from: '12', value: '0.15' },
+        { from: '20', value: '0.20' },
+        { from: '25', value: '0.25' },
+      ],
+    },
+  ],
+
+  components: [
+    {
+      code: 'SALARY_BASE',
+      kind: 'EARNING',
+      order: 10,
+      taxable: true,
+      subjectToSocial: true,
+      base: 'BASE_SALARY',
+      // Entrée / sortie en cours de mois : prorata des jours calendaires sous contrat
+      amount: 'BASE * EMPLOYED_DAYS / PERIOD_DAYS',
+      label: { fr: 'Salaire de base', en: 'Base salary', ar: 'الأجر الأساسي' },
+      legalReference:
+        'Prorata des jours calendaires sous contrat (entrée / sortie en cours de mois) — à valider',
+    },
+    {
+      code: 'UNPAID_ABSENCE',
+      kind: 'EARNING',
+      order: 20,
+      taxable: true,
+      subjectToSocial: true,
+      applicability: 'UNPAID_ABSENCE_DAYS + LEAVE_UNPAID_DAYS > 0',
+      base: 'BASE_SALARY',
+      amount: '-(BASE / WORKING_DAYS_PER_MONTH * (UNPAID_ABSENCE_DAYS + LEAVE_UNPAID_DAYS))',
+      label: { fr: 'Absence non rémunérée', en: 'Unpaid absence', ar: 'غياب غير مؤدى عنه' },
+      legalReference: 'Salaire journalier = salaire mensuel / 26',
+    },
+    {
+      code: 'OVERTIME',
+      kind: 'EARNING',
+      order: 30,
+      taxable: true,
+      subjectToSocial: true,
+      applicability: 'OVERTIME_HOURS_25 + OVERTIME_HOURS_50 + OVERTIME_HOURS_100 > 0',
+      base: 'BASE_SALARY / MONTHLY_LEGAL_HOURS',
+      amount:
+        'BASE * (OVERTIME_HOURS_25 * (1 + OT_RATE_25) + OVERTIME_HOURS_50 * (1 + OT_RATE_50) + OVERTIME_HOURS_100 * (1 + OT_RATE_100))',
+      label: { fr: 'Heures supplémentaires', en: 'Overtime', ar: 'الساعات الإضافية' },
+      legalReference: `${CT}, art. 201 (base = taux horaire arrondi)`,
+    },
+    {
+      code: 'SENIORITY',
+      kind: 'EARNING',
+      order: 40,
+      taxable: true,
+      subjectToSocial: true,
+      base: 'SALARY_BASE + UNPAID_ABSENCE + OVERTIME',
+      scale: 'SENIORITY_RATES',
+      scaleInput: 'SENIORITY_YEARS',
+      rateEmployee: 'SCALED',
+      label: { fr: "Prime d'ancienneté", en: 'Seniority bonus', ar: 'منحة الأقدمية' },
+      legalReference: `${CT}, art. 350`,
+    },
+    {
+      code: 'EXCEPTIONAL_BONUS',
+      kind: 'EARNING',
+      order: 50,
+      taxable: true,
+      subjectToSocial: true,
+      applicability: 'BONUS > 0',
+      amount: 'BONUS',
+      label: { fr: 'Prime exceptionnelle', en: 'One-off bonus', ar: 'منحة استثنائية' },
+    },
+    {
+      code: 'BENEFITS_IN_KIND',
+      kind: 'BENEFIT',
+      order: 60,
+      taxable: true,
+      subjectToSocial: true,
+      applicability: 'BENEFIT_IN_KIND > 0',
+      amount: 'BENEFIT_IN_KIND',
+      label: { fr: 'Avantages en nature', en: 'Benefits in kind', ar: 'الامتيازات العينية' },
+    },
+    // Indemnités propres au collaborateur (montant de sa fiche, au prorata des jours sous
+    // contrat) : part exonérée jusqu'au plafond, excédent imposable et soumis à cotisations
+    {
+      code: 'TRANSPORT_EXEMPT',
+      kind: 'EARNING',
+      order: 70,
+      applicability: 'TRANSPORT_ALLOWANCE > 0',
+      base: 'TRANSPORT_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'min(BASE, TRANSPORT_EXEMPT_CAP)',
+      label: {
+        fr: 'Prime de transport (exonérée)',
+        en: 'Transport allowance (exempt)',
+        ar: 'تعويض النقل (معفى)',
+      },
+      legalReference: `${CGI}, art. 57`,
+    },
+    {
+      code: 'TRANSPORT_TAXABLE',
+      kind: 'EARNING',
+      order: 71,
+      taxable: true,
+      subjectToSocial: true,
+      applicability: 'TRANSPORT_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS > TRANSPORT_EXEMPT_CAP',
+      base: 'TRANSPORT_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'BASE - TRANSPORT_EXEMPT',
+      label: {
+        fr: 'Prime de transport (excédent imposable)',
+        en: 'Transport allowance (taxable excess)',
+        ar: 'تعويض النقل (الفائض الخاضع)',
+      },
+    },
+    {
+      code: 'MEAL_EXEMPT',
+      kind: 'EARNING',
+      order: 72,
+      applicability: 'MEAL_ALLOWANCE > 0',
+      base: 'MEAL_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'min(BASE, MEAL_DAILY_EXEMPT * WORKING_DAYS_PER_MONTH)',
+      label: {
+        fr: 'Prime de panier (exonérée)',
+        en: 'Meal allowance (exempt)',
+        ar: 'منحة السلة (معفاة)',
+      },
+      legalReference: `${CGI}, art. 57`,
+    },
+    {
+      code: 'MEAL_TAXABLE',
+      kind: 'EARNING',
+      order: 73,
+      taxable: true,
+      subjectToSocial: true,
+      applicability:
+        'MEAL_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS > MEAL_DAILY_EXEMPT * WORKING_DAYS_PER_MONTH',
+      base: 'MEAL_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'BASE - MEAL_EXEMPT',
+      label: {
+        fr: 'Prime de panier (excédent imposable)',
+        en: 'Meal allowance (taxable excess)',
+        ar: 'منحة السلة (الفائض الخاضع)',
+      },
+    },
+    {
+      code: 'TRAVEL_EXEMPT',
+      kind: 'EARNING',
+      order: 74,
+      applicability: 'TRAVEL_ALLOWANCE > 0 && TRAVEL_EXEMPT_CAP > 0',
+      base: 'TRAVEL_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'min(BASE, TRAVEL_EXEMPT_CAP)',
+      label: {
+        fr: 'Indemnité de déplacement (exonérée)',
+        en: 'Travel allowance (exempt)',
+        ar: 'تعويض التنقل (معفى)',
+      },
+      legalReference: `${CGI}, art. 57`,
+    },
+    {
+      code: 'TRAVEL_TAXABLE',
+      kind: 'EARNING',
+      order: 75,
+      taxable: true,
+      subjectToSocial: true,
+      applicability: 'TRAVEL_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS > TRAVEL_EXEMPT_CAP',
+      base: 'TRAVEL_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'BASE - TRAVEL_EXEMPT',
+      label: {
+        fr: 'Indemnité de déplacement (imposable)',
+        en: 'Travel allowance (taxable)',
+        ar: 'تعويض التنقل (خاضع)',
+      },
+    },
+    {
+      code: 'REPRESENTATION_EXEMPT',
+      kind: 'EARNING',
+      order: 76,
+      applicability: 'REPRESENTATION_ALLOWANCE > 0',
+      base: 'REPRESENTATION_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'min(BASE, SALARY_BASE * REPRESENTATION_EXEMPT_RATE)',
+      label: {
+        fr: 'Prime de représentation (exonérée)',
+        en: 'Representation allowance (exempt)',
+        ar: 'منحة التمثيل (معفاة)',
+      },
+      legalReference: `${CGI}, art. 57`,
+    },
+    {
+      code: 'REPRESENTATION_TAXABLE',
+      kind: 'EARNING',
+      order: 77,
+      taxable: true,
+      subjectToSocial: true,
+      applicability:
+        'REPRESENTATION_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS > SALARY_BASE * REPRESENTATION_EXEMPT_RATE',
+      base: 'REPRESENTATION_ALLOWANCE * EMPLOYED_DAYS / PERIOD_DAYS',
+      amount: 'BASE - REPRESENTATION_EXEMPT',
+      label: {
+        fr: 'Prime de représentation (excédent imposable)',
+        en: 'Representation allowance (taxable excess)',
+        ar: 'منحة التمثيل (الفائض الخاضع)',
+      },
+    },
+    {
+      code: 'CNSS',
+      kind: 'CONTRIBUTION',
+      order: 100,
+      base: 'GROSS_SOCIAL',
+      ceiling: 'CNSS_CEILING',
+      rateEmployee: 'CNSS_RATE_EMPLOYEE',
+      rateEmployer: 'CNSS_RATE_EMPLOYER',
+      label: {
+        fr: 'CNSS — prestations sociales',
+        en: 'CNSS — social benefits',
+        ar: 'الضمان الاجتماعي',
+      },
+      legalReference: CNSS,
+    },
+    {
+      code: 'AMO',
+      kind: 'CONTRIBUTION',
+      order: 110,
+      base: 'GROSS_SOCIAL',
+      rateEmployee: 'AMO_RATE_EMPLOYEE',
+      rateEmployer: 'AMO_RATE_EMPLOYER + AMO_PARTICIPATION_RATE',
+      label: {
+        fr: 'Assurance maladie obligatoire (AMO)',
+        en: 'Mandatory health insurance (AMO)',
+        ar: 'التأمين الإجباري الأساسي عن المرض',
+      },
+      legalReference: AMO,
+    },
+    {
+      code: 'FAMILY_ALLOWANCES',
+      kind: 'CONTRIBUTION',
+      order: 120,
+      base: 'GROSS_SOCIAL',
+      rateEmployer: 'AF_RATE',
+      label: { fr: 'Allocations familiales', en: 'Family allowances', ar: 'التعويضات العائلية' },
+      legalReference: CNSS,
+    },
+    {
+      code: 'VOCATIONAL_TRAINING',
+      kind: 'CONTRIBUTION',
+      order: 130,
+      base: 'GROSS_SOCIAL',
+      rateEmployer: 'TFP_RATE',
+      label: {
+        fr: 'Taxe de formation professionnelle',
+        en: 'Vocational training tax',
+        ar: 'رسم التكوين المهني',
+      },
+    },
+    {
+      code: 'CIMR',
+      kind: 'CONTRIBUTION',
+      order: 140,
+      applicability: 'CIMR_RATE > 0',
+      base: 'GROSS_SOCIAL',
+      rateEmployee: 'CIMR_RATE',
+      rateEmployer: 'CIMR_RATE * CIMR_EMPLOYER_FACTOR',
+      label: {
+        fr: 'Retraite complémentaire CIMR',
+        en: 'CIMR supplementary pension',
+        ar: 'التقاعد التكميلي CIMR',
+      },
+      legalReference: "Contrat d'adhésion CIMR de l'employeur",
+    },
+    {
+      code: 'PROFESSIONAL_EXPENSES',
+      kind: 'INFO',
+      order: 200,
+      base: 'GROSS_TAXABLE',
+      rateEmployee: 'GROSS_TAXABLE <= FP_MONTHLY_THRESHOLD ? FP_RATE_LOW : FP_RATE_HIGH',
+      amount: 'min(BASE * RATE_EMPLOYEE, FP_MONTHLY_CAP)',
+      label: { fr: 'Frais professionnels', en: 'Professional expenses', ar: 'المصاريف المهنية' },
+      legalReference: `${CGI}, art. 59`,
+    },
+    {
+      code: 'NET_TAXABLE',
+      kind: 'INFO',
+      order: 210,
+      amount: 'max(0, GROSS_TAXABLE - PROFESSIONAL_EXPENSES - CNSS - AMO - CIMR)',
+      label: {
+        fr: 'Salaire net imposable',
+        en: 'Net taxable salary',
+        ar: 'الأجر الصافي الخاضع للضريبة',
+      },
+      legalReference: `${CGI}, art. 59`,
+    },
+    {
+      code: 'IR_GROSS',
+      kind: 'INFO',
+      order: 220,
+      base: 'NET_TAXABLE',
+      scale: 'IR_MONTHLY',
+      label: { fr: 'IR brut', en: 'Gross income tax', ar: 'الضريبة على الدخل الإجمالية' },
+      legalReference: `${CGI}, art. 73-I`,
+    },
+    {
+      code: 'FAMILY_CHARGES',
+      kind: 'INFO',
+      order: 230,
+      amount: 'min(IR_GROSS, min(DEPENDENTS, FAMILY_MAX_DEPENDENTS) * FAMILY_CHARGE_MONTHLY)',
+      label: {
+        fr: 'Réduction pour charges de famille',
+        en: 'Family charges reduction',
+        ar: 'الخصم عن الأعباء العائلية',
+      },
+      legalReference: `${CGI}, art. 74`,
+    },
+    {
+      code: 'INCOME_TAX',
+      kind: 'TAX',
+      order: 300,
+      amount: 'max(0, IR_GROSS - FAMILY_CHARGES)',
+      label: { fr: 'Impôt sur le revenu (IR)', en: 'Income tax (IR)', ar: 'الضريبة على الدخل' },
+      legalReference: `${CGI}, art. 73 et 74`,
+    },
+    {
+      code: 'ADVANCE',
+      kind: 'DEDUCTION',
+      order: 400,
+      applicability: 'SALARY_ADVANCE > 0',
+      amount: 'SALARY_ADVANCE',
+      label: { fr: 'Avance sur salaire', en: 'Salary advance', ar: 'تسبيق على الأجر' },
+    },
+  ],
+};

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AccessTokenService } from './access-token.js';
 import { SecretBox, safeEqual } from './crypto.js';
 import {
+  generateTemporaryPassword,
   hashPassword,
   passwordPolicyViolations,
   verifyAgainstDummy,
@@ -113,6 +114,21 @@ describe('Mots de passe', () => {
         minLength: 12,
       }),
     ).toEqual([]);
+  });
+
+  it('génère des mots de passe provisoires lisibles et conformes à la politique', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      const p = generateTemporaryPassword(12, 'admin@ghr.ma');
+      expect(p).toMatch(/^[a-km-zA-HJ-NP-Z2-9]{4}(-[a-km-zA-HJ-NP-Z2-9]{4}){3}$/);
+      seen.add(p);
+    }
+    expect(seen.size).toBe(50);
+    for (const min of [10, 20, 40, 124, 125, 128]) {
+      const p = generateTemporaryPassword(min);
+      expect(p.length).toBeGreaterThanOrEqual(min);
+      expect(passwordPolicyViolations({ password: p, minLength: min })).toEqual([]);
+    }
   });
 
   it('compare en temps constant', () => {

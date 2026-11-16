@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 import { v7 as uuidv7 } from 'uuid';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config.js';
-import { currentTenantActor } from '../authorization/tenant-actor.js';
+import { RequestContext } from '../context/request-context.js';
 import { TenantDataCipher } from '../security/tenant-data-cipher.js';
 import { AntivirusScanner } from './antivirus.js';
 import {
@@ -20,12 +20,19 @@ import { reencodePhoto } from './photo.js';
 export interface InspectedFile {
   id: string;
   key: string;
-  purpose: 'EMPLOYEE_DOCUMENT' | 'EMPLOYEE_PHOTO';
+  purpose: 'EMPLOYEE_DOCUMENT' | 'EMPLOYEE_PHOTO' | 'CANDIDATE_CV';
   bytes: Buffer;
   mimeType: DetectedType;
   originalName: string;
   scanStatus: 'CLEAN' | 'NOT_SCANNED';
 }
+
+/** Client du contexte : utilisateur authentifié, ou dépôt public rattaché à un client (CV) */
+const contextTenant = () => {
+  const tenantId = RequestContext.get()?.tenantId;
+  if (!tenantId) throw new Error('No tenant in context');
+  return tenantId;
+};
 
 export const storageKeyOf = (tenantId: string, fileId: string) =>
   `tenants/${tenantId}/files/${fileId}`;
@@ -60,16 +67,20 @@ export class FilesService {
     if (!this.storage.configured) throw new StorageUnavailableError();
   }
 
-  async inspectDocument(bytes: Buffer, originalName: string): Promise<InspectedFile> {
+  async inspectDocument(
+    bytes: Buffer,
+    originalName: string,
+    purpose: 'EMPLOYEE_DOCUMENT' | 'CANDIDATE_CV' = 'EMPLOYEE_DOCUMENT',
+  ): Promise<InspectedFile> {
     this.assertStorage();
     const mimeType = inspectDocument(bytes, this.maxBytes);
     const scanStatus = await this.antivirus.scan(bytes);
-    const tenantId = currentTenantActor().tenantId;
+    const tenantId = contextTenant();
     const id = uuidv7();
     return {
       id,
       key: storageKeyOf(tenantId, id),
-      purpose: 'EMPLOYEE_DOCUMENT',
+      purpose,
       bytes,
       mimeType,
       originalName,
@@ -85,7 +96,7 @@ export class FilesService {
       throw new FileRejectedError('A photo must be a JPEG or PNG image.');
     }
     const scanStatus = await this.antivirus.scan(bytes);
-    const tenantId = currentTenantActor().tenantId;
+    const tenantId = contextTenant();
     const id = uuidv7();
     return {
       id,
@@ -99,10 +110,11 @@ export class FilesService {
   }
 
   async store(tx: TenantTransaction, file: InspectedFile): Promise<void> {
-    const actor = currentTenantActor();
+    const tenantId = contextTenant();
+    const createdBy = RequestContext.get()?.userId ?? null;
     const { version, payload } = await this.cipher.encryptBytes(
       tx,
-      actor.tenantId,
+      tenantId,
       file.bytes,
       `file:${file.id}`,
     );
@@ -110,7 +122,7 @@ export class FilesService {
     await tx.storedFile.create({
       data: {
         id: file.id,
-        tenantId: actor.tenantId,
+        tenantId,
         purpose: file.purpose,
         storageKey: file.key,
         originalName: file.originalName,
@@ -119,7 +131,7 @@ export class FilesService {
         sha256: new Uint8Array(createHash('sha256').update(file.bytes).digest()),
         scanStatus: file.scanStatus,
         keyVersion: version,
-        createdBy: actor.userId,
+        createdBy,
       },
       select: { id: true },
     });
@@ -131,7 +143,7 @@ export class FilesService {
   }
 
   async read(tx: TenantTransaction, fileId: string) {
-    const tenantId = currentTenantActor().tenantId;
+    const tenantId = contextTenant();
     const row = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId } });
     const payload = await this.storage.get(row.storageKey);
     const bytes = await this.cipher.decryptBytes(tx, tenantId, payload, `file:${row.id}`);

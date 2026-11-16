@@ -485,7 +485,17 @@ export class PlatformAuthService {
       role: user.role,
       mfaEnabled: user.mfaEnabledAt !== null,
       lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+      themePreference: user.themePreference,
     };
+  }
+
+  /** Thème de l'interface choisi par le compte plateforme connecté (ADR-061) */
+  async setTheme(userId: string, theme: 'SYSTEM' | 'LIGHT' | 'DARK'): Promise<PlatformMe> {
+    await this.prisma.platformUser.update({
+      where: { id: userId },
+      data: { themePreference: theme },
+    });
+    return this.me(userId);
   }
 
   // -------------------------------------------------------------------------

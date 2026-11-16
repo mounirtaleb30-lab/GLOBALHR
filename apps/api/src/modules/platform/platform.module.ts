@@ -11,6 +11,10 @@ import { PlatformAuditService } from './shared/platform-audit.service.js';
 import { PlatformSettingsService } from './shared/platform-settings.service.js';
 import { LicensesController, TenantsController } from './tenants/tenants.controller.js';
 import { TenantsService } from './tenants/tenants.service.js';
+import {
+  PlatformBrandingController,
+  PlatformBrandingService,
+} from './tenants/tenant-branding.controller.js';
 
 /**
  * Espace SuperAdmin (niveau 1 — docs/04 §1) : /api/v1/platform/*
@@ -23,6 +27,7 @@ import { TenantsService } from './tenants/tenants.service.js';
     TenantsController,
     LicensesController,
     InsightsController,
+    PlatformBrandingController,
   ],
   providers: [
     PlatformAuditService,
@@ -33,6 +38,7 @@ import { TenantsService } from './tenants/tenants.service.js';
     TenantAdminsService,
     LicensesService,
     PlatformInsightsService,
+    PlatformBrandingService,
   ],
   exports: [PlatformAuditService],
 })

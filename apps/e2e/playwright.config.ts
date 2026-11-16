@@ -59,6 +59,9 @@ export default defineConfig({
         ANTIVIRUS_MODE: 'clamav',
         CLAMAV_HOST: '127.0.0.1',
         CLAMAV_PORT: String(E2E_CLAMD_PORT),
+        // E-mails : aucun envoi (les liens d'activation restent affichés à l'administrateur) ;
+        // l'envoi réel est couvert par les tests d'intégration (fichiers .eml, SMTP)
+        MAIL_TRANSPORT: 'disabled',
       },
     },
     {

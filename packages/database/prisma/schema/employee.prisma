@@ -42,8 +42,10 @@ model Employee {
   personalInfo      EmployeePersonalInfo[]
   identityDocuments EmployeeIdentityDocument[]
   employments       Employment[]
+  skills            EmployeeSkill[]
   documents         EmployeeDocument[]
   photo             StoredFile?                @relation("EmployeePhoto", fields: [tenantId, photoFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employees_photo")
+  jobApplications   JobApplication[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -133,16 +135,39 @@ model Employment {
   updatedBy       String?   @map("updated_by") @db.Uuid
   version         Int       @default(1)
 
-  tenant         Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  employee       Employee              @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employments_employee")
-  company        Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employments_company")
-  assignments    EmployeeAssignment[]  @relation("EmploymentAssignments")
-  managedEntries EmployeeAssignment[]  @relation("ManagerEmployment")
-  movements      EmployeeMovement[]
-  contracts      EmployeeContract[]
-  terminations   EmployeeTermination[]
-  leaveBalances  LeaveBalance[]
-  leaveRequests  LeaveRequest[]
+  tenant                  Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee                Employee                 @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employments_employee")
+  company                 Company                  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employments_company")
+  assignments             EmployeeAssignment[]     @relation("EmploymentAssignments")
+  managedEntries          EmployeeAssignment[]     @relation("ManagerEmployment")
+  movements               EmployeeMovement[]
+  contracts               EmployeeContract[]
+  terminations            EmployeeTermination[]
+  leaveBalances           LeaveBalance[]
+  leaveRequests           LeaveRequest[]
+  employeePayProfiles     EmployeePayProfile[]
+  payrollVariables        PayrollVariable[]
+  payrollResults          PayrollResult[]
+  payrollCumulatives      PayrollCumulative[]
+  employeePayItems        EmployeePayItem[]
+  bankAccounts            EmployeeBankAccount[]
+  trainingParticipants    TrainingParticipant[]
+  trainingRequests        TrainingRequest[]
+  reviews                 Review[]
+  objectives              Objective[]
+  talentAssessments       TalentAssessment[]
+  heldPositions           Position[]               @relation("PositionIncumbent")
+  successionCandidacies   SuccessionCandidate[]
+  requisitionsReplacing   JobRequisition[]         @relation("RequisitionReplaced")
+  talentPoolMemberships   TalentPoolMember[]
+  mobilityWishes          MobilityWish[]
+  feedbackRequests        FeedbackRequest[]
+  timeScheduleAssignments TimeScheduleAssignment[]
+  timePlannedDays         TimePlannedDay[]
+  timeBadges              TimeBadge[]
+  timePunches             TimePunch[]
+  timeDays                TimeDay[]
+  timeTimesheets          TimeTimesheet[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, companyId, employeeNumber])
@@ -288,8 +313,10 @@ model ContractType {
   createdBy   String?  @map("created_by") @db.Uuid
   updatedBy   String?  @map("updated_by") @db.Uuid
 
-  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  contracts EmployeeContract[]
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  contracts       EmployeeContract[]
+  jobRequisitions JobRequisition[]
+  jobOffers       JobOffer[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])

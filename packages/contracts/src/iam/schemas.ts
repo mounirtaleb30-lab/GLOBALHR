@@ -78,6 +78,8 @@ export const tenantMeSchema = z.object({
   locale: z.string().nullable(),
   mfaEnabled: z.boolean(),
   lastLoginAt: z.iso.datetime().nullable(),
+  /** Thème de l'interface (ADR-061) */
+  themePreference: z.enum(['SYSTEM', 'LIGHT', 'DARK']),
   tenant: z.object({ id: z.uuid(), slug: z.string(), name: z.string() }),
 });
 export type TenantMe = z.infer<typeof tenantMeSchema>;
@@ -86,9 +88,33 @@ export const tenantAuthStepSchema = z.object({
   step: z.enum(AUTH_STEPS),
   challengeToken: z.string().optional(),
   recoveryCodes: z.array(z.string()).optional(),
+  /** Étape PASSWORD_CHANGE : longueur minimale exigée par la politique du client */
+  passwordMinLength: z.number().int().optional(),
   user: tenantMeSchema.optional(),
 });
 export type TenantAuthStep = z.infer<typeof tenantAuthStepSchema>;
+
+/** Remplacement obligatoire d'un mot de passe provisoire, pendant la connexion (ADR-069) */
+export const requiredPasswordChangeSchema = z.strictObject({
+  challengeToken: z.string().min(20).max(200),
+  newPassword: z.string().min(10).max(PASSWORD_MAX_LENGTH),
+});
+
+/** Validité d'un mot de passe provisoire fixé par un administrateur (ADR-069) */
+export const TEMPORARY_PASSWORD_TTL_HOURS = 72;
+
+/** Mot de passe provisoire : saisi par l'administrateur, ou généré s'il est omis */
+export const setTemporaryPasswordSchema = z.strictObject({
+  password: z.string().min(10).max(PASSWORD_MAX_LENGTH).optional(),
+});
+export type SetTemporaryPassword = z.infer<typeof setTemporaryPasswordSchema>;
+
+export const temporaryPasswordIssuedSchema = z.object({
+  /** Mot de passe généré, affiché une seule fois ; null si l'administrateur l'a saisi */
+  password: z.string().nullable(),
+  expiresAt: z.iso.datetime(),
+});
+export type TemporaryPasswordIssued = z.infer<typeof temporaryPasswordIssuedSchema>;
 
 export const capabilitiesSchema = z.object({
   permissions: z.array(z.string()),
@@ -220,6 +246,9 @@ export const userDetailSchema = userSummarySchema.extend({
   attributes: entityAttributesSchema.nullable(),
   locale: z.string().nullable(),
   lockedUntil: z.iso.datetime().nullable(),
+  /** Mot de passe provisoire en attente de changement (et sa fin de validité) */
+  mustChangePassword: z.boolean(),
+  temporaryPasswordExpiresAt: z.iso.datetime().nullable(),
   assignments: z.array(assignmentSchema),
   invitation: z.object({
     state: z.enum(['PENDING', 'EXPIRED', 'ACCEPTED', 'REVOKED', 'NONE']),

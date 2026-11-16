@@ -28,28 +28,20 @@ import {
   newTenantToken,
   tenantOfToken,
 } from '../../../core/security/mfa.js';
-import {
-  hashPassword,
-  passwordPolicyViolations,
-  verifyAgainstDummy,
-  verifyPassword,
-} from '../../../core/security/password.js';
+import { verifyAgainstDummy, verifyPassword } from '../../../core/security/password.js';
 import { generateTotpSecret, otpauthUri, verifyTotp } from '../../../core/security/totp.js';
 import type { InvitationPurpose } from '../../invitations/index.js';
+import { NotificationsService } from '../../notifications/index.js';
+import {
+  type TenantSecurityPolicy,
+  storeUserPassword,
+  tenantSecurityPolicy,
+  userPasswordViolations,
+} from '../shared/password-policy.js';
 
-type Stage = 'MFA_SETUP' | 'MFA_VERIFY';
+type Stage = 'MFA_SETUP' | 'MFA_VERIFY' | 'PASSWORD_CHANGE';
 
-const DEFAULT_POLICY = {
-  passwordMinLength: 12,
-  passwordHistoryCount: 5,
-  requireMfaForPrivileged: true,
-  requireMfaForAll: false,
-  lockoutThreshold: 5,
-  lockoutDurationMinutes: 15,
-  sessionIdleTimeoutMinutes: 30,
-  refreshTokenTtlHours: 8,
-};
-type Policy = typeof DEFAULT_POLICY;
+type Policy = TenantSecurityPolicy;
 
 export interface IssuedSession {
   sessionId: string;
@@ -80,6 +72,11 @@ const invitationInvalid = () =>
     'This invitation link is invalid or has expired.',
     400,
   );
+const temporaryPasswordExpired = () =>
+  new UnauthenticatedError(
+    ErrorCode.TEMPORARY_PASSWORD_EXPIRED,
+    'This temporary password has expired. Ask your administrator for a new one.',
+  );
 const tenantSuspended = () =>
   new DomainError(ErrorCode.TENANT_SUSPENDED, 403, 'Access to this workspace is suspended.');
 
@@ -96,7 +93,27 @@ export class TenantAuthService {
     private readonly tokens: AccessTokenService,
     private readonly box: SecretBox,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** E-mail de sécurité (toujours envoyé) : changement de mot de passe ou de double authentification */
+  private securityNotice(
+    tx: TenantTransaction,
+    tenantId: string,
+    userId: string,
+    eventType: 'security.password_changed' | 'security.mfa_enabled',
+  ) {
+    const now = new Date();
+    return this.notifications.notify(tx, {
+      tenantId,
+      eventType,
+      recipients: [userId],
+      values: { changedAt: { datetime: now.toISOString() } },
+      link: '/app/account',
+      entity: { type: 'user', id: userId },
+      dedupKey: `${eventType}:${now.getTime()}`,
+    });
+  }
 
   private inTenant<T>(
     tenantId: string,
@@ -108,9 +125,8 @@ export class TenantAuthService {
     });
   }
 
-  private async policy(tx: TenantTransaction, tenantId: string): Promise<Policy> {
-    const row = await tx.securityPolicy.findUnique({ where: { tenantId } });
-    return row ? { ...DEFAULT_POLICY, ...row } : DEFAULT_POLICY;
+  private policy(tx: TenantTransaction, tenantId: string): Promise<Policy> {
+    return tenantSecurityPolicy(tx, tenantId);
   }
 
   private async isPrivileged(tx: TenantTransaction, userId: string): Promise<boolean> {
@@ -139,50 +155,22 @@ export class TenantAuthService {
     );
   }
 
-  private async passwordViolations(
+  private passwordViolations(
     tx: TenantTransaction,
     policy: Policy,
     p: { password: string; email: string; userId: string; currentHash: string | null },
   ): Promise<string[]> {
-    const violations = passwordPolicyViolations({
-      password: p.password,
-      email: p.email,
-      minLength: policy.passwordMinLength,
-    });
-    const previous = [
-      ...(p.currentHash ? [p.currentHash] : []),
-      ...(policy.passwordHistoryCount > 0
-        ? (
-            await tx.passwordHistory.findMany({
-              where: { userId: p.userId },
-              orderBy: { createdAt: 'desc' },
-              take: policy.passwordHistoryCount,
-              select: { passwordHash: true },
-            })
-          ).map((h) => h.passwordHash)
-        : []),
-    ];
-    for (const hash of previous) {
-      if (await verifyPassword(hash, p.password)) {
-        violations.push('password was used recently');
-        break;
-      }
-    }
-    return violations;
+    return userPasswordViolations(tx, policy, p);
   }
 
-  private async setPassword(
+  /** Mot de passe choisi par l'utilisateur : lève aussi tout mot de passe provisoire */
+  private setPassword(
     tx: TenantTransaction,
     tenantId: string,
     userId: string,
     password: string,
   ): Promise<void> {
-    const passwordHash = await hashPassword(password);
-    await tx.user.update({
-      where: { tenantId_id: { tenantId, id: userId } },
-      data: { passwordHash, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null },
-    });
-    await tx.passwordHistory.create({ data: { tenantId, userId, passwordHash } });
+    return storeUserPassword(tx, tenantId, userId, password);
   }
 
   // -------------------------------------------------------------------------
@@ -255,6 +243,20 @@ export class TenantAuthService {
         });
         return { error: tenantSuspended() };
       }
+      // Mot de passe provisoire (ADR-069) : valable 72 h, puis l'administrateur doit en refixer un
+      if (
+        user.mustChangePassword &&
+        user.temporaryPasswordExpiresAt &&
+        user.temporaryPasswordExpiresAt <= now
+      ) {
+        await recordUserAudit(tx, tenant.id, {
+          action: 'auth.login',
+          outcome: 'DENIED',
+          actorUserId: user.id,
+          after: { reason: 'temporary_password_expired' },
+        });
+        return { error: temporaryPasswordExpired() };
+      }
       await tx.user.update({
         where: { tenantId_id: { tenantId: tenant.id, id: user.id } },
         data: { failedLoginCount: 0, lockedUntil: null },
@@ -266,7 +268,7 @@ export class TenantAuthService {
     });
 
     if ('error' in result) throw result.error;
-    if (result.stage === undefined) return this.issueSession(tenant.id, result.session);
+    if (result.stage === undefined) return this.afterSecondFactor(tenant.id, result.session);
     return {
       response: {
         step: result.stage,
@@ -317,6 +319,7 @@ export class TenantAuthService {
       data: codes.map((c) => ({ tenantId, userId, codeHash: new Uint8Array(sha256(c)) })),
     });
     await recordUserAudit(tx, tenantId, { action: 'auth.mfa_enrolled', actorUserId: userId });
+    await this.securityNotice(tx, tenantId, userId, 'security.mfa_enabled');
     return codes;
   }
 
@@ -340,7 +343,7 @@ export class TenantAuthService {
       });
       return codes;
     });
-    const outcome = await this.issueSession(tenantId, user.id);
+    const outcome = await this.afterSecondFactor(tenantId, user.id);
     return { ...outcome, response: { ...outcome.response, recoveryCodes } };
   }
 
@@ -394,6 +397,84 @@ export class TenantAuthService {
         where: { id: challenge.id },
         data: { consumedAt: new Date() },
       }),
+    );
+    return this.afterSecondFactor(tenantId, user.id);
+  }
+
+  // -------------------------------------------------------------------------
+  // Mot de passe provisoire (ADR-069)
+  // -------------------------------------------------------------------------
+  /**
+   * Après le second facteur (ou sans, si la politique ne l'exige pas) : un mot de passe
+   * provisoire doit être remplacé avant toute session.
+   */
+  private async afterSecondFactor(tenantId: string, userId: string): Promise<TenantAuthOutcome> {
+    const minLength = await this.inTenant(tenantId, async (tx) => {
+      const user = await tx.user.findUniqueOrThrow({
+        where: { tenantId_id: { tenantId, id: userId } },
+        select: { mustChangePassword: true },
+      });
+      return user.mustChangePassword ? (await this.policy(tx, tenantId)).passwordMinLength : null;
+    });
+    if (minLength === null) return this.issueSession(tenantId, userId);
+    return {
+      response: {
+        step: 'PASSWORD_CHANGE',
+        challengeToken: await this.createChallenge(tenantId, userId, 'PASSWORD_CHANGE'),
+        passwordMinLength: minLength,
+      },
+    };
+  }
+
+  /** Étape 3 : l'utilisateur remplace le mot de passe provisoire, puis la session s'ouvre */
+  async changeRequiredPassword(
+    challengeToken: string,
+    newPassword: string,
+  ): Promise<TenantAuthOutcome> {
+    const { tenantId, challenge, user } = await this.loadChallenge(
+      challengeToken,
+      'PASSWORD_CHANGE',
+    );
+    if (!user.mustChangePassword) throw challengeExpired();
+    if (user.temporaryPasswordExpiresAt && user.temporaryPasswordExpiresAt <= new Date())
+      throw temporaryPasswordExpired();
+    await this.inTenant(
+      tenantId,
+      async (tx) => {
+        const policy = await this.policy(tx, tenantId);
+        const violations = await this.passwordViolations(tx, policy, {
+          password: newPassword,
+          email: user.email,
+          userId: user.id,
+          currentHash: user.passwordHash,
+        });
+        if (violations.length)
+          throw new BusinessRuleError(
+            ErrorCode.PASSWORD_POLICY_VIOLATION,
+            violations.join('; '),
+            400,
+          );
+        // Consommation conditionnelle : l'étape ne sert qu'une fois, même en cas de course
+        const consumed = await tx.userAuthChallenge.updateMany({
+          where: { id: challenge.id, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+        if (consumed.count !== 1) throw challengeExpired();
+        await this.setPassword(tx, tenantId, user.id, newPassword);
+        await tx.userSession.updateMany({
+          where: { userId: user.id, revokedAt: null },
+          data: { revokedAt: new Date(), revokeReason: 'password_changed' },
+        });
+        await recordUserAudit(tx, tenantId, {
+          action: 'auth.password_changed',
+          actorUserId: user.id,
+          entityType: 'user',
+          entityId: user.id,
+          after: { reason: 'temporary_password' },
+        });
+        await this.securityNotice(tx, tenantId, user.id, 'security.password_changed');
+      },
+      user.id,
     );
     return this.issueSession(tenantId, user.id);
   }
@@ -583,9 +664,25 @@ export class TenantAuthService {
         locale: user.locale,
         mfaEnabled: user.mfaEnabledAt !== null,
         lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+        themePreference: user.themePreference,
         tenant,
       };
     });
+  }
+
+  /** Thème de l'interface choisi par l'utilisateur connecté (ADR-061) */
+  async setTheme(
+    tenantId: string,
+    userId: string,
+    theme: 'SYSTEM' | 'LIGHT' | 'DARK',
+  ): Promise<TenantMe> {
+    await this.inTenant(tenantId, (tx) =>
+      tx.user.update({
+        where: { tenantId_id: { tenantId, id: userId } },
+        data: { themePreference: theme },
+      }),
+    );
+    return this.me(tenantId, userId);
   }
 
   // -------------------------------------------------------------------------
@@ -687,6 +784,7 @@ export class TenantAuthService {
           where: { userId: link.userId, revokedAt: null },
           data: { revokedAt: new Date(), revokeReason: 'password_reset' },
         });
+        await this.securityNotice(tx, tenant.id, link.userId, 'security.password_changed');
       }
       await recordUserAudit(tx, tenant.id, {
         action: purpose === 'ACTIVATION' ? 'user.activated' : 'auth.password_reset',
@@ -819,6 +917,7 @@ export class TenantAuthService {
           data: { revokedAt: new Date(), revokeReason: 'password_changed' },
         });
         await recordUserAudit(tx, tenantId, { action: 'auth.password_changed' });
+        await this.securityNotice(tx, tenantId, userId, 'security.password_changed');
       },
       userId,
     );

@@ -1,0 +1,385 @@
+// =============================================================================
+// Domaine CARRIÈRE & TALENTS (schéma public, données tenant → RLS) — ADR-070
+// Revues des talents par comité (matrice 9 cases), postes nominatifs et successions,
+// viviers, souhaits de mobilité, feedback 360° anonymisé.
+// =============================================================================
+
+enum TalentSessionStatus {
+  DRAFT
+  PROPOSALS
+  CALIBRATION
+  CLOSED
+
+  @@schema("public")
+}
+
+enum TalentAssessmentStatus {
+  PENDING
+  PROPOSED
+  CALIBRATED
+
+  @@schema("public")
+}
+
+enum TalentRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+
+  @@schema("public")
+}
+
+enum SuccessionReadiness {
+  NOW
+  ONE_TWO_YEARS
+  THREE_FIVE_YEARS
+
+  @@schema("public")
+}
+
+enum PositionStatus {
+  ACTIVE
+  CLOSED
+
+  @@schema("public")
+}
+
+enum MobilityType {
+  FUNCTIONAL
+  GEOGRAPHIC
+  BOTH
+
+  @@schema("public")
+}
+
+enum MobilityHorizon {
+  NOW
+  ONE_YEAR
+  TWO_YEARS
+  LATER
+
+  @@schema("public")
+}
+
+enum MobilityWishStatus {
+  ACTIVE
+  WITHDRAWN
+
+  @@schema("public")
+}
+
+enum FeedbackRelationship {
+  SELF
+  MANAGER
+  PEER
+  DIRECT_REPORT
+  INTERNAL_CLIENT
+
+  @@schema("public")
+}
+
+enum FeedbackRequestStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum FeedbackRespondentStatus {
+  PENDING
+  SUBMITTED
+  DECLINED
+
+  @@schema("public")
+}
+
+/// Paramètres du client : critères de potentiel, seuil d'anonymat du feedback 360°
+model TalentSettings {
+  tenantId           String   @id @map("tenant_id") @db.Uuid
+  criteria           Json
+  anonymityThreshold Int      @default(3) @map("anonymity_threshold")
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy          String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("talent_settings")
+  @@schema("public")
+}
+
+/// Revue des talents (comité) : population, propositions, calibrage, clôture figée
+model TalentReviewSession {
+  id                   String              @id @default(uuid(7)) @db.Uuid
+  tenantId             String              @map("tenant_id") @db.Uuid
+  name                 String
+  year                 Int
+  companyIds           String[]            @map("company_ids") @db.Uuid
+  orgUnitId            String?             @map("org_unit_id") @db.Uuid
+  dueDate              DateTime?           @map("due_date") @db.Date
+  status               TalentSessionStatus @default(DRAFT)
+  /// Critères de potentiel figés au lancement (NULL en préparation)
+  criteria             Json?
+  committeeUserIds     String[]            @map("committee_user_ids") @db.Uuid
+  launchedAt           DateTime?           @map("launched_at") @db.Timestamptz(6)
+  launchedBy           String?             @map("launched_by") @db.Uuid
+  calibrationStartedAt DateTime?           @map("calibration_started_at") @db.Timestamptz(6)
+  closedAt             DateTime?           @map("closed_at") @db.Timestamptz(6)
+  closedBy             String?             @map("closed_by") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy            String?             @map("created_by") @db.Uuid
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  orgUnit     OrganizationalUnit? @relation(fields: [tenantId, orgUnitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_talent_review_sessions_org_unit")
+  assessments TalentAssessment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@map("talent_review_sessions")
+  @@schema("public")
+}
+
+/// Positionnement d'un collaborateur dans une revue (proposition du manager, calibrage)
+model TalentAssessment {
+  id                   String                 @id @default(uuid(7)) @db.Uuid
+  tenantId             String                 @map("tenant_id") @db.Uuid
+  sessionId            String                 @map("session_id") @db.Uuid
+  employmentId         String                 @map("employment_id") @db.Uuid
+  proposerUserId       String?                @map("proposer_user_id") @db.Uuid
+  status               TalentAssessmentStatus @default(PENDING)
+  /// Dernier entretien terminé au lancement (performance proposée d'office)
+  reviewId             String?                @map("review_id") @db.Uuid
+  reviewRating         Int?                   @map("review_rating")
+  suggestedPerformance Int?                   @map("suggested_performance")
+  performanceOverride  Int?                   @map("performance_override")
+  overrideReason       String?                @map("override_reason")
+  criteriaScores       Json?                  @map("criteria_scores")
+  proposedPerformance  Int?                   @map("proposed_performance")
+  proposedPotential    Int?                   @map("proposed_potential")
+  flightRisk           TalentRiskLevel?       @map("flight_risk")
+  departureImpact      TalentRiskLevel?       @map("departure_impact")
+  comment              String?
+  proposedAt           DateTime?              @map("proposed_at") @db.Timestamptz(6)
+  proposedBy           String?                @map("proposed_by") @db.Uuid
+  finalPerformance     Int?                   @map("final_performance")
+  finalPotential       Int?                   @map("final_potential")
+  calibrationComment   String?                @map("calibration_comment")
+  calibratedAt         DateTime?              @map("calibrated_at") @db.Timestamptz(6)
+  calibratedBy         String?                @map("calibrated_by") @db.Uuid
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  session    TalentReviewSession @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_talent_assessments_session")
+  employment Employment          @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_talent_assessments_employment")
+  review     Review?             @relation(fields: [tenantId, reviewId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_talent_assessments_review")
+
+  @@unique([sessionId, employmentId])
+  @@index([tenantId, employmentId])
+  @@index([tenantId, proposerUserId])
+  @@map("talent_assessments")
+  @@schema("public")
+}
+
+/// Poste nominatif (emploi + unité + titulaire) ; poste clé et plan de succession
+model Position {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  tenantId              String         @map("tenant_id") @db.Uuid
+  code                  String         @db.Citext
+  labels                Json
+  companyId             String         @map("company_id") @db.Uuid
+  jobId                 String?        @map("job_id") @db.Uuid
+  orgUnitId             String?        @map("org_unit_id") @db.Uuid
+  incumbentEmploymentId String?        @map("incumbent_employment_id") @db.Uuid
+  isKey                 Boolean        @default(false) @map("is_key")
+  keyReason             String?        @map("key_reason")
+  status                PositionStatus @default(ACTIVE)
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy             String?        @map("created_by") @db.Uuid
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy             String?        @map("updated_by") @db.Uuid
+
+  tenant          Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company         Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_positions_company")
+  job             Job?                  @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_positions_job")
+  orgUnit         OrganizationalUnit?   @relation(fields: [tenantId, orgUnitId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_positions_org_unit")
+  incumbent       Employment?           @relation("PositionIncumbent", fields: [tenantId, incumbentEmploymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_positions_incumbent")
+  successors      SuccessionCandidate[]
+  jobRequisitions JobRequisition[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  /// Un collaborateur n'est titulaire que d'un poste actif
+  @@unique([tenantId, incumbentEmploymentId], map: "ux_positions_one_active_incumbent", where: raw("status = 'ACTIVE' AND incumbent_employment_id IS NOT NULL"))
+  @@index([tenantId, companyId])
+  @@map("positions")
+  @@schema("public")
+}
+
+/// Successeur pressenti d'un poste (maturité, rang)
+model SuccessionCandidate {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  tenantId     String              @map("tenant_id") @db.Uuid
+  positionId   String              @map("position_id") @db.Uuid
+  employmentId String              @map("employment_id") @db.Uuid
+  readiness    SuccessionReadiness
+  rank         Int
+  notes        String?
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?             @map("created_by") @db.Uuid
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  position   Position   @relation(fields: [tenantId, positionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_succession_candidates_position")
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_succession_candidates_employment")
+
+  @@unique([positionId, employmentId])
+  @@index([tenantId, employmentId])
+  @@map("succession_candidates")
+  @@schema("public")
+}
+
+/// Vivier de talents (hauts potentiels, experts…)
+model TalentPool {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  members TalentPoolMember[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("talent_pools")
+  @@schema("public")
+}
+
+/// Appartenance à un vivier (historisée : un retrait n'efface rien)
+model TalentPoolMember {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  poolId       String    @map("pool_id") @db.Uuid
+  employmentId String    @map("employment_id") @db.Uuid
+  reason       String?
+  addedAt      DateTime  @default(now()) @map("added_at") @db.Timestamptz(6)
+  addedBy      String?   @map("added_by") @db.Uuid
+  removedAt    DateTime? @map("removed_at") @db.Timestamptz(6)
+  removedBy    String?   @map("removed_by") @db.Uuid
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  pool       TalentPool @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_talent_pool_members_pool")
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_talent_pool_members_employment")
+
+  @@unique([poolId, employmentId], map: "ux_talent_pool_members_active", where: raw("removed_at IS NULL"))
+  @@index([tenantId, employmentId])
+  @@map("talent_pool_members")
+  @@schema("public")
+}
+
+/// Souhait de mobilité exprimé par le collaborateur
+model MobilityWish {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  tenantId         String             @map("tenant_id") @db.Uuid
+  employmentId     String             @map("employment_id") @db.Uuid
+  type             MobilityType
+  jobId            String?            @map("job_id") @db.Uuid
+  targetText       String?            @map("target_text")
+  location         String?
+  horizon          MobilityHorizon
+  comment          String?
+  status           MobilityWishStatus @default(ACTIVE)
+  managerComment   String?            @map("manager_comment")
+  managerCommentBy String?            @map("manager_comment_by") @db.Uuid
+  withdrawnAt      DateTime?          @map("withdrawn_at") @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy        String?            @map("created_by") @db.Uuid
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_mobility_wishes_employment")
+  job        Job?       @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_mobility_wishes_job")
+
+  @@index([tenantId, employmentId])
+  @@map("mobility_wishes")
+  @@schema("public")
+}
+
+/// Questionnaire de feedback 360° (copié dans chaque demande)
+model FeedbackTemplate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  code      String   @db.Citext
+  labels    Json
+  questions Json
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requests FeedbackRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("feedback_templates")
+  @@schema("public")
+}
+
+/// Feedback 360° sur un collaborateur
+model FeedbackRequest {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  tenantId            String                @map("tenant_id") @db.Uuid
+  subjectEmploymentId String                @map("subject_employment_id") @db.Uuid
+  templateId          String                @map("template_id") @db.Uuid
+  /// Questions de la grille à la demande
+  questions           Json
+  dueDate             DateTime              @map("due_date") @db.Date
+  status              FeedbackRequestStatus @default(OPEN)
+  anonymityThreshold  Int                   @map("anonymity_threshold")
+  requestedBy         String                @map("requested_by") @db.Uuid
+  closedAt            DateTime?             @map("closed_at") @db.Timestamptz(6)
+  closedBy            String?               @map("closed_by") @db.Uuid
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subject     Employment           @relation(fields: [tenantId, subjectEmploymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_feedback_requests_subject")
+  template    FeedbackTemplate     @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_feedback_requests_template")
+  respondents FeedbackRespondent[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, subjectEmploymentId])
+  @@map("feedback_requests")
+  @@schema("public")
+}
+
+/// Répondant d'un feedback 360° (ses réponses ne sont restituées qu'agrégées)
+model FeedbackRespondent {
+  id           String                   @id @default(uuid(7)) @db.Uuid
+  tenantId     String                   @map("tenant_id") @db.Uuid
+  requestId    String                   @map("request_id") @db.Uuid
+  userId       String                   @map("user_id") @db.Uuid
+  relationship FeedbackRelationship
+  status       FeedbackRespondentStatus @default(PENDING)
+  answers      Json?
+  submittedAt  DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  declinedAt   DateTime?                @map("declined_at") @db.Timestamptz(6)
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  request FeedbackRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_feedback_respondents_request")
+  user    User            @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_feedback_respondents_user")
+
+  @@unique([requestId, userId])
+  @@index([tenantId, userId, status])
+  @@map("feedback_respondents")
+  @@schema("public")
+}

@@ -205,11 +205,17 @@ export const tenantAdminSchema = z.object({
 });
 export type TenantAdmin = z.infer<typeof tenantAdminSchema>;
 
-/** Le lien d'invitation n'est renvoyé QU'UNE FOIS (seul son hash est conservé) */
+/**
+ * Lien d'invitation ou de réinitialisation (seul son hash est conservé, ADR-034) :
+ * - `EMAIL` : envoyé par e-mail au titulaire du compte (contenu chiffré, effacé après envoi),
+ *   jamais renvoyé à l'administrateur (ADR-066) ;
+ * - `MANUAL` : aucun envoi d'e-mail configuré — lien renvoyé UNE FOIS, à transmettre.
+ */
 export const invitationIssuedSchema = z.object({
   userId: z.uuid(),
   email: z.string(),
-  invitationUrl: z.string(),
+  delivery: z.enum(['EMAIL', 'MANUAL']),
+  invitationUrl: z.string().nullable(),
   expiresAt: z.iso.datetime(),
 });
 export type InvitationIssued = z.infer<typeof invitationIssuedSchema>;

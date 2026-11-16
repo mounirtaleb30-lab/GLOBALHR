@@ -44,14 +44,14 @@ export function DataTable<T>({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div className="overflow-x-auto rounded-2xl border bg-card shadow-[var(--shadow-card)]">
         <table className="w-full text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="border-b bg-muted/60 text-start text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="border-b bg-muted/60 text-start text-xs font-medium text-muted-foreground">
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 {group.headers.map((header) => (
-                  <th key={header.id} scope="col" className="px-4 py-2.5 text-start font-medium">
+                  <th key={header.id} scope="col" className="px-4 py-3 text-start font-medium">
                     {header.isPlaceholder
                       ? null
                       : flexRender(header.column.columnDef.header, header.getContext())}
@@ -85,13 +85,13 @@ export function DataTable<T>({
                   key={row.id}
                   className={
                     onRowClick
-                      ? 'cursor-pointer border-b last:border-0 hover:bg-muted/50'
-                      : 'border-b last:border-0'
+                      ? 'cursor-pointer border-b transition-colors last:border-0 hover:bg-primary-soft/50'
+                      : 'border-b transition-colors last:border-0 hover:bg-muted/40'
                   }
                   onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-4 py-3 align-middle">
+                    <td key={cell.id} className="px-4 py-3 align-middle text-foreground">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}

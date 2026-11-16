@@ -55,14 +55,4 @@ export function templateCsv(kind: ImportKind): Blob {
   return new Blob([`\uFEFF${content}\r\n`], { type: 'text/csv;charset=utf-8' });
 }
 
-/** Enregistre un contenu sous son nom (lien temporaire révoqué aussitôt) */
-export function saveAs(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+export { saveAs } from '@/lib/save-file';

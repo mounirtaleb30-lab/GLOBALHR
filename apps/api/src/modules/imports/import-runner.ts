@@ -16,6 +16,7 @@ import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { DocumentsService, EmployeesService, LifecycleService } from '../employee/index.js';
 import { LeaveRequestsService } from '../leave/index.js';
+import { NotificationsService } from '../notifications/index.js';
 import { OrgReferencesService, StructureService } from '../organization/index.js';
 import { type ImportHandler, importHandlers, toRowErrors } from './import-handlers.js';
 
@@ -23,6 +24,35 @@ import { type ImportHandler, importHandlers, toRowErrors } from './import-handle
 const LEASE_MS = 60_000;
 const EXECUTION_BATCH = 25;
 const SIMULATION_FLUSH = 100;
+
+/** Libellé du type d'import dans les notifications */
+const KIND_LABELS: Record<ImportKind, Record<string, string>> = {
+  EMPLOYEES: { fr: 'Collaborateurs', en: 'Employees', ar: 'الموظفون' },
+  ASSIGNMENT_CHANGES: {
+    fr: 'Changements d’affectation',
+    en: 'Assignment changes',
+    ar: 'تغييرات التعيين',
+  },
+  ORG_UNITS: {
+    fr: 'Unités organisationnelles',
+    en: 'Organizational units',
+    ar: 'الوحدات التنظيمية',
+  },
+  JOBS: { fr: 'Emplois', en: 'Jobs', ar: 'الوظائف' },
+  CONTRACT_TYPES: { fr: 'Types de contrat', en: 'Contract types', ar: 'أنواع العقود' },
+  TERMINATION_REASONS: { fr: 'Motifs de départ', en: 'Termination reasons', ar: 'أسباب المغادرة' },
+  DOCUMENT_TYPES: { fr: 'Types de document', en: 'Document types', ar: 'أنواع الوثائق' },
+  LEAVE_BALANCES: { fr: 'Soldes de congés', en: 'Leave balances', ar: 'أرصدة الإجازات' },
+};
+const STATUS_LABELS: Record<string, Record<string, string>> = {
+  COMPLETED: { fr: 'terminé', en: 'completed', ar: 'مكتمل' },
+  COMPLETED_WITH_ERRORS: {
+    fr: 'terminé avec erreurs',
+    en: 'completed with errors',
+    ar: 'مكتمل مع أخطاء',
+  },
+  FAILED: { fr: 'en échec', en: 'failed', ar: 'فاشل' },
+};
 
 class LeaseLost extends Error {}
 
@@ -64,6 +94,7 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
     references: OrgReferencesService,
     structure: StructureService,
     leave: LeaveRequestsService,
+    private readonly notifications: NotificationsService,
   ) {
     this.logger.setContext(ImportRunner.name);
     this.handlers = importHandlers({
@@ -272,12 +303,13 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
       { dryRun: true, timeoutMs: this.config.IMPORTS_SIMULATION_TIMEOUT_MS },
     );
     await this.saveResults(results);
-    await this.db.run((tx) =>
+    const simulated = await this.db.run((tx) =>
       tx.importJob.updateMany({
         where: { id: jobId, status: 'SIMULATING', lockedBy: this.instance },
         data: { status: 'SIMULATED', simulatedAt: new Date(), lockedBy: null, heartbeatAt: null },
       }),
     );
+    if (simulated.count) await this.notifyAuthor(jobId, 'import.simulated');
   }
 
   private async execute(jobId: string, handler: ImportHandler) {
@@ -327,7 +359,7 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
     status: 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'FAILED',
     error: string | null,
   ) {
-    await this.db.detached(() =>
+    const finished = await this.db.detached(() =>
       this.db.run((tx) =>
         tx.importJob.updateMany({
           where: { id: jobId, status: { in: ['SIMULATING', 'QUEUED', 'RUNNING'] } },
@@ -335,5 +367,48 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
         }),
       ),
     );
+    if (finished.count) await this.notifyAuthor(jobId, 'import.completed');
+  }
+
+  /** L'auteur de l'import est prévenu de la fin de la simulation ou de l'import (ADR-066) */
+  private async notifyAuthor(jobId: string, eventType: 'import.simulated' | 'import.completed') {
+    try {
+      await this.db.detached(() =>
+        this.db.run(async (tx) => {
+          const job = await tx.importJob.findUniqueOrThrow({
+            where: { id: jobId },
+            select: { kind: true, fileName: true, totalRows: true, status: true, createdBy: true },
+          });
+          const counts = await tx.importRow.groupBy({
+            by: ['status'],
+            where: { jobId },
+            _count: { _all: true },
+          });
+          const count = (...statuses: string[]) =>
+            counts
+              .filter((c) => statuses.includes(c.status))
+              .reduce((sum, c) => sum + c._count._all, 0);
+          await this.notifications.notify(tx, {
+            eventType,
+            recipients: [job.createdBy],
+            values: {
+              fileName: job.fileName,
+              importType: { labels: KIND_LABELS[job.kind] },
+              status: STATUS_LABELS[job.status] ? { labels: STATUS_LABELS[job.status]! } : null,
+              totalRows: job.totalRows,
+              validRows: count('VALID', 'APPLIED'),
+              appliedRows: count('APPLIED'),
+              errorRows: count('INVALID', 'FAILED', 'SKIPPED'),
+            },
+            link: `/app/imports/${jobId}`,
+            entity: { type: 'import_job', id: jobId },
+            dedupKey: `${eventType}:${jobId}`,
+          });
+        }),
+      );
+    } catch (error) {
+      // Une notification manquée ne remet jamais en cause l'import lui-même
+      this.logger.error({ err: error, jobId }, 'Import notification failed');
+    }
   }
 }

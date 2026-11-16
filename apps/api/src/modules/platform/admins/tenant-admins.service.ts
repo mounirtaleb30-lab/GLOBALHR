@@ -15,6 +15,7 @@ import {
   ResourceNotFoundError,
 } from '../../../core/errors/domain-error.js';
 import { invitationState, issueInvitation } from '../../invitations/index.js';
+import { NotificationsService } from '../../notifications/index.js';
 import { currentPlatformActor } from '../shared/actor.js';
 import { PlatformAuditService } from '../shared/platform-audit.service.js';
 import { PlatformSettingsService } from '../shared/platform-settings.service.js';
@@ -39,6 +40,7 @@ export class TenantAdminsService {
     private readonly audit: PlatformAuditService,
     private readonly settings: PlatformSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private issueInvitation(
@@ -56,6 +58,7 @@ export class TenantAdminsService {
       ...p,
       webOrigin: this.config.WEB_ORIGIN,
       createdByPlatformUserId: currentPlatformActor().userId,
+      notifications: this.notifications,
     });
   }
   /** Crée un administrateur client invité (dans une transaction au contexte tenant positionné) */

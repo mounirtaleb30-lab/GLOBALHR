@@ -12,13 +12,26 @@ import {
   type Reauthenticate,
   reauthenticateSchema,
   recoveryCodesSchema,
+  requiredPasswordChangeSchema,
   selfMfaActivateSchema,
   sessionSchema,
   tenantAuthStepSchema,
   tenantLoginSchema,
   tenantMeSchema,
+  themePreferenceSchema,
 } from '@ghr/contracts';
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -40,7 +53,8 @@ const cookie = (req: Request, name: string): string | undefined =>
 
 /**
  * Authentification des utilisateurs clients : /api/v1/auth/*
- * Parcours : espace (slug) + identifiants → [MFA : enrôlement ou vérification] → session.
+ * Parcours : espace (slug) + identifiants → [MFA : enrôlement ou vérification]
+ * → [mot de passe provisoire à remplacer] → session.
  */
 @ApiTags('auth')
 @Controller({ path: 'auth' })
@@ -122,6 +136,26 @@ export class TenantAuthController {
     return this.finish(
       res,
       await this.auth.mfaVerify(body.challengeToken, body.code, body.recoveryCode),
+    );
+  }
+
+  @Post('password/required')
+  @HttpCode(200)
+  @Public()
+  @AuthRateLimited()
+  @ApiOperation({
+    summary:
+      'Étape 3 — remplace le mot de passe provisoire fixé par un administrateur, puis ouvre la session',
+  })
+  @ApiOkResponse({ schema: openApiSchema(tenantAuthStepSchema) })
+  async changeRequiredPassword(
+    @Body({ schema: requiredPasswordChangeSchema })
+    body: z.infer<typeof requiredPasswordChangeSchema>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.finish(
+      res,
+      await this.auth.changeRequiredPassword(body.challengeToken, body.newPassword),
     );
   }
 
@@ -219,6 +253,16 @@ export class AccountController {
     const ctx = RequestContext.get();
     if (!ctx?.tenantId || !ctx.userId) throw new UnauthenticatedError();
     return this.auth.me(ctx.tenantId, ctx.userId);
+  }
+
+  @Put('preferences/theme')
+  @TenantAccess()
+  @ApiOperation({ summary: 'Thème de l’interface : système, clair ou sombre' })
+  @ApiOkResponse({ schema: openApiSchema(tenantMeSchema) })
+  setTheme(@Body({ schema: themePreferenceSchema }) body: z.infer<typeof themePreferenceSchema>) {
+    const ctx = RequestContext.get();
+    if (!ctx?.tenantId || !ctx.userId) throw new UnauthenticatedError();
+    return this.auth.setTheme(ctx.tenantId, ctx.userId, body.theme);
   }
 
   @Get('capabilities')

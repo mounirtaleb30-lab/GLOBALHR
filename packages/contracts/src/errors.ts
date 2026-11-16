@@ -17,6 +17,8 @@ export const ErrorCode = {
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
   INVALID_MFA_CODE: 'INVALID_MFA_CODE',
   CHALLENGE_EXPIRED: 'CHALLENGE_EXPIRED',
+  /** Mot de passe provisoire expiré : l'administrateur doit en fixer un nouveau (ADR-069) */
+  TEMPORARY_PASSWORD_EXPIRED: 'TEMPORARY_PASSWORD_EXPIRED',
   SESSION_EXPIRED: 'SESSION_EXPIRED',
   CSRF_TOKEN_INVALID: 'CSRF_TOKEN_INVALID',
   PASSWORD_POLICY_VIOLATION: 'PASSWORD_POLICY_VIOLATION',
@@ -42,6 +44,28 @@ export const ErrorCode = {
   FILE_INFECTED: 'FILE_INFECTED',
   /** Fichier d'import inexploitable : colonnes manquantes ou inconnues, trop de lignes… (ADR-056) */
   IMPORT_FILE_INVALID: 'IMPORT_FILE_INVALID',
+  /** Règles de paie invalides : anomalies du moteur dans `errors` (path, code, message) — ADR-062 */
+  PAYROLL_DEFINITION_INVALID: 'PAYROLL_DEFINITION_INVALID',
+  /** Calcul de paie impossible : cause dans `errors[0]` (code, path = entrée ou rubrique) */
+  PAYROLL_CALCULATION_FAILED: 'PAYROLL_CALCULATION_FAILED',
+  /** Règle de période de paie enfreinte (règle dans `errors[0].code`) — 6.10 */
+  PAYROLL_PERIOD_VIOLATION: 'PAYROLL_PERIOD_VIOLATION',
+  /** Modèle d'export invalide : anomalies dans `errors` (path, code, message) — 6.12 */
+  PAYROLL_EXPORT_INVALID: 'PAYROLL_EXPORT_INVALID',
+  /** Production d'un fichier de paie refusée (règle dans `errors[0].code`) — 6.12 */
+  PAYROLL_EXPORT_VIOLATION: 'PAYROLL_EXPORT_VIOLATION',
+  /** Texte de notification invalide : variables inconnues, accolades mal formées (`errors`) — 6.13 */
+  NOTIFICATION_TEMPLATE_INVALID: 'NOTIFICATION_TEMPLATE_INVALID',
+  /** Règle de formation non respectée (règle dans `errors[0].code`) — 6.14 */
+  TRAINING_VIOLATION: 'TRAINING_VIOLATION',
+  /** Règle des entretiens non respectée (règle dans `errors[0].code`) — 6.15 */
+  PERFORMANCE_VIOLATION: 'PERFORMANCE_VIOLATION',
+  /** Règle carrière et talents non respectée (règle dans `errors[0].code`) — 6.16 */
+  TALENT_VIOLATION: 'TALENT_VIOLATION',
+  /** Règle temps et présences non respectée (règle dans `errors[0].code`) — 6.17 */
+  TIME_VIOLATION: 'TIME_VIOLATION',
+  /** Règle de recrutement non respectée (règle dans `errors[0].code`) — 6.18 */
+  RECRUITMENT_VIOLATION: 'RECRUITMENT_VIOLATION',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;

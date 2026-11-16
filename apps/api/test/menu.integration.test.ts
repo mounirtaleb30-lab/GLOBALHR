@@ -84,12 +84,21 @@ describe('Menu personnalisé', () => {
       'employees',
       'imports',
       'leave',
+      'payroll',
+      'payslips',
       'users',
       'roles',
       'security',
       'workflows',
       'builder',
       'audit',
+      'branding',
+      'training',
+      'performance',
+      'recruitment',
+      'time',
+      'talent',
+      'notifications',
       'organization',
       'companies',
     ]);
@@ -117,7 +126,7 @@ describe('Menu personnalisé', () => {
   it('refuse les cibles hors catalogue, les liens non HTTPS et plus de deux niveaux', async () => {
     const t = await tenantWithBuilder();
     const invalid: unknown[] = [
-      [{ type: 'SYSTEM_PAGE', page: 'payroll' }],
+      [{ type: 'SYSTEM_PAGE', page: 'timesheets' }],
       [{ type: 'SYSTEM_PAGE', page: 'home' }], // épinglée : toujours présente, non plaçable
       [
         { type: 'SYSTEM_PAGE', page: 'users' },

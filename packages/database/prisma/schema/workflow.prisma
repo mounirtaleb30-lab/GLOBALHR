@@ -127,8 +127,9 @@ model WorkflowTask {
   comment        String?
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  instance WorkflowInstance @relation(fields: [tenantId, instanceId], references: [tenantId, id], onDelete: Cascade, map: "fk_workflow_tasks_instance")
+  tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  instance  WorkflowInstance       @relation(fields: [tenantId, instanceId], references: [tenantId, id], onDelete: Cascade, map: "fk_workflow_tasks_instance")
+  reminders WorkflowTaskReminder[]
 
   @@unique([tenantId, id])
   @@index([tenantId, assigneeUserId, status, dueAt])

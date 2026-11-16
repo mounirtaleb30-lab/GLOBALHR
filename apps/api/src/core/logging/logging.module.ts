@@ -33,12 +33,49 @@ const QUIET_ROUTES = new Set(['/api/health/live']);
           customErrorObject: () => ({}),
           serializers: {
             res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
-            req: (req: { id: string; method: string; url: string; remoteAddress?: string }) => ({
-              id: req.id,
-              method: req.method,
-              url: req.url,
-              remoteAddress: req.remoteAddress,
-            }),
+            req: (req: {
+              id: string;
+              method: string;
+              url: string;
+              remoteAddress?: string;
+              headers?: Record<string, string>;
+              body?: unknown;
+              cookies?: Record<string, string>;
+            }) => {
+              // Masquage des champs sensibles avant journalisation
+              const safeHeaders: Record<string, string> = {};
+              for (const [k, v] of Object.entries(req.headers ?? {})) {
+                const lk = k.toLowerCase();
+                if (
+                  lk === 'authorization' ||
+                  lk === 'cookie' ||
+                  lk === 'x-csrf-token' ||
+                  lk === 'set-cookie'
+                ) {
+                  safeHeaders[k] = '[REDACTED]';
+                } else {
+                  safeHeaders[k] = v;
+                }
+              }
+              const safeBody = req.body && typeof req.body === 'object'
+                ? (() => {
+                    const b: Record<string, unknown> = { ...(req.body as Record<string, unknown>) };
+                    for (const f of ['password', 'currentPassword', 'newPassword', 'token', 'refreshToken', 'challengeToken', 'recoveryCode', 'secret']) {
+                      if (f in b) b[f] = '[REDACTED]';
+                    }
+                    return b;
+                  })()
+                : undefined;
+              return {
+                id: req.id,
+                method: req.method,
+                url: req.url,
+                remoteAddress: req.remoteAddress,
+                headers: safeHeaders,
+                ...(safeBody ? { body: safeBody } : {}),
+                ...(req.cookies ? { cookies: '[REDACTED]' } : {}),
+              };
+            },
           },
         },
       }),

@@ -126,7 +126,7 @@ export function ClientDetail({ clientId }: { clientId: string }) {
           {canWrite && c.status === 'ACTIVE' && (
             <Link
               href={`/platform/tenants/new?clientId=${c.id}`}
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              className="inline-flex items-center gap-1 text-sm font-medium text-link hover:underline"
             >
               <Plus aria-hidden className="size-4" />
               {t('newTenant')}

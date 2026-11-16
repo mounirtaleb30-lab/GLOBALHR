@@ -90,6 +90,7 @@ describe('ghr_platform (SuperAdmin) n’a accès à AUCUNE donnée RH', () => {
 
   it.each([
     'SELECT mfa_secret_enc FROM public.users LIMIT 1',
+    'SELECT must_change_password, temporary_password_expires_at FROM public.users LIMIT 1',
     'SELECT 1 FROM public.user_sessions LIMIT 1',
     'SELECT 1 FROM public.user_refresh_tokens LIMIT 1',
     'SELECT 1 FROM public.user_auth_challenges LIMIT 1',
@@ -103,6 +104,17 @@ describe('ghr_platform (SuperAdmin) n’a accès à AUCUNE donnée RH', () => {
   it('ne peut pas définir le mot de passe ni lever un verrouillage d’un utilisateur tenant', async () => {
     const code = await inTenant(platform, TENANT_A, (c) =>
       pgErrorCode(c.query(`UPDATE public.users SET password_hash = 'x', locked_until = NULL`)),
+    );
+    expect(code).toBe('42501');
+  });
+
+  it('ne peut pas fixer ni lever un mot de passe provisoire (ADR-069)', async () => {
+    const code = await inTenant(platform, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          'UPDATE public.users SET must_change_password = false, temporary_password_expires_at = NULL',
+        ),
+      ),
     );
     expect(code).toBe('42501');
   });

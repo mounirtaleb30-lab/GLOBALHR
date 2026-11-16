@@ -1,0 +1,384 @@
+// =============================================================================
+// Domaine TEMPS & PRÉSENCES (schéma public, données tenant → RLS) — ADR-071
+// Horaires et postes types, planning d'équipe, pointages (connecteurs, application,
+// manager), feuilles de temps, journées calculées et anomalies.
+// =============================================================================
+
+enum TimeCaptureMode {
+  PUNCH
+  TIMESHEET
+
+  @@schema("public")
+}
+
+enum PlannedDayKind {
+  WORK
+  REST
+
+  @@schema("public")
+}
+
+enum PunchDirection {
+  IN
+  OUT
+  UNKNOWN
+
+  @@schema("public")
+}
+
+enum PunchSource {
+  CONNECTOR
+  WEB
+  MANAGER
+
+  @@schema("public")
+}
+
+enum PunchStatus {
+  VALID
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum TimeConnectorType {
+  PUSH_API
+  FILE
+  PULL_API
+
+  @@schema("public")
+}
+
+enum TimeConnectorIdentifier {
+  EMPLOYEE_NUMBER
+  BADGE
+
+  @@schema("public")
+}
+
+enum ConnectorRunKind {
+  PUSH
+  FILE
+  PULL
+  TEST
+
+  @@schema("public")
+}
+
+enum ConnectorRunStatus {
+  SUCCESS
+  PARTIAL
+  FAILED
+  SIMULATED
+
+  @@schema("public")
+}
+
+enum AttendanceDayStatus {
+  OK
+  ANOMALY
+  RESOLVED
+  LEAVE
+  REST
+
+  @@schema("public")
+}
+
+enum AttendanceResolution {
+  JUSTIFIED
+  ACCEPTED
+
+  @@schema("public")
+}
+
+enum TimesheetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// Paramètres du client : pointage dans l'application, réseaux autorisés, horaire par défaut
+model TimeSettings {
+  tenantId          String    @id @map("tenant_id") @db.Uuid
+  webClocking       Boolean   @default(false) @map("web_clocking")
+  allowedNetworks   String[]  @map("allowed_networks")
+  defaultScheduleId String?   @map("default_schedule_id") @db.Uuid
+  /// Dernier jour dont les présences ont été calculées par le traitement quotidien
+  lastComputedOn    DateTime? @map("last_computed_on") @db.Date
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy         String?   @map("updated_by") @db.Uuid
+
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  defaultSchedule TimeSchedule? @relation(fields: [tenantId, defaultScheduleId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_settings_default_schedule")
+
+  @@map("time_settings")
+  @@schema("public")
+}
+
+/// Modèle d'horaire hebdomadaire (lundi … dimanche ; null = repos)
+model TimeSchedule {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  code             String          @db.Citext
+  labels           Json
+  captureMode      TimeCaptureMode @default(PUNCH) @map("capture_mode")
+  toleranceMinutes Int             @default(5) @map("tolerance_minutes")
+  days             Json
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignments TimeScheduleAssignment[]
+  settings    TimeSettings[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("time_schedules")
+  @@schema("public")
+}
+
+/// Poste type du planning (matin, après-midi, nuit…)
+model TimeShiftType {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  code         String   @db.Citext
+  labels       Json
+  startTime    String   @map("start_time")
+  endTime      String   @map("end_time")
+  breakMinutes Int      @default(0) @map("break_minutes")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plannedDays TimePlannedDay[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("time_shift_types")
+  @@schema("public")
+}
+
+/// Horaire attribué à un contrat, à date (la nouvelle attribution clôt la précédente)
+model TimeScheduleAssignment {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  employmentId String    @map("employment_id") @db.Uuid
+  scheduleId   String    @map("schedule_id") @db.Uuid
+  validFrom    DateTime  @map("valid_from") @db.Date
+  validTo      DateTime? @map("valid_to") @db.Date
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?   @map("created_by") @db.Uuid
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment   @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_schedule_assignments_employment")
+  schedule   TimeSchedule @relation(fields: [tenantId, scheduleId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_schedule_assignments_schedule")
+
+  @@unique([employmentId, validFrom])
+  @@index([tenantId, employmentId])
+  @@map("time_schedule_assignments")
+  @@schema("public")
+}
+
+/// Ajustement du planning pour un jour (sinon : l'horaire attribué s'applique)
+model TimePlannedDay {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  employmentId String         @map("employment_id") @db.Uuid
+  date         DateTime       @db.Date
+  kind         PlannedDayKind
+  shiftTypeId  String?        @map("shift_type_id") @db.Uuid
+  startTime    String?        @map("start_time")
+  endTime      String?        @map("end_time")
+  breakMinutes Int            @default(0) @map("break_minutes")
+  note         String?
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy    String?        @map("updated_by") @db.Uuid
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment     @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_planned_days_employment")
+  shiftType  TimeShiftType? @relation(fields: [tenantId, shiftTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_planned_days_shift_type")
+
+  @@unique([employmentId, date])
+  @@index([tenantId, date])
+  @@map("time_planned_days")
+  @@schema("public")
+}
+
+/// Numéro de badge d'une pointeuse rattaché à un contrat
+model TimeBadge {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  employmentId  String    @map("employment_id") @db.Uuid
+  code          String    @db.Citext
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?   @map("created_by") @db.Uuid
+  deactivatedAt DateTime? @map("deactivated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_badges_employment")
+
+  @@unique([tenantId, code], map: "ux_time_badges_active_code", where: raw("is_active"))
+  @@index([tenantId, employmentId])
+  @@map("time_badges")
+  @@schema("public")
+}
+
+/// Connecteur d'un système de pointage (envoi API, fichier, API interrogée)
+model TimeConnector {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  tenantId      String                  @map("tenant_id") @db.Uuid
+  code          String                  @db.Citext
+  labels        Json
+  type          TimeConnectorType
+  identifier    TimeConnectorIdentifier
+  companyId     String?                 @map("company_id") @db.Uuid
+  timezone      String                  @default("UTC")
+  mapping       Json?
+  pull          Json?
+  /// Secret de l'API interrogée, chiffré (SecretBox)
+  secretEnc     String?                 @map("secret_enc")
+  /// Empreinte SHA-256 de la clé d'envoi (la clé n'est affichée qu'une fois)
+  ingestKeyHash Bytes?                  @unique @map("ingest_key_hash")
+  isActive      Boolean                 @default(true) @map("is_active")
+  /// Interrogation : dernier pointage reçu (reprise), prochaine échéance, bail
+  cursor        DateTime?               @db.Timestamptz(6)
+  nextPullAt    DateTime?               @map("next_pull_at") @db.Timestamptz(6)
+  leaseUntil    DateTime?               @map("lease_until") @db.Timestamptz(6)
+  leaseOwner    String?                 @map("lease_owner")
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy     String?                 @map("created_by") @db.Uuid
+  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company?           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_connectors_company")
+  runs    TimeConnectorRun[]
+  punches TimePunch[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([nextPullAt])
+  @@map("time_connectors")
+  @@schema("public")
+}
+
+/// Journal des réceptions d'un connecteur (envoi, fichier, interrogation, test)
+model TimeConnectorRun {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  connectorId String             @map("connector_id") @db.Uuid
+  kind        ConnectorRunKind
+  status      ConnectorRunStatus
+  startedAt   DateTime           @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt  DateTime?          @map("finished_at") @db.Timestamptz(6)
+  received    Int                @default(0)
+  accepted    Int                @default(0)
+  duplicates  Int                @default(0)
+  rejected    Int                @default(0)
+  error       String?
+  fileName    String?            @map("file_name")
+  /// Lignes refusées (échantillon) : numéro et motif
+  details     Json?
+  createdBy   String?            @map("created_by") @db.Uuid
+
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  connector TimeConnector @relation(fields: [tenantId, connectorId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_connector_runs_connector")
+  punches   TimePunch[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, connectorId, startedAt])
+  @@map("time_connector_runs")
+  @@schema("public")
+}
+
+/// Pointage (jamais supprimé ni modifié : une correction l'annule avec un motif)
+model TimePunch {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  employmentId String         @map("employment_id") @db.Uuid
+  at           DateTime       @db.Timestamptz(6)
+  /// Jour et minute locaux (fuseau de l'établissement, sinon de la société)
+  localDate    DateTime       @map("local_date") @db.Date
+  localMinutes Int            @map("local_minutes")
+  direction    PunchDirection
+  source       PunchSource
+  status       PunchStatus    @default(VALID)
+  connectorId  String?        @map("connector_id") @db.Uuid
+  runId        String?        @map("run_id") @db.Uuid
+  /// Dédoublonnage par connecteur : identifiant source, sinon empreinte du pointage
+  dedupKey     String?        @map("dedup_key")
+  deviceId     String?        @map("device_id")
+  ip           String?
+  reason       String?
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?        @map("created_by") @db.Uuid
+  cancelledAt  DateTime?      @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy  String?        @map("cancelled_by") @db.Uuid
+  cancelReason String?        @map("cancel_reason")
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment        @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_punches_employment")
+  connector  TimeConnector?    @relation(fields: [tenantId, connectorId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_punches_connector")
+  run        TimeConnectorRun? @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_punches_run")
+
+  @@unique([connectorId, dedupKey], map: "ux_time_punches_dedup", where: raw("dedup_key IS NOT NULL"))
+  @@index([tenantId, employmentId, localDate])
+  @@map("time_punches")
+  @@schema("public")
+}
+
+/// Journée calculée : planifié, travaillé, anomalies et leur traitement
+model TimeDay {
+  id                String                @id @default(uuid(7)) @db.Uuid
+  tenantId          String                @map("tenant_id") @db.Uuid
+  employmentId      String                @map("employment_id") @db.Uuid
+  date              DateTime              @db.Date
+  plannedMinutes    Int                   @map("planned_minutes")
+  workedMinutes     Int                   @map("worked_minutes")
+  anomalies         Json
+  status            AttendanceDayStatus
+  resolution        AttendanceResolution?
+  resolutionComment String?               @map("resolution_comment")
+  resolvedAt        DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  resolvedBy        String?               @map("resolved_by") @db.Uuid
+  computedAt        DateTime              @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_days_employment")
+
+  @@unique([employmentId, date])
+  @@index([tenantId, date, status])
+  @@map("time_days")
+  @@schema("public")
+}
+
+/// Feuille de temps hebdomadaire (mode déclaratif), validée par le manager
+model TimeTimesheet {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  employmentId    String          @map("employment_id") @db.Uuid
+  weekStart       DateTime        @map("week_start") @db.Date
+  days            Json
+  comment         String?
+  status          TimesheetStatus @default(DRAFT)
+  submittedAt     DateTime?       @map("submitted_at") @db.Timestamptz(6)
+  decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(6)
+  decidedBy       String?         @map("decided_by") @db.Uuid
+  decisionComment String?         @map("decision_comment")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_time_timesheets_employment")
+
+  @@unique([employmentId, weekStart])
+  @@index([tenantId, status])
+  @@map("time_timesheets")
+  @@schema("public")
+}

@@ -1,0 +1,149 @@
+// =============================================================================
+// Paie — socle (T5-15 / T5-17, ADR-062) — schéma public, données tenant → RLS
+// Règles de paie = DONNÉES versionnées (aucune règle légale dans le code) : un jeu de règles
+// par pays, des versions datées ; une version publiée est immuable (trigger) et ne sert à
+// une paie réelle qu'une fois VALIDÉE par un expert paie.
+// =============================================================================
+
+enum PayrollVersionStatus {
+  DRAFT
+  PUBLISHED
+  /// Remplacée : conservée pour la traçabilité des calculs passés
+  RETIRED
+
+  @@schema("public")
+}
+
+enum PayrollValidationStatus {
+  /// Pré-rempli (pack) ou modifié : à valider par un expert avant toute paie réelle
+  TO_VALIDATE
+  VALIDATED
+
+  @@schema("public")
+}
+
+/// Jeu de règles de paie d'un pays (installé depuis un pack, puis versionné chez le client)
+model PayrollRuleSet {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.Citext
+  labels      Json
+  countryCode String   @map("country_code") @db.Char(2)
+  currency    String   @db.Char(3)
+  /// Pack d'origine (`MA@2025.1`)
+  sourcePack  String?  @map("source_pack")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant         Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  versions       PayrollRuleSetVersion[]
+  payrollPeriods PayrollPeriod[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  /// Un jeu de règles par pays et par client
+  @@unique([tenantId, countryCode])
+  @@map("payroll_rule_sets")
+  @@schema("public")
+}
+
+/// Version datée d'un jeu de règles : entrées, constantes, barèmes et rubriques (JSON validé
+/// par @ghr/contracts puis @ghr/payroll-engine) ; immuable une fois publiée.
+model PayrollRuleSetVersion {
+  id                String                  @id @default(uuid(7)) @db.Uuid
+  tenantId          String                  @map("tenant_id") @db.Uuid
+  ruleSetId         String                  @map("rule_set_id") @db.Uuid
+  versionNumber     Int                     @map("version_number")
+  status            PayrollVersionStatus    @default(DRAFT)
+  effectiveFrom     DateTime                @map("effective_from") @db.Date
+  content           Json
+  /// Origine du contenu : pack (`MA@2025.1`) ou version copiée (`v1`)
+  source            String
+  validationStatus  PayrollValidationStatus @default(TO_VALIDATE) @map("validation_status")
+  notes             String?
+  /// Dernier auteur du CONTENU (séparation des tâches : il ne peut pas valider)
+  contentUpdatedBy  String?                 @map("content_updated_by") @db.Uuid
+  publishedAt       DateTime?               @map("published_at") @db.Timestamptz(6)
+  publishedBy       String?                 @map("published_by") @db.Uuid
+  validatedAt       DateTime?               @map("validated_at") @db.Timestamptz(6)
+  validatedBy       String?                 @map("validated_by") @db.Uuid
+  validationComment String?                 @map("validation_comment")
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?                 @map("created_by") @db.Uuid
+  updatedBy         String?                 @map("updated_by") @db.Uuid
+  version           Int                     @default(1)
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  ruleSet     PayrollRuleSet @relation(fields: [tenantId, ruleSetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_versions_rule_set")
+  payrollRuns PayrollRun[]
+
+  @@unique([tenantId, id])
+  @@unique([ruleSetId, versionNumber])
+  /// Un seul brouillon par jeu de règles
+  @@unique([ruleSetId], map: "ux_payroll_versions_one_draft", where: raw("status = 'DRAFT'"))
+  /// Une seule version publiée par date d'effet
+  @@unique([ruleSetId, effectiveFrom], map: "ux_payroll_versions_effective", where: raw("status = 'PUBLISHED'"))
+  @@index([tenantId, ruleSetId, status])
+  @@map("payroll_rule_set_versions")
+  @@schema("public")
+}
+
+/// Éléments de paie du dossier, datés par contrat de travail : salaire de base mensuel,
+/// personnes à charge, taux salarial de retraite complémentaire. Le salaire est une donnée C3
+/// (docs/05 §1.3) : chiffré au repos, lecture journalisée.
+model EmployeePayProfile {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  employmentId  String    @map("employment_id") @db.Uuid
+  validFrom     DateTime  @map("valid_from") @db.Date
+  validTo       DateTime? @map("valid_to") @db.Date
+  /// Salaire de base mensuel (C3) CHIFFRÉ (TenantDataCipher, contexte `pay-profile:<id>`)
+  baseSalaryEnc String    @map("base_salary_enc")
+  currency      String    @db.Char(3)
+  dependents    Int       @default(0) @db.SmallInt
+  /// Taux salarial CIMR (0,0600 = 6 %) ; 0 = non affilié
+  pensionRate   Decimal   @default(0) @map("pension_rate") @db.Decimal(6, 4)
+  reason        String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_pay_profiles_employment")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employmentId, validFrom])
+  @@map("employee_pay_profiles")
+  @@schema("public")
+}
+
+/// Élément de paie récurrent propre au collaborateur (prime de transport, de panier…) :
+/// montant mensuel CHIFFRÉ (C3), daté par contrat et par rubrique (sans chevauchement).
+model EmployeePayItem {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  employmentId String    @map("employment_id") @db.Uuid
+  /// Entrée RECURRING des règles de paie (ex. TRANSPORT_ALLOWANCE)
+  code         String
+  validFrom    DateTime  @map("valid_from") @db.Date
+  validTo      DateTime? @map("valid_to") @db.Date
+  /// TenantDataCipher, contexte `pay-item:<id>`
+  amountEnc    String    @map("amount_enc")
+  reason       String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_employee_pay_items_employment")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employmentId, code, validFrom])
+  @@map("employee_pay_items")
+  @@schema("public")
+}

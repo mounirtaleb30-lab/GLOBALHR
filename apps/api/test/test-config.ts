@@ -19,6 +19,15 @@ export function testConfig(overrides: Record<string, string> = {}) {
     ANTIVIRUS_MODE: 'disabled',
     // Imports : traités seulement par la suite dédiée (évite qu'une autre suite les prenne)
     IMPORTS_RUNNER_ENABLED: 'false',
+    // Paie : calculs traités seulement par la suite de paie
+    PAYROLL_RUNNER_ENABLED: 'false',
+    // E-mails : aucun envoi (liens d'activation renvoyés) sauf dans la suite des notifications
+    MAIL_TRANSPORT: 'disabled',
+    MAIL_RUNNER_ENABLED: 'false',
+    TIME_RUNNER_ENABLED: 'false',
+    TIME_PULL_ALLOW_PRIVATE: 'true',
+    RECRUITMENT_RUNNER_ENABLED: 'false',
+    NOTIFICATIONS_REMINDERS_ENABLED: 'false',
     ...overrides,
   });
 }

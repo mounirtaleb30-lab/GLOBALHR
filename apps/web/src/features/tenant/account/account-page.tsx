@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form-controls';
 import { RecoveryCodesStep, TotpCodeForm, TotpEnrollment } from '@/features/auth/mfa-steps';
 import { ConfirmDialog, PageHeader, useFormatDate } from '@/features/shared/ui';
+import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
 import { DelegationsAdminCard, DelegationsCard } from '@/features/workflow/delegations-card';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { accountApi, tenantKeys } from '../api';
@@ -254,6 +255,7 @@ export function AccountPage() {
       <MfaCard />
       <PasswordCard />
       <SessionsCard />
+      <NotificationPreferencesCard />
       <DelegationsCard />
       <DelegationsAdminCard />
     </div>

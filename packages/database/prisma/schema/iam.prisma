@@ -46,44 +46,57 @@ enum ScopeType {
 }
 
 model User {
-  id                String     @id @default(uuid(7)) @db.Uuid
-  tenantId          String     @map("tenant_id") @db.Uuid
-  email             String     @db.Citext
+  id                         String          @id @default(uuid(7)) @db.Uuid
+  tenantId                   String          @map("tenant_id") @db.Uuid
+  email                      String          @db.Citext
   /// Argon2id — NULL tant que l'invitation n'est pas acceptée (ou compte SSO)
-  passwordHash      String?    @map("password_hash")
-  displayName       String     @map("display_name")
-  status            UserStatus @default(INVITED)
-  locale            String?
-  timezone          String?
-  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
-  failedLoginCount  Int        @default(0) @map("failed_login_count")
-  lockedUntil       DateTime?  @map("locked_until") @db.Timestamptz(6)
-  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(6)
-  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(6)
+  passwordHash               String?         @map("password_hash")
+  displayName                String          @map("display_name")
+  status                     UserStatus      @default(INVITED)
+  locale                     String?
+  timezone                   String?
+  /// Thème de l'interface choisi par l'utilisateur (ADR-061)
+  themePreference            ThemePreference @default(SYSTEM) @map("theme_preference")
+  mfaEnabled                 Boolean         @default(false) @map("mfa_enabled")
+  failedLoginCount           Int             @default(0) @map("failed_login_count")
+  lockedUntil                DateTime?       @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt                DateTime?       @map("last_login_at") @db.Timestamptz(6)
+  passwordChangedAt          DateTime?       @map("password_changed_at") @db.Timestamptz(6)
+  /// Mot de passe provisoire fixé par un administrateur : à changer à la prochaine connexion
+  mustChangePassword         Boolean         @default(false) @map("must_change_password")
+  /// Fin de validité du mot de passe provisoire (NULL si aucun)
+  temporaryPasswordExpiresAt DateTime?       @map("temporary_password_expires_at") @db.Timestamptz(6)
   /// Secret TOTP chiffré (AES-256-GCM) — en attente tant que mfa_enabled_at est NULL
-  mfaSecretEnc      String?    @map("mfa_secret_enc")
-  mfaEnabledAt      DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
+  mfaSecretEnc               String?         @map("mfa_secret_enc")
+  mfaEnabledAt               DateTime?       @map("mfa_enabled_at") @db.Timestamptz(6)
   /// Dernier pas TOTP accepté (anti-rejeu)
-  mfaLastUsedStep   BigInt?    @map("mfa_last_used_step")
+  mfaLastUsedStep            BigInt?         @map("mfa_last_used_step")
   /// Valeurs des champs personnalisés (définitions : custom_fields) ; NULL = aucune
-  customAttributes  Json?      @map("custom_attributes")
-  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy         String?    @map("created_by") @db.Uuid
-  updatedBy         String?    @map("updated_by") @db.Uuid
-  version           Int        @default(1)
+  customAttributes           Json?           @map("custom_attributes")
+  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy                  String?         @map("created_by") @db.Uuid
+  updatedBy                  String?         @map("updated_by") @db.Uuid
+  version                    Int             @default(1)
 
-  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  roleAssignments     UserRoleAssignment[]
-  invitations         UserInvitation[]
-  sessions            UserSession[]
-  challenges          UserAuthChallenge[]
-  recoveryCodes       UserRecoveryCode[]
-  passwordHistory     PasswordHistory[]
-  employee            Employee?
-  delegationsGiven    Delegation[]         @relation("DelegationsGiven")
-  delegationsReceived Delegation[]         @relation("DelegationsReceived")
-  imports             ImportJob[]          @relation("ImportAuthor")
+  tenant               Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  roleAssignments      UserRoleAssignment[]
+  invitations          UserInvitation[]
+  sessions             UserSession[]
+  challenges           UserAuthChallenge[]
+  recoveryCodes        UserRecoveryCode[]
+  passwordHistory      PasswordHistory[]
+  employee             Employee?
+  delegationsGiven     Delegation[]             @relation("DelegationsGiven")
+  delegationsReceived  Delegation[]             @relation("DelegationsReceived")
+  imports              ImportJob[]              @relation("ImportAuthor")
+  notifications        Notification[]
+  notificationPrefs    NotificationPreference[]
+  emailMessages        EmailMessage[]
+  reviewsToConduct     Review[]
+  feedbackResponses    FeedbackRespondent[]
+  referredCandidates   Candidate[]              @relation("CandidateReferrer")
+  interviewEvaluations InterviewEvaluation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, email])

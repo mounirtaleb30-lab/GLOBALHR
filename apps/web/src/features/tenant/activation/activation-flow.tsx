@@ -70,9 +70,9 @@ export function ActivationFlow({ purpose = 'ACTIVATION' }: { purpose?: LinkPurpo
   }, [t, errorMessage, client]);
 
   return (
-    <div className="w-full max-w-md space-y-6 rounded-lg border bg-card p-6 shadow-sm sm:p-8">
+    <div className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-[var(--shadow-raised)] sm:p-8">
       <div className="space-y-2">
-        <span className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
           {state.kind === 'DONE' ? (
             <CheckCircle2 aria-hidden className="size-5" />
           ) : purpose === 'ACTIVATION' ? (

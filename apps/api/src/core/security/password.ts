@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { PASSWORD_MAX_LENGTH } from '@ghr/contracts';
 
@@ -94,4 +95,28 @@ export function passwordPolicyViolations({
     violations.push('password must not contain the account name');
   }
   return violations;
+}
+
+/** Sans caractères ambigus à la lecture ou à la dictée (0/O, 1/l/I) */
+const TEMPORARY_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Mot de passe provisoire à communiquer de vive voix ou sur papier (ADR-069) : groupes de
+ * quatre caractères séparés par des tirets, au moins 16 caractères tirés au hasard
+ * (≈ 92 bits) et jamais moins que la longueur minimale de la politique.
+ */
+export function generateTemporaryPassword(minLength: number, email?: string): string {
+  const random = (n: number) =>
+    Array.from({ length: n }, () => TEMPORARY_ALPHABET[randomInt(TEMPORARY_ALPHABET.length)]).join(
+      '',
+    );
+  // n groupes de 4 séparés par des tirets : 5n − 1 caractères
+  const groups = Math.max(4, Math.ceil((minLength + 1) / 5));
+  for (;;) {
+    const password =
+      5 * groups - 1 <= PASSWORD_MAX_LENGTH
+        ? Array.from({ length: groups }, () => random(4)).join('-')
+        : random(minLength); // politique extrême : sans séparateurs pour rester sous le maximum
+    if (passwordPolicyViolations({ password, email, minLength }).length === 0) return password;
+  }
 }

@@ -25,6 +25,7 @@ import { Field, Input, Select } from '@/components/ui/form-controls';
 import { PageHeader, useFormatDate, useLabel } from '@/features/shared/ui';
 import { iamApi, tenantKeys } from '@/features/tenant/api';
 import { useCan } from '@/features/tenant/session';
+import { useColorMode } from '@/lib/appearance';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { cn } from '@/lib/utils';
 import { employeeApi, employeeKeys } from '@/features/employee/api';
@@ -46,7 +47,7 @@ function UnitNode({ data }: NodeProps<Node<UnitNodeData>>) {
     <div
       className={cn(
         'w-[210px] rounded-lg border bg-card px-3 py-2 text-start shadow-sm',
-        data.selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+        data.selected ? 'border-primary ring-2 ring-link/30' : 'border-border',
       )}
     >
       <Handle type="target" position={Position.Top} className="!opacity-0" />
@@ -72,6 +73,7 @@ function OrgChart({
   onSelect: (id: string) => void;
 }) {
   const label = useLabel();
+  const colorMode = useColorMode();
   const { flowNodes, flowEdges } = useMemo(() => {
     const positions = layoutTree(nodes);
     const flowNodes: Node<UnitNodeData>[] = nodes.map((n) => ({
@@ -100,6 +102,7 @@ function OrgChart({
   return (
     <div className="h-[520px] rounded-lg border bg-card" dir="ltr">
       <ReactFlow
+        colorMode={colorMode}
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={NODE_TYPES}
@@ -177,7 +180,7 @@ function OrgTreeList({
                 onClick={() => onSelect(n.id)}
                 className={cn(
                   'rounded px-2 py-1 text-start text-sm hover:bg-muted',
-                  n.id === selected && 'bg-primary/10 font-medium text-primary',
+                  n.id === selected && 'bg-primary/10 font-medium text-link',
                 )}
               >
                 {label(n.labels, n.code)}

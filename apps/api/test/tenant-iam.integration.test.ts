@@ -187,6 +187,7 @@ describe('Séparation des tâches et dernier administrateur', () => {
         { roleId: auditor.id, validFrom: today(), scopes: [{ type: 'TENANT' }] },
       ],
       ['post', `${IAM}/users/${selfId}/reset-mfa`, undefined],
+      ['post', `${IAM}/users/${selfId}/temporary-password`, {}],
       ['post', `${IAM}/users/${selfId}/deactivate`, undefined],
     ] as const) {
       const res = await A.browser.send(method, path, body).expect(403);
@@ -533,6 +534,7 @@ describe('Isolation inter-tenant (ISO-05)', () => {
       ['post', `${IAM}/users/${victim.userId}/unlock`],
       ['post', `${IAM}/users/${victim.userId}/reset-mfa`],
       ['post', `${IAM}/users/${victim.userId}/password-reset`],
+      ['post', `${IAM}/users/${victim.userId}/temporary-password`, {}],
       ['post', `${IAM}/users/${victim.userId}/sessions/revoke`],
       ['post', `${IAM}/users/${victim.userId}/invitation`],
       ['delete', `${IAM}/users/${victim.userId}/invitation`],

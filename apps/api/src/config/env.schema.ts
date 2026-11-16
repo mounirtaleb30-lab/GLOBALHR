@@ -95,8 +95,72 @@ export const apiEnvSchema = z
     IMPORTS_SIMULATION_TIMEOUT_MS: z.coerce.number().int().min(10_000).default(900_000),
     /** Conservation des valeurs importées (minimisation : effacées ensuite) */
     IMPORTS_ROW_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+
+    // --- Paie : calculs par lots (ADR-063) ------------------------------------
+    /** Traitement des calculs de paie par cette instance (file d'attente PostgreSQL) */
+    PAYROLL_RUNNER_ENABLED: envBoolean(true),
+    /** Recherche des calculs à reprendre (redémarrage, autre instance) */
+    PAYROLL_SWEEP_INTERVAL_MS: z.coerce.number().int().min(200).default(30_000),
+
+    // --- Notifications et e-mails (ADR-066) ------------------------------------
+    /**
+     * `smtp` : envoi par le serveur SMTP configuré ; `file` : e-mails écrits en fichiers .eml
+     * dans MAIL_FILE_DIR (développement, aucune installation) ; `disabled` : aucun e-mail
+     * (notifications dans l'application seulement ; liens d'activation à transmettre).
+     * Par défaut : `file` en développement, `disabled` sinon.
+     */
+    MAIL_TRANSPORT: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.enum(['smtp', 'file', 'disabled']).optional(),
+    ),
+    /** Dossier des fichiers .eml (relatif à la racine du dépôt) */
+    MAIL_FILE_DIR: z.string().min(1).default('.mail'),
+    MAIL_FROM: z.email().default('no-reply@localhost.localdomain'),
+    /** Nom d'expéditeur par défaut (le nom du client le remplace dans ses e-mails) */
+    MAIL_FROM_NAME: z.string().min(1).max(100).default('GLOBAL HR PLATFORM'),
+    MAIL_SMTP_HOST: z.string().default(''),
+    MAIL_SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+    /** true : TLS dès la connexion (port 465) ; false : STARTTLS (port 587) */
+    MAIL_SMTP_SECURE: envBoolean(false),
+    /** STARTTLS obligatoire (refus d'un envoi en clair) */
+    MAIL_SMTP_REQUIRE_TLS: envBoolean(true),
+    MAIL_SMTP_USER: z.string().default(''),
+    MAIL_SMTP_PASSWORD: z.string().default(''),
+    /** Envoi des e-mails par cette instance (file d'attente PostgreSQL) */
+    MAIL_RUNNER_ENABLED: envBoolean(true),
+    MAIL_POLL_INTERVAL_MS: z.coerce.number().int().min(200).default(10_000),
+    /** Tentatives avant abandon (e-mail marqué « échec » au journal) */
+    MAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+    /** Conservation du journal des envois (métadonnées) */
+    MAIL_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+    /** Temps et présences (ADR-071) : interrogation des connecteurs et calcul quotidien */
+    TIME_RUNNER_ENABLED: envBoolean(true),
+    TIME_RUNNER_INTERVAL_MS: z.coerce.number().int().min(1000).default(60_000),
+    /** Autorise l'interrogation en HTTP et vers des réseaux internes (tests, poste local) */
+    TIME_PULL_ALLOW_PRIVATE: envBoolean(false),
+    /** Recrutement (ADR-072) : anonymisation quotidienne des candidats arrivés à échéance */
+    RECRUITMENT_RUNNER_ENABLED: envBoolean(true),
+    /** Conservation des notifications dans l'application */
+    NOTIFICATIONS_RETENTION_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
+    /** Relances des validations par cette instance */
+    NOTIFICATIONS_REMINDERS_ENABLED: envBoolean(true),
+    NOTIFICATIONS_REMINDER_INTERVAL_MS: z.coerce.number().int().min(1000).default(3_600_000),
   })
   .superRefine((env, ctx) => {
+    if (env.MAIL_TRANSPORT === 'smtp' && !env.MAIL_SMTP_HOST) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_SMTP_HOST'],
+        message: 'MAIL_SMTP_HOST is required when MAIL_TRANSPORT=smtp',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'file') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_TRANSPORT'],
+        message: 'e-mails cannot be written to files in production',
+      });
+    }
     if (env.NODE_ENV === 'production' && env.ANTIVIRUS_MODE === 'disabled') {
       ctx.addIssue({
         code: 'custom',

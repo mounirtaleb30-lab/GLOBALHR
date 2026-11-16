@@ -77,11 +77,14 @@ export class Browser {
   binary(
     method: 'get' | 'post' | 'put',
     path: string,
-    content?: Buffer,
+    content?: Buffer | string,
     headers: Record<string, string> = {},
   ): Promise<request.Response> & { expect(status: number): Promise<request.Response> } {
     let req = request(this.app.getHttpServer())[method](path).set('Cookie', this.cookieHeader());
-    const csrf = this.jar.get(TENANT_COOKIES.csrf);
+    // Jeton anti-CSRF de l'espace visé, comme send()
+    const csrf = this.jar.get(
+      path.startsWith('/api/v1/platform/') ? PLATFORM_COOKIES.csrf : TENANT_COOKIES.csrf,
+    );
     if (method !== 'get' && csrf) req = req.set(CSRF_HEADER, csrf);
     for (const [k, v] of Object.entries(headers)) req = req.set(k, v);
     req = req.buffer(true).parse((res, callback) => {
@@ -89,7 +92,11 @@ export class Browser {
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => callback(null, Buffer.concat(chunks)));
     });
-    const sent = content ? req.set('Content-Type', 'application/octet-stream').send(content) : req;
+    // Type explicite (ex. JSON) conservé ; sinon : fichier brut
+    const typed = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
+    const sent = content
+      ? (typed ? req : req.set('Content-Type', 'application/octet-stream')).send(content)
+      : req;
     return this.expectable(
       method,
       path,

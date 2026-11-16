@@ -573,7 +573,7 @@ Validez-vous l'incrément 6.6 ? Si oui, l'incrément 6.7 complète les congés :
 
 ## Incrément 6.7 — Congés et absences, suite (T5-10)
 
-> Date : 2026-11-08 — Statut : **soumis à validation**.
+> Date : 2026-11-08 — Statut : **validé** (2026-11-09, avec le complément libre-service).
 
 ### 1. Synthèse
 
@@ -664,6 +664,1340 @@ Toutes les vérifications passent : lint, typecheck, dépendances et formatage. 
    - pour les demandes d'annulation, publiez un workflow sur l'objet « Annulation d'une absence validée ».
 4. Rappels : changer le mot de passe `avnadmin` ; installer MinIO pour les documents (6.4).
 
+### 7 bis. Complément après vos tests : libre-service du collaborateur (ADR-060)
+
+**Constat** : un collaborateur dont le compte est relié à son dossier n'avait aucun droit sans attribution manuelle du rôle « Collaborateur » ; il ne voyait donc pas le menu « Congés ». Pour la même raison, un manager ne pouvait pas demander ses propres congés.
+
+**Correction** (option choisie : attribution automatique) :
+- Relier un compte à un dossier lui attribue automatiquement le rôle « Collaborateur », limité à **soi-même**. Il peut consulter son dossier, demander et suivre ses congés.
+- L'attribution est **réelle** : visible avec un badge « Automatique » dans les rôles de l'utilisateur, **auditée** et **révocable**.
+- Un retrait manuel est respecté tant que le lien ne change pas. Délier ou déplacer le lien retire la seule attribution automatique, jamais une attribution manuelle.
+- **Reprise unique** des comptes déjà reliés, auditée en SYSTEM et enregistrée pour ne jamais être rejouée.
+- Sur Aiven, la reprise a traité tamine@axa.ma et manager@axa.ma. Le journal d'audit est vérifié sans anomalie.
+
+**Tests** : 2 nouveaux tests d'intégration (liaison, droits effectifs, limite à soi-même, audit, pas de doublon, retrait respecté, déliaison, attribution manuelle intacte, déplacement du lien) et 2 nouveaux tests de base (privilèges, reprise exécutée une seule fois).
+
+Le test des périmètres retire désormais l'attribution automatique, pour mesurer le seul périmètre testé. Un aléa de connexion SuperAdmin (code à usage unique) a fait échouer une fois un fichier de test ; il passe à la relance, sans modification.
+
+**Total : 588 tests verts** (264 unitaires, 291 d'intégration, 33 E2E).
+
 ### 8. Décision attendue
 
 Validez-vous l'incrément 6.7 ? Il clôt le module Congés et absences (T5-10). D'après le backlog (docs/09), les exigences P0 restantes de la Phase 6 sont la **Paie** (T5-15, avec le pack Maroc T5-17, jalon J5) ; viennent ensuite, en P1, le recrutement (T5-11), la formation (T5-12), la performance (T5-13), les talents (T5-14), la paie avancée (T5-16) et le temps (T5-18). Je vous proposerai le découpage de la paie avant de commencer.
+---
+
+## Incrément 6.8 — Refonte visuelle et identité des clients (transverse)
+
+> Date : 2026-11-09 — Statut : **validé** (2026-11-09). Demandé avant la suite du plan (« revoir le style… avec possibilité de modifier le logo de chaque tenant ») ; choix : style clair et aéré, logo + couleur principale, gestion par l'administrateur du client et par le SuperAdmin, mode sombre au choix (ADR-061).
+
+### 1. Synthèse
+
+L'interface a été redessinée :
+- **Menu latéral** organisé en rubriques (Ressources humaines, Administration), avec le logo du client, l'élément actif mis en évidence et l'utilisateur en pied de menu.
+- **Composants** modernisés : cartes arrondies, champs plus lisibles, dialogues, tableaux.
+- **Police Inter**, avec Noto Sans Arabic pour l'arabe, embarquées sans appel externe.
+- **Pages de connexion** en deux panneaux, aux couleurs du client.
+- **Accueil** avec des indicateurs réels : tâches à traiter, congés disponibles.
+
+Chaque client a son **identité visuelle**, modifiable par son administrateur (nouvelle page « Identité visuelle ») ou par le SuperAdmin (onglet de la fiche tenant) :
+- **logo** : PNG ou JPEG, contrôlé puis ré-encodé ;
+- **couleur principale** : appliquée aux boutons, à l'élément actif et aux liens, ainsi qu'à la page de connexion du client.
+
+Chaque utilisateur choisit son **thème** (clair, sombre ou comme le système), mémorisé dans son compte. Il est appliqué dès l'affichage de la page, sans flash.
+
+**598 tests automatisés** sont verts (588 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Système visuel** | Jetons de couleur clair / sombre (aucune couleur en dur dans les composants) ; accent séparé en « fond » et « texte » ; cartes, champs, boutons, badges, dialogues, onglets, tableaux, en-têtes de page | Unitaires + E2E (captures relues) |
+| **Thème** | Clair / sombre / système, enregistré dans le compte (client et SuperAdmin), posé au rendu serveur depuis un cookie (aucun script, politique de sécurité inchangée) ; graphe d'organisation et concepteur de workflow suivent le thème | Intégration + E2E (couleur de fond réellement rendue) |
+| **Couleur du client** | Palette dérivée : texte sur l'accent et accent utilisé comme texte toujours à 4,5:1 au moins, en clair comme en sombre (test sur 216 couleurs) ; aperçu clair / sombre avec les contrastes réels | Unitaires + E2E |
+| **Logo du client** | PNG ou JPEG réel, 2 Mo au plus, ré-encodé en PNG (512 px, transparence conservée) ; affiché dans le menu et sur la page de connexion ; remplacé par un monogramme à défaut | Intégration + E2E |
+| **Page de connexion** | Logo et couleur de l'espace (identifiant dans l'adresse ou dernier espace utilisé) | Intégration + E2E |
+| **SuperAdmin** | Onglet « Identité visuelle » de la fiche tenant (lecture pour le support, modification pour le SuperAdmin) | Intégration |
+| **Accueil** | Indicateurs réels (tâches en attente, congés disponibles de l'année), accès rapides, liste des droits repliable | E2E |
+| **Notifications** | Déplacées en bas de l'écran et adaptées au thème | E2E |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Fichier du logo | Type réel contrôlé (signature) ; ré-encodé à partir des seuls pixels (métadonnées et contenus cachés supprimés) ; taille bornée en base (CHECK) ; servi en type fixe, `nosniff`, CSP `sandbox` |
+| Couleur | Format `#rrggbb` contrôlé (API et base) : aucune injection CSS possible |
+| Droits | Nouveau droit « Modifier l'identité visuelle » (administrateur du client) ; lecture par tout utilisateur de l'espace ; SuperAdmin : modification réservée au rôle SUPERADMIN |
+| Page de connexion | Identité d'un client ACTIF seulement ; un identifiant inconnu ou suspendu donne la même réponse qu'un client sans identité (pas de moyen de tester l'existence d'un espace) |
+| Base de données | Table sous RLS forcée ; droits de `ghr_platform` limités à cette table et à la colonne de thème |
+| Journal | Modifications auditées ; par le SuperAdmin : journal de la plateforme ET journal du client |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 109 | 163 (+4 : identité visuelle et droits, page de connexion, SuperAdmin et audit, thème) | — |
+| `@ghr/contracts` | 30 (+5 : contraste, palette, format de couleur) | — | — |
+| `@ghr/database` | 29 | 124 | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 61 | — | — |
+| `@ghr/e2e` | — | — | 34 (+1 : couleur appliquée, logo dans le menu, mode sombre réellement rendu et retenu, page de connexion aux couleurs de l'espace) |
+| **Total** | **269** | **295** | **34** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 173 chemins (+8).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| **Mode sombre inopérant** | Détecté par la relecture des captures, pas par les tests : l'attribut « sombre » était posé, mais les couleurs sombres, placées dans une couche CSS, perdaient face aux couleurs claires | Couleurs sombres hors couche ; le test E2E contrôle maintenant la couleur de fond réellement affichée |
+| **Notifications gênantes** | En haut à droite, elles couvraient les boutons des en-têtes ; leur survol suspend leur disparition (un test bloquait derrière) | Notifications en bas de l'écran |
+| Contraste des tons moyens | Le test des 216 couleurs a montré qu'un ton moyen (ex. #6666ff) n'atteignait 4,5:1 ni avec le blanc ni avec le gris foncé | Fond assombri juste assez pour un texte blanc |
+| Flash de couleur | Au rechargement, la couleur de la plateforme s'affichait avant celle du client | Dernière identité connue appliquée dès l'affichage (confort local ; le serveur reste la référence) |
+| Ergonomie | Nom de l'utilisateur tronqué en pied de menu ; texte d'indicateur coupé | Bouton de déconnexion en icône (nom accessible conservé) ; texte sur deux lignes |
+| Outil de test | L'envoi de fichiers des tests n'utilisait que le jeton anti-CSRF de l'espace client | Jeton de l'espace visé, comme les autres requêtes |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Logo SVG non accepté (contenu actif possible ; conversion qui exigerait un moteur de rendu) : exporter en PNG | Selon besoin |
+| Icône d'onglet (favicon) par client non traitée | Selon besoin |
+| La page « Identité visuelle » n'apparaît pas dans un menu personnalisé enregistré avant sa création (comme toute nouvelle page) : l'ajouter dans Paramétrage → Menu | — |
+| Pages internes non redessinées une à une : elles héritent du nouveau système (couleurs, composants, thème), sans retouche de leur mise en page | Au fil des modules |
+
+### 7. À faire de votre côté
+
+1. Votre `pnpm dev` a déjà appliqué la migration sur Aiven (synchronisation automatique). Rechargez le navigateur.
+2. Essayez :
+   - le **thème** (soleil, lune, écran) dans la barre du haut ;
+   - **Administration → Identité visuelle** : votre logo et votre couleur, avec l'aperçu clair et sombre ;
+   - la **page de connexion** de votre espace (déconnexion) ;
+   - côté SuperAdmin, l'onglet **Identité visuelle** d'un tenant.
+3. Si votre espace a un menu personnalisé, ajoutez-y la page « Identité visuelle ».
+
+### 8. Décision attendue
+
+Validez-vous la refonte (6.8) et l'incrément 6.7 (congés, libre-service) ? Je vous proposerai ensuite le découpage de la **Paie** (T5-15, pack Maroc T5-17).
+
+---
+
+## Incrément 6.9 — Paie, socle (T5-15 / T5-17)
+
+> Date : 2026-11-09 — Statut : **validé** (2026-11-09). Choix : découpage « socle d'abord », pack Maroc « pré-rempli, à valider », validation des règles par « un expert paie » (ADR-062).
+
+### 1. Synthèse
+
+La paie repose désormais sur un **moteur de calcul pur** (`@ghr/payroll-engine`) qui ne contient **aucune règle légale**. Les règles sont des **données versionnées** :
+- rubriques ;
+- taux et plafonds ;
+- barèmes ;
+- formules.
+
+Elles sont installées chez chaque client depuis un **pack pays**, puis versionnées chez lui.
+
+- **Pack Maroc `MA@2025.1`** : CNSS, AMO, allocations familiales, formation professionnelle, CIMR, frais professionnels, barème IR mensuel, charges de famille, ancienneté, heures supplémentaires, absences, avantages en nature, avance. Il est livré **« à valider »**, avec ses références légales.
+- **Cycle d'une version** : brouillon → publication (contrôle complet par le moteur) → version **immuable** → **validation par un expert paie**. L'expert doit être une personne distincte de celle qui a publié et de celle qui a modifié le contenu. Une version non validée sert aux simulations (avec avertissement), jamais à une paie réelle.
+- **Éléments de paie du dossier**, datés par contrat : salaire de base (donnée C3, **chiffré**), personnes à charge, taux CIMR.
+- **Simulation d'un bulletin**, depuis un dossier ou en saisie libre, **expliquée ligne à ligne** (assiette, plafond, tranche de barème, taux, détail de chaque sous-calcul). Rien n'est enregistré.
+- **Dossier de validation pour l'expert** : `docs/payroll/cas-tests-maroc.md`. Il contient la liste des paramètres à cocher, 5 cas calculés pas à pas (les mêmes que les tests automatisés) et 9 points à trancher.
+
+**637 tests automatisés** sont verts (598 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Moteur de paie** | Rubriques (gain, avantage en nature, cotisation, impôt, retenue, information) ; condition, assiette plafonnée, barème progressif ou table de valeurs, taux salarial / patronal, montant ; agrégats (brut, brut imposable, brut soumis, net à payer, coût employeur) ; ordre de calcul déduit des dépendances, cycles détectés avec leur chemin ; arrondi au centime par ligne ; échec explicite plutôt qu'un 0 implicite | 22 unitaires, dont 5 cas de référence calculés à la main |
+| **Pack Maroc** | Données seulement, références légales sur chaque taux, barème et rubrique ; installé en brouillon « à valider » | Unitaires + intégration + E2E |
+| **Versions de règles** | Brouillon unique, verrouillage optimiste, publication contrôlée, effet au 1er du mois, version de même date remplacée (l'ancienne est conservée) | Intégration |
+| **Validation par un expert** | Droit dédié, attestation écrite, ré-authentification ; séparation des tâches vérifiée par l'API ET par la base | Intégration + E2E |
+| **Éléments de paie** | Situations datées par contrat (la nouvelle clôt la précédente ; seule la dernière se corrige) ; salaire chiffré ; affichage sur la fiche après authentification récente | Intégration + E2E |
+| **Simulation** | Entrées du dossier fournies par la plateforme (salaire, ancienneté révolue en fin de mois, personnes à charge, CIMR) et non modifiables ; variables du mois saisies ; avertissements (non validée, brouillon, pas en vigueur pour le mois) | Intégration + E2E |
+| **Écrans** | Paie → Règles de paie (packs, versions, rubriques, constantes, barèmes, données d'entrée, édition du brouillon, anomalies traduites) ; Paie → Simulation (bulletin par sections, totaux, explication dépliable) ; fiche collaborateur → Éléments de paie ; français, anglais, arabe | E2E |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Salaire (C3) | Chiffré au repos (clé du client, contexte lié à la ligne). Lecture : droit « lecture restreinte » sur le dossier et authentification récente, journalisée. Le montant n'est jamais écrit dans le journal d'audit. |
+| Simulation d'un dossier | Exige le droit de simulation ET la lecture restreinte du dossier, chacun dans son périmètre ; chaque simulation est journalisée. Un dossier hors périmètre répond « introuvable ». |
+| Immuabilité | Trigger en base : le contenu d'une version publiée ne peut être modifié, même par un compte d'administration ; seuls la validation et le retrait sont permis. |
+| Séparation des tâches | Contrainte CHECK en base, en plus de l'API : le validateur n'est ni le publieur ni le dernier auteur du contenu. Vérifié directement en base. |
+| Cohérence | Situations de paie sans chevauchement (contrainte d'exclusion) ; écritures sérialisées par contrat. |
+| Licence et isolation | Module « payroll » exigé (refus `MODULE_DISABLED`) ; RLS forcée sur les 3 tables ; aucune donnée d'un autre client visible. |
+| Moindre privilège | Le worker n'a aucun droit sur les tables de paie (le calcul par lots arrive en 6.10) ; un jeu de règles n'est jamais supprimé. |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/payroll-engine` (nouveau) | 22 | — | — |
+| `@ghr/api` | 115 (+6 : cohérence contrat ↔ moteur, dates de paie, cache) | 173 (+10 : règles, séparation des tâches, éléments de paie, simulation, licence et isolation) | — |
+| `@ghr/contracts` | 30 | — | — |
+| `@ghr/database` | 29 | 124 | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 61 | — | — |
+| `@ghr/e2e` | — | — | 35 (+1 : installation, publication, refus de l'auto-validation, éléments de paie chiffrés, simulation depuis le dossier et explication) |
+| **Total** | **297** | **305** | **35** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 183 chemins (+10).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| **Erreur de calcul manuel** | Dans le cas de référence n° 1, mon calcul à la main du net imposable était faux de 0,80 (soustraction erronée) ; le moteur avait raison | Cas recalculé et vérifié ; c'est précisément le rôle des cas de référence. Le dossier pour l'expert reprend les valeurs corrigées. |
+| **Classification du salaire** | J'avais d'abord prévu le salaire en C2 ; docs/05 le classe C3 (chiffré, lecture journalisée) | Colonne chiffrée, migration réécrite avant toute application sur Aiven |
+| Test du menu | Le test utilisait « payroll » comme exemple de page inexistante | Exemple remplacé ; la page Paie figure dans le menu standard |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Paie réelle : périodes, variables saisies par période, calcul par lots dans le worker, validation et clôture (séparation préparateur / valideur), cumuls | **6.10** |
+| Bulletins PDF, virements, export comptable, déclarations CNSS | **6.11** |
+| Proratisation des entrées / sorties en cours de mois, contrôle du SMIG, régularisation annuelle de l'IR, indemnités exonérées | 6.10 / paramétrage par l'expert |
+| Règles stockées en document JSON par version (et non une table par rubrique comme dans docs/06 §3.10) : même choix que les workflows (ADR-049) | ADR-062 |
+| Le pack doit être **validé par un expert** et la **loi de finances 2026** vérifiée avant toute paie réelle | Votre expert paie |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et le catalogue des droits synchronisé (rôles Responsable paie et Gestionnaire paie complétés). Si votre `pnpm dev` tourne, redémarrez-le pour charger le nouveau module de l'API.
+2. Dans la console SuperAdmin, **activez le module « Paie »** pour votre tenant. Il exige les modules « Contrats » et « Congés ».
+3. Essayez :
+   - **Paie → Installer** le pack Maroc, parcourez les onglets puis **Publier** ;
+   - sur une fiche collaborateur, **Éléments de paie → Nouvelle situation** ;
+   - **Paie → Simulation** : depuis ce dossier, puis en saisie libre avec les cas du document.
+4. Transmettez `docs/payroll/cas-tests-maroc.md` à votre **expert paie**. Donnez-lui un compte avec le droit « Valider les règles de paie » (rôle Responsable paie ou rôle personnalisé). C'est lui qui valide, pas la personne qui publie.
+
+### 8. Décision attendue
+
+Validez-vous le socle de paie (6.9) ? Je proposerai ensuite l'incrément **6.10**, la paie réelle : périodes, variables, calcul par lots dans le worker, validation et clôture, cumuls.
+
+---
+
+## Incrément 6.10 — Paie réelle : périodes, calcul par lots, clôture (T5-15)
+
+> Date : 2026-11-10 — Statut : **validé** (2026-11-11, avec les compléments § 7 bis à 7 quinquies). Choix : calcul par lots **dans l'API** (les clés de chiffrement n'en sortent pas), absences non payées **reprises automatiquement** du module Congés, **prorata** des entrées / sorties en cours de mois (ADR-063).
+
+### 1. Synthèse
+
+La paie d'un mois se prépare et se clôture désormais dans l'application.
+
+- **Périodes de paie** : une par société et par mois. Les règles appliquées sont celles du pays de la société, en vigueur pour le mois.
+- **Variables du mois** (heures supplémentaires, primes, avances…) : chiffrées en base. Seules les variables prévues par les règles sont acceptées.
+- **Calcul par lots**, en arrière-plan, suivi en direct à l'écran. Un calcul interrompu reprend sans refaire ce qui est fait. Un salarié en erreur (par exemple sans salaire au dossier) n'arrête pas les autres.
+- **Données reprises automatiquement** :
+  - du dossier : salaire, personnes à charge, ancienneté, jours sous contrat (prorata) ;
+  - du module Congés : absences non payées validées.
+
+  Chaque bulletin indique l'**origine** de chaque donnée.
+- **Calcul « à refaire »** : la période le signale dès qu'une variable, un élément de paie ou une absence du mois a changé depuis le dernier calcul.
+- **Clôture** : elle exige un dernier calcul complet, sans erreur et à jour, sur des règles **validées par l'expert paie**, faite par une **autre personne** que celle qui a lancé le calcul. Une période clôturée devient immuable. Les **cumuls annuels** sont alimentés à la clôture, une seule fois par période.
+- **Pack Maroc 2025.2** : prorata et congés. **« Mettre à jour depuis le pack »** crée un brouillon à publier puis à faire valider (pour un client qui avait installé la version 2025.1).
+
+**644 tests automatisés** sont verts (637 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Périodes** | Création par société et par mois (périmètre tenant, pays ou société) ; refus si aucune règle n'est installée pour le pays ; une seule période par société et par mois | Intégration + E2E |
+| **Variables du mois** | Saisie par contrat, contrôle du type, effacement ; valeurs chiffrées ; montants jamais écrits dans le journal d'audit | Intégration |
+| **Calcul par lots** | File d'attente en base, sous bail, reprise après arrêt ; un seul calcul actif par période ; version des règles figée au lancement ; droits du demandeur revérifiés au traitement ; erreurs par contrat | Intégration + E2E |
+| **Prorata et congés** | Jours calendaires du mois et sous contrat ; jours de congé non payé validés ; pack 2025.2 (cas de référence n° 6) | Unitaires + intégration |
+| **Résultats** | Bulletins chiffrés, lisibles avec la lecture restreinte du dossier et une authentification récente, journalisés ; totaux par salarié et pour la période ; bulletin détaillé avec origine des données | Intégration + E2E |
+| **Clôture** | Règles validées, calcul à jour sans erreur, séparation préparateur / valideur ; période clôturée immuable ; cumuls annuels | Intégration |
+| **Mise à jour du pack** | Indication « mise à jour disponible » et brouillon depuis la dernière version du pack | Intégration |
+| **Droits** | Nouveaux droits « Préparer la paie » et « Valider et clôturer une période » (Responsable paie : les deux ; Gestionnaire paie : préparer) | Intégration |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Données C3 | Variables, bulletins et cumuls chiffrés au repos (clé du client, contexte lié à la ligne) ; montants visibles seulement avec la lecture restreinte du dossier ; consultations journalisées |
+| Clés | Le calcul se fait dans l'API : le service d'arrière-plan (worker) n'a aucun accès aux tables de paie ni aux clés |
+| Séparation des tâches | Clôture refusée à la personne qui a lancé le calcul, par l'API **et** par un trigger en base |
+| Immuabilité | Période clôturée : ses variables, calculs et sa propre ligne ne peuvent plus changer (triggers) ; résultats en ajout seul ; périodes, calculs et cumuls jamais supprimés |
+| Idempotence | Un bulletin par contrat et par calcul (contrainte unique) : une reprise ne calcule jamais deux fois |
+| Périmètre | Une période n'est visible que dans le périmètre (tenant, pays, société) de la permission ; un autre client ne la voit pas |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/payroll-engine` | 23 (+1 : cas n° 6, prorata et congé non payé) | — | — |
+| `@ghr/api` | 115 | 179 (+6 : périodes, variables, calcul et erreurs, prorata et congés, clôture et cumuls, fraîcheur, droits, isolation ; tests 6.9 complétés) | — |
+| `@ghr/contracts` | 30 | — | — |
+| `@ghr/database` | 29 | 124 | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 61 | — | — |
+| `@ghr/e2e` | — | — | 35 (scénario paie complété : période, calcul en arrière-plan, montants, bulletin) |
+| **Total** | **298** | **311** | **35** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 192 chemins (+9).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Index partiel | PostgreSQL réécrit la condition `IN (…)` d'un index partiel ; Prisma y voyait une différence permanente avec le schéma | Condition écrite sous une forme stable ; différence base / schéma vérifiée vide (local et Aiven) |
+| Tests | 3 tests mal conçus de ma part (contrôles dans le mauvais ordre, périmètre sur une société inexistante, onglet par défaut de la page Paie) | Tests corrigés ; le comportement de l'application était correct |
+| Mise à jour du pack | Le passage à 2025.2 laissait sans moyen de mise à jour un client ayant installé 2025.1 | « Mettre à jour depuis le pack » (brouillon à publier et faire valider) |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Bulletins PDF, virements, export comptable, déclarations CNSS | **6.11** |
+| Affichage des cumuls annuels sur la fiche (lisibles par l'API) | 6.11 |
+| Réouverture d'une période clôturée, rappels sur périodes clôturées | À concevoir |
+| Un très gros calcul (plusieurs milliers de contrats) occupe l'instance d'API qui le prend | Dimensionnement à surveiller |
+| Points d'expert ajoutés au dossier : base du prorata, plafond CNSS non proratisé, décompte des congés non payés | Votre expert paie |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et les droits synchronisés. **Redémarrez** votre `pnpm dev` pour charger le nouveau code de l'API.
+2. Si vous aviez installé le pack 2025.1 : **Paie → Règles de paie → Mettre à jour depuis le pack 2025.2**, puis publiez le brouillon.
+3. Essayez :
+   - **Paie → Périodes de paie → Nouvelle période** ;
+   - saisissez des variables, puis **Calculer la paie** ;
+   - **Afficher les montants**, puis un **Bulletin**.
+4. Pour **clôturer**, il faut deux conditions :
+   - la version des règles doit être **validée par un expert paie** ;
+   - la clôture doit être faite par un **autre compte** (droit « Valider et clôturer une période ») que celui qui a lancé le calcul.
+5. Le dossier de l'expert (`docs/payroll/cas-tests-maroc.md`) contient maintenant 6 cas et 12 points à trancher.
+
+### 8. Décision attendue
+
+Validez-vous la paie réelle (6.10), avec son complément (7 bis ci-dessous) ? Je proposerai ensuite l'incrément **6.11** : bulletins PDF, virements bancaires, export comptable, déclarations CNSS, et affichage des cumuls.
+
+### 7 bis. Complément après vos remarques : primes propres au collaborateur, rubriques activables
+
+Demandé le 2026-11-10, avant validation. Vos choix :
+- activation et désactivation **par version datée** (brouillon → publication → validation par l'expert) ;
+- primes courantes **pré-remplies** dans le pack Maroc.
+
+| Demande | Réalisation |
+|---|---|
+| **Primes propres à chaque collaborateur** (transport, panier, déplacement…) | Fiche collaborateur → Éléments de paie → **Éléments récurrents** : montant mensuel daté par rubrique (ajout, arrêt, correction de la dernière valeur), chiffré (C3), lecture journalisée ; repris par chaque simulation et calcul (origine « fiche ») ; le calcul est signalé « à refaire » si un élément change |
+| **Pack Maroc 2025.3** | Prime de transport, prime de panier, indemnité de déplacement, prime de représentation : montant au prorata des jours sous contrat ; part exonérée jusqu'au plafond (**à valider** : 500 / mois ; 34,20 / jour ; déplacement 0 par prudence ; représentation 10 % du salaire de base) ; excédent imposable et soumis. Cas de référence n° 7 (net 9 587,10, calculé à la main et testé) |
+| **Créer une rubrique** | **Assistant** sans formule : montant propre à chaque collaborateur (saisi sur sa fiche, au prorata ou non) ou montant saisi chaque mois ; nature, imposable, soumis ; la rubrique et sa donnée d'entrée sont ajoutées au brouillon. L'éditeur avancé (formules) reste disponible |
+| **Activer / désactiver une rubrique** | Interrupteur par rubrique dans le brouillon ; rubrique désactivée : non calculée, vaut 0, reste citable par les autres formules ; listée « désactivée » sur le bulletin. Prise d'effet à la date de la version, après publication et validation (jamais de modification d'une version validée) |
+
+Tests : moteur 25 (+2 : cas n° 7, rubrique désactivée), API intégration 181 (+2 : éléments récurrents repris par le calcul ; rubrique créée et rubrique désactivée par une version datée), E2E 35 (scénario paie complété : assistant, désactivation, prime de transport sur la fiche). **Total : 648 tests verts** (300 unitaires, 313 intégration, 35 E2E). OpenAPI : 195 chemins (+3). Migration `20261110120000_employee_pay_items` appliquée sur Aiven (synchronisation automatique de votre `pnpm dev`) ; lint, typecheck, dépendances et formatage passent.
+
+À faire de votre côté :
+1. Redémarrez votre `pnpm dev`.
+2. **Paie → Règles de paie → Mettre à jour depuis le pack 2025.3** (si vous aviez installé une version antérieure), puis publiez.
+3. Sur une fiche : **Éléments de paie → Afficher → Éléments récurrents → Ajouter un élément**.
+4. Pour une nouvelle rubrique : **Nouvelle version**, puis **Nouvelle rubrique (assistant)** ou interrupteur **Active / Désactivée**, **Enregistrer**, **Publier**, et faites valider par l'expert.
+5. Le dossier de l'expert contient maintenant 7 cas et 14 points à trancher (dont les plafonds d'exonération des primes).
+
+### 7 ter. Corrections après vos tests sur le tenant AXA (rôles système, périmètres)
+
+Vos tests (2026-11-10) n'étaient pas fiables, et l'inspection des données réelles (lecture seule) l'explique : mes tests utilisaient l'administrateur ou des rôles sur tout le tenant, jamais les rôles système « Responsable paie » et « Gestionnaire paie » limités à un pays ou une société.
+
+| Constat sur vos données | Correction |
+|---|---|
+| Le collaborateur aux rôles Responsable et Gestionnaire paie (périmètre pays CI, société AAI) n'avait **aucun accès aux règles de paie**, accordé seulement avec un périmètre tenant : il ne pouvait ni les lire (saisie des variables impossible) ni les valider. Seul l'administrateur, qui les avait publiées, aurait pu valider : **la clôture était impossible** | Droits sur les règles **par pays** : périmètre tenant, pays, ou société / établissement / unité (le pays de leur société). Listes, versions, installation, publication, validation filtrées ; l'écran n'affiche que les actions permises pour le pays |
+| Ce collaborateur a **saisi son propre salaire** (élément de paie de son propre dossier) | **Séparation des tâches** : personne ne saisit son propre salaire, ses primes ni ses variables du mois (`SOD_VIOLATION`) |
+| Les 3 collaborateurs sont dans « Axa cote d'ivoir » (CI) ; des simulations les ont calculés avec les **règles marocaines** sans alerte | Refus `COUNTRY_MISMATCH` : les règles d'un pays ne s'appliquent qu'aux sociétés de ce pays. La devise de la fiche de paie prend par défaut celle de la société |
+| Période 2026-11 ouverte sur « Axa maroc », qui n'a **aucun salarié** : un calcul aurait abouti à 0 contrat sans explication | Lancement refusé : `NO_EMPLOYMENTS` (« aucun contrat actif ce mois-ci ») |
+| Test E2E des imports instable (liste des lignes non relue à la fin d'un import) | Liste relue à chaque changement d'état de l'import |
+
+**Nouveaux tests** (`payroll-roles.integration.test.ts`, 6) sur votre configuration réelle : rôles système, périmètre pays ou société, deux pays, gestionnaire paie lui-même salarié, chaîne complète (le gestionnaire calcule, le responsable valide les règles et clôture, l'inverse est refusé). **654 tests verts** : 300 unitaires, 319 intégration, 35 E2E. Catalogue des droits synchronisé sur Aiven.
+
+À faire de votre côté :
+1. **Redémarrez** votre `pnpm dev`, pour que les droits soient rechargés.
+2. Faites **supprimer puis ressaisir** les éléments de paie de mboujoud@axa.ma par une autre personne habilitée.
+3. Pour tester la paie : rattachez des collaborateurs à une société du **Maroc** et donnez au périmètre des rôles de paie le pays MA (ou cette société). Pour la Côte d'Ivoire, créez vous-même le jeu de règles ivoirien (§ 7 quater).
+
+### 7 quater. Créer soi-même le jeu de règles de paie d'un pays
+
+Demandé le 2026-11-10 : « je veux avoir la possibilité de créer moi-même le pack de règles de paie ».
+
+| Fonction | Détail |
+|---|---|
+| **Nouveau jeu de règles** (Paie → Règles de paie) | Pour tout pays du référentiel (un jeu par pays), devise du pays par défaut. Trois points de départ : **socle vide**, **copie** d'une version existante (par exemple d'un autre pays) à adapter, ou **fichier** exporté. Le socle vide contient les données que la plateforme fournit depuis le dossier (salaire, ancienneté, personnes à charge, présence, absences non payées) et le salaire de base au prorata ; aucune règle légale |
+| **Éditeur complet du brouillon** | Données d'entrée des trois origines (fournie par le dossier, propre au collaborateur sur sa fiche, saisie du mois) ; constantes ; **barèmes** créés et supprimés (progressif avec somme à déduire, ou table de valeurs ; un barème utilisé par une rubrique ne se supprime pas) ; rubriques (assistant ou formules) ; activation / désactivation ; références légales générales. Le moteur contrôle tout avant publication |
+| **Export / import** | « Exporter » télécharge un fichier `.json` (format `ghr-payroll-rules` v1) d'une version ; « Importer un fichier » remplace le contenu d'un brouillon (à vérifier puis enregistrer) ou crée un nouveau jeu de règles. Pour réutiliser des règles dans un autre espace, ou les faire relire par l'expert |
+| **Garde-fous** | Droit « paramétrer les règles de paie » sur le pays concerné ; brouillon → publication → **validation par un expert paie** avant toute paie réelle ; avertissement de responsabilité à la création ; création journalisée |
+
+Tests : intégration (Côte d'Ivoire créée par un responsable paie du pays, refus hors périmètre et doublon, construction d'une cotisation, publication, simulation d'une salariée ivoirienne en XOF, export puis import pour le Sénégal, copie des règles marocaines pour la Tunisie), unitaire (socle vide publiable), E2E (création à l'écran, ajout d'un barème, enregistrement, export du fichier). **656 tests verts** : 301 unitaires, 320 intégration, 35 E2E. OpenAPI : 196 chemins.
+
+Pour la Côte d'Ivoire :
+1. **Paie → Règles de paie → Nouveau jeu de règles** : pays Côte d'Ivoire, socle vide (ou copie des règles marocaines à adapter).
+2. Ajoutez les constantes (taux CNPS, ITS…), barèmes et rubriques.
+3. **Enregistrer**, puis **Publier** : la version s'applique dès sa date d'effet (validation facultative, § 7 quinquies).
+
+### 7 quinquies. Corrections après vos tests : enregistrement d'une nouvelle règle, validation facultative
+
+Signalé le 2026-11-10 : « il n'est pas possible d'enregistrer une nouvelle règle, le bouton reste désactivé, et pas besoin d'une validation ».
+
+| Constat | Correction |
+|---|---|
+| Toutes les fenêtres de création (rubrique, assistant, constante, barème, donnée d'entrée, jeu de règles) exigeaient le libellé en **français, anglais et arabe**, sans le signaler : le bouton restait grisé | Seul le **libellé français** est obligatoire ; anglais et arabe le reprennent s'ils sont laissés vides (champs marqués « facultatif ») |
+| Un code mal formé (espace, minuscule, tiret) ou trop long bloquait aussi le bouton sans explication | Message sous le champ : format attendu, longueur, code déjà utilisé |
+| Validation par un expert **obligatoire** pour clôturer une paie | Validation **facultative** : une version publiée s'applique dès sa date d'effet ; la clôture ne l'exige plus ; les avertissements « non validée » deviennent une simple information. Le bouton « Valider (expert paie) » reste disponible pour une attestation tracée |
+| Ce qui reste | La **publication** d'une version (elle fige les règles d'une date d'effet et protège les paies calculées) et la **séparation des tâches** à la clôture (autre personne que celle qui a calculé) |
+
+Tests : le scénario E2E ne saisit plus que le libellé français (cas signalé) ; la chaîne complète clôture sans validation ; un test instable (deux notifications identiques simultanées) corrigé ; correction d'une dépendance circulaire entre deux écrans. **656 tests verts** (301 unitaires, 320 intégration, 35 E2E) ; lint, typecheck, dépendances et formatage passent.
+
+---
+
+## Incrément 6.11 — Bulletins de paie PDF paramétrables, libre-service du collaborateur (T5-16)
+
+> Date : 2026-11-12 — Statut : **validé** (2026-11-12). Choix : livraison en **deux temps** (6.11 bulletins ; 6.12 moteur d'exports : virements, comptabilité, déclarations), modèle de bulletin en **paramètres guidés** par pays ou par société, bulletins visibles par le collaborateur **après clôture** (ADR-064).
+
+### 1. Synthèse
+
+Le bulletin de paie s'édite désormais en PDF, selon un modèle propre à chaque pays, ou à une société.
+
+- **Modèle de bulletin** (Paie → onglet « Modèles de bulletin ») :
+  - un modèle par **pays**, ou propre à une **société** (il est alors prioritaire) ; sans modèle, des réglages par défaut s'appliquent ;
+  - réglages guidés : langue (français ou anglais), logo, bases et taux, lignes à zéro, lignes d'information, cotisations patronales, cumuls de l'année ;
+  - **identifiants employeur** libres (N° CNSS, ICE, IF, RC, CNPS…) ; sans identifiant, ceux de la fiche société sont repris ;
+  - choix des **informations du collaborateur** (matricule, date d'entrée, ancienneté, emploi, unité, personnes à charge, salaire de base, N° de sécurité sociale masqué) ;
+  - **rubriques masquées** (affichage seulement : les totaux ne changent pas) ;
+  - **mentions légales** et pied de page ;
+  - **aperçu** PDF avec des données fictives (filigrane « EXEMPLE »).
+- **Bulletin PDF** depuis les résultats d'une période (bouton « PDF ») :
+  - filigrane **« PROVISOIRE »** tant que la période n'est pas clôturée ;
+  - à la clôture, le modèle applicable est **figé dans la période** : modifier le modèle ensuite ne change pas les bulletins déjà clôturés ;
+  - les montants viennent du calcul chiffré : rien n'est recalculé à l'édition, et le même mois donne toujours le même PDF.
+- **Mes bulletins** (nouvelle page du menu) : le collaborateur télécharge ses bulletins des mois **clôturés**, et seulement ceux-là.
+- **Cumuls annuels** sur la fiche du collaborateur (carte « Éléments de paie ») : brut, cotisations, impôt, net, coût employeur, par année.
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Modèle par pays / société** | Création, modification (contrôle de version), suppression ; une société d'un autre pays est refusée ; un seul modèle par pays et par société | Intégration + E2E |
+| **Réglages guidés** | Schéma strict partagé web / serveur ; aperçu PDF calculé avec les règles du pays sur un salarié fictif | Unitaires + intégration + E2E |
+| **Bulletin PDF** | Rendu A4 : en-tête, employeur, collaborateur, rubriques par section, totaux, net à payer, coût employeur, cumuls, mentions ; filigranes ; rendu identique pour une même date | Unitaires (4) + intégration + E2E |
+| **Figé à la clôture** | Copie du modèle applicable dans la période au moment de la clôture | Intégration |
+| **Libre-service** | Page « Mes bulletins » ; périodes clôturées et calcul retenu seulement ; le bulletin d'un collègue est introuvable | Intégration + E2E |
+| **Cumuls sur la fiche** | Lecture restreinte journalisée, par contrat et par année | Intégration (6.10) + interface |
+| **Droits** | Modèles : droit de paramétrer les règles de paie du pays (lecture : de les consulter) ; nouveau droit « Consulter ses bulletins » (rôle Collaborateur « soi-même », Responsable et Gestionnaire paie) | Intégration |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Données C3 | Le PDF est produit à la demande depuis le résultat chiffré ; aucun PDF ni montant n'est stocké en clair |
+| Accès gestionnaire | Lecture restreinte du dossier + authentification récente, comme les montants à l'écran |
+| Accès collaborateur | Ses seuls bulletins, de périodes clôturées, du calcul retenu à la clôture |
+| Journalisation | Chaque téléchargement est tracé (`payroll.payslip_downloaded`), sans aucun montant |
+| Réponse HTTP | Pièce jointe, `no-store`, `nosniff`, CSP `sandbox` |
+| Identité | N° de sécurité sociale jamais en clair sur le bulletin (4 derniers chiffres) |
+| Périmètre | Un responsable paie d'un autre pays ne voit pas les modèles du Maroc ; le gestionnaire paie d'une société les consulte sans pouvoir les modifier |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 120 (+4 : rendu PDF avec chaque option, logo illisible et filigrane, rendu déterministe, caractères hors police) | 189 (+1 : modèles pays / société et périmètres, aperçu, bulletin provisoire, libre-service avant / après clôture, bulletin d'un collègue refusé, journal ; menu standard complété) | — |
+| `@ghr/database` | 29 | 124 | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 116 | — | — |
+| `@ghr/e2e` | — | — | 35 (scénario paie complété : PDF provisoire téléchargé, modèle du pays créé avec aperçu, page « Mes bulletins ») |
+| **Total** | **305** | **321** | **35** |
+
+**661 tests verts** (656 avant). Lint, typecheck, dépendances et formatage passent. L'OpenAPI est régénéré : 202 chemins (+6). Migration appliquée sur Aiven, différence base / schéma vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Fonction de téléchargement | Trois copies identiques dans l'interface (documents, imports, paie) | Une seule fonction partagée |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| **Arabe dans le PDF** : les polices standard ne contiennent pas l'alphabet arabe (caractères remplacés) ; le bulletin est donc en français ou en anglais | Police embarquée avec écriture de droite à gauche, à prévoir |
+| Virements bancaires, export comptable, déclarations (CNSS…) | **6.12** (moteur d'exports paramétrable) |
+| Envoi des bulletins par e-mail, coffre-fort numérique | À concevoir |
+| Mise en page libre (éditeur visuel) | Non retenue : réglages guidés (choix du 2026-11-11) |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et les droits synchronisés. **Redémarrez** votre `pnpm dev` pour charger le nouveau code de l'API et de l'interface.
+2. **Paie → Modèles de bulletin → Nouveau modèle** : choisissez le pays (ou une société), saisissez vos identifiants employeur et vos mentions légales, puis **Aperçu**.
+3. Sur une période calculée : **Afficher les montants**, puis **PDF** sur une ligne (bulletin provisoire).
+4. Après la clôture (par un autre compte que celui qui a lancé le calcul), un collaborateur relié à son dossier voit son bulletin dans **Mes bulletins**.
+5. À faire relire par votre expert paie : mentions obligatoires du bulletin au Maroc et en Côte d'Ivoire, à saisir dans le modèle de chaque pays.
+
+### 8. Décision attendue
+
+Validez-vous les bulletins de paie (6.11) ? Je proposerai ensuite l'incrément **6.12** : le moteur d'exports paramétrable (virements, comptabilité, déclarations), avec des modèles pré-remplis à vérifier (CSV générique, SEPA, CNSS Maroc).
+
+---
+
+## Incrément 6.12 — Coordonnées bancaires et moteur d'exports de paie (virements, comptabilité, déclarations)
+
+> Date : 2026-11-12 — Statut : **validé (2026-11-12)**. Choix : coordonnées bancaires **saisies par la gestion paie et validées par une autre personne** ; fichiers produits **après clôture seulement** ; **modèles configurables** avec modèles pré-remplis à vérifier (ADR-065).
+
+### 1. Synthèse
+
+Les fichiers de fin de paie se produisent désormais depuis l'application, selon des modèles que vous paramétrez par pays ou par société.
+
+- **Coordonnées bancaires** (carte « Éléments de paie » du collaborateur) :
+  - IBAN contrôlé (longueur du pays, clé de contrôle) ou autre numéro de compte ; numéro chiffré, affiché masqué (•••• 4921) ;
+  - tout changement est une **demande**, utilisée dans les virements seulement après **validation par une autre personne** : jamais son auteur, jamais l'intéressé ;
+  - la validation remplace le compte précédent ; refus motivé, retrait de sa propre demande ; rien n'est jamais modifié ni supprimé ;
+  - le numéro complet (pour le comparer au RIB fourni) ne s'affiche qu'à la demande, et la lecture est journalisée.
+- **Modèles d'export** (Paie → onglet « Exports ») :
+  - format CSV, largeur fixe ou XML ; lignes par collaborateur payé ou par écriture comptable ;
+  - enregistrements d'en-tête, de ligne et de fin ; chaque champ est une **formule** (variables du fichier, du collaborateur, des rubriques de paie, du compte bancaire, du n° de sécurité sociale) ;
+  - mise en forme : montants (décimales, séparateur, décimales implicites), dates, largeur, cadrage, zéros, majuscules, sans accents ; encodage UTF-8, UTF-8 BOM (Excel) ou Latin-1 ;
+  - **schéma comptable** : chaque rubrique (ou total) est imputée au débit ou au crédit d'un compte ; écritures cumulées par compte ou détaillées par collaborateur ;
+  - **paramètres** propres à votre organisation (IBAN émetteur, n° d'affiliation…) ;
+  - **aperçu** du fichier sur deux collaborateurs fictifs.
+- **Bibliothèque** de modèles pré-remplis, **à vérifier** avant tout usage réel (fiche `docs/payroll/exports-a-verifier.md`) :
+  - virements CSV générique ;
+  - virements SEPA (pain.001.001.03) ;
+  - journal de paie, plan comptable marocain ;
+  - CNSS Maroc, bordereau de déclaration des salaires : **structure indicative**.
+- **Fichiers de paie** (page d'une période **clôturée**) : choix du modèle et de la date de paiement → **Contrôler** → **Produire le fichier**. Toute anomalie (compte bancaire non validé, n° d'immatriculation manquant, écritures déséquilibrées, valeur trop longue…) bloque la production. Chaque fichier produit est journalisé avec son empreinte SHA-256.
+
+**678 tests automatisés** sont verts (661 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Coordonnées bancaires** | Demande, validation par une autre personne, remplacement, refus motivé, retrait ; IBAN contrôlé ; numéro chiffré, lecture journalisée | Unitaires (2) + intégration + base + E2E |
+| **Modèles configurables** | CSV / largeur fixe / XML, enregistrements, champs calculés, mise en forme, encodages, paramètres ; contrôle de fond à l'enregistrement (formules, variables, schéma comptable) | Unitaires (11) + intégration + E2E |
+| **Écritures comptables** | Schéma d'imputation, cumul par compte ou par collaborateur, déséquilibre bloquant | Unitaires + intégration |
+| **Modèles pré-remplis** | Virement CSV, SEPA, journal marocain, CNSS indicatif ; installés comme modèles modifiables du client | Unitaires + intégration + E2E |
+| **Production** | Période clôturée seulement ; contrôle préalable ; anomalies bloquantes ; avertissements ; journal avec empreinte | Intégration + E2E (période non clôturée) |
+| **Droits** | Saisir les coordonnées bancaires (Gestionnaire et Responsable paie), les valider (Responsable paie), paramétrer les exports (par pays), produire les fichiers (par société) | Intégration |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Détournement de salaire | Un changement de compte exige deux personnes, contrôlé par l'API **et** par la base (validateur ≠ auteur) ; personne ne saisit ni ne valide son propre compte |
+| Données C3 | Numéros de compte chiffrés (contexte lié à la ligne) ; seuls les 4 derniers caractères sont en clair ; numéro complet lu à la demande, journalisé |
+| Immuabilité | Un compte n'est jamais modifié (trigger) ni supprimé (droit retiré + trigger) ; transitions d'état contrôlées par la base ; journal des fichiers en ajout seul |
+| Fichiers | Montants définitifs seulement (période clôturée, calcul retenu) ; refus si un collaborateur de la période est hors du périmètre du demandeur (fichier incomplet) ; contenu non conservé, empreinte SHA-256 journalisée ; réponse `no-store`, `nosniff`, en pièce jointe |
+| Formules | Moteur d'expressions en liste blanche (aucun accès au système) ; valeurs XML échappées ; montants, dates et identifiants jamais tronqués |
+| Journal d'audit | Demandes, décisions, lectures et fichiers produits tracés, sans numéro de compte ni montant |
+| Périmètre et isolation | Modèles visibles par pays ; fichiers par société ; un autre client ne voit ni modèles ni fichiers ; le worker n'a aucun accès à ces tables |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 131 (+11 : bibliothèque compilée, CSV, SEPA, largeur fixe CNSS 260 caractères, écritures équilibrées et déséquilibrées, contrôle des définitions, mise en forme) | 191 (+2 : coordonnées bancaires avec validation par une autre personne ; exports, périmètres, anomalies, fichiers, journal, isolation) | — |
+| `@ghr/contracts` | 32 (+2 : IBAN et saisie des coordonnées) | — | — |
+| `@ghr/expression-engine` | 42 (complété : `substr`, `replace`) | — | — |
+| `@ghr/database` | 29 | 126 (+2 : garanties de la base sur les comptes et le journal) | — |
+| `@ghr/worker` | 2 | 8 | — |
+| `@ghr/web` | 38 | — | — |
+| Autres packages | 44 | — | — |
+| `@ghr/e2e` | — | — | 35 (scénario paie complété : demande de coordonnées bancaires, IBAN refusé, validation impossible par son auteur, modèle installé depuis la bibliothèque, aperçu, fichiers bloqués avant clôture) |
+| **Total** | **318** | **325** | **35** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 214 chemins (+12). La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Spécification CNSS | Le cahier des charges e-BDS n'est pas public (recherche faite) : seuls la largeur (260 caractères) et les types d'enregistrement B00 à B06 sont connus | Modèle marqué **indicatif**, positions documentées pour vérification ; aucun dépôt réel sans contrôle |
+| Troncature | Un identifiant (n° d'affiliation, d'immatriculation) aurait pu être tronqué silencieusement en largeur fixe | Textes complétés de zéros traités comme les nombres : jamais tronqués, anomalie |
+| Test | Une valeur attendue mal écrite dans un test de ma part (référence SEPA) | Test corrigé ; le fichier produit était juste |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Structure officielle du fichier CNSS e-BDS et reprise du fichier préétabli de la CNSS | À valider avec le cahier des charges CNSS (vous ou votre expert) |
+| Formats de virement propres à chaque banque marocaine ou ivoirienne | À paramétrer avec le moteur (CSV / largeur fixe), sur la base des spécifications de vos banques |
+| Déclarations IR (état 9421), CIMR, CNPS Côte d'Ivoire | Modèles à créer avec le moteur, selon les spécifications |
+| Validation des changements de RIB par circuit configurable (workflow) ou demande par le collaborateur lui-même | À concevoir (choix actuel : gestion paie + validation par une autre personne) |
+| Envoi direct à la banque (EBICS, API) | Non prévu |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et les droits synchronisés. **Redémarrez** votre `pnpm dev`.
+2. Sur un collaborateur : **Éléments de paie → Coordonnées bancaires → Nouvelles coordonnées** (gestionnaire paie), puis validation par **un autre compte** (responsable paie).
+3. **Paie → Exports → Depuis la bibliothèque** : installez un modèle, ouvrez l'onglet **Aperçu**, puis adaptez-le à votre banque ou à votre comptable.
+4. Sur une période **clôturée** : **Fichiers de paie → Contrôler → Produire le fichier**.
+5. Faites vérifier les modèles (fiche `docs/payroll/exports-a-verifier.md`) : banque (virements), comptable (journal), CNSS (bordereau, structure indicative).
+6. Pour la déclaration CNSS : renseignez le **n° d'affiliation** sur la fiche société et le **n° d'immatriculation** de chaque salarié (pièce « Sécurité sociale » du dossier).
+
+### 8. Décision attendue
+
+Validez-vous les coordonnées bancaires et le moteur d'exports (6.12) ? La paie (T5-15 à T5-17) serait alors complète pour un premier pays. Je proposerai ensuite la suite du plan (docs/09) : recrutement, formation, entretiens, talents, temps et activités. Vous pouvez aussi préférer d'autres modèles de déclaration avant cela.
+
+---
+
+## Incrément 6.13 — Notifications dans l'application et par e-mail (textes paramétrables, préférences, relances)
+
+> Date : 2026-11-12 — Statut : **validé (2026-11-12)**. Choix : envoi **SMTP + dossier local** ; e-mails **personnalisés** (le client compose ses textes) ; textes **paramétrables par client** ; compléments : **préférences utilisateur**, **relances des validations**, **liens d'activation par e-mail** (ADR-066).
+
+### 1. Synthèse
+
+Les personnes concernées sont désormais prévenues, dans l'application et par e-mail, dans leur langue.
+
+- **Cloche** en haut de l'écran : nombre de notifications non lues, dernières notifications ; un clic marque comme lu et ouvre la page concernée ; « Tout marquer comme lu ».
+- **Événements notifiés** (20) :
+  - validations : demande à valider (titulaire de la tâche et ses délégataires du moment), relances, décision au demandeur (et à la personne absente pour ses congés), demande non aboutie ;
+  - congés : absence saisie ou annulée par les RH ;
+  - délégations : reçue, retirée ;
+  - imports : simulation terminée, import terminé ;
+  - paie : calcul terminé, coordonnées bancaires à valider (validateurs habilités sur ce collaborateur), validées ou refusées (à l'auteur de la saisie), bulletin disponible (à chaque salarié payé, à la clôture) ;
+  - sécurité : activation du compte, réinitialisation et changement du mot de passe, double authentification activée.
+- **Textes personnalisés** (Administration → Notifications → Textes) : titre (objet de l'e-mail) et texte de chaque notification, par langue (fr, en, ar) ; variables insérées d'un clic ; passage conditionnel `{{#commentaire}}…{{/commentaire}}` ; contrôle immédiat ; aperçu de l'e-mail aux couleurs du client ; retour au texte standard.
+- **Variables contrôlées** : chaque notification n'expose que ses variables ; **aucune donnée confidentielle** (montant, salaire, coordonnées bancaires, motif d'absence) n'est proposée.
+- **Préférences** (Mon compte → Notifications) : e-mail oui / non par catégorie ; les notifications dans l'application restent actives ; les e-mails de sécurité ne se désactivent pas.
+- **Relances** (Administration → Notifications → Relances) : première relance après N jours sans décision, puis tous les M jours, au plus K fois ; 0 = aucune relance ; envoi automatique toutes les heures, ou à la demande.
+- **Liens d'activation et de réinitialisation** envoyés par e-mail au titulaire (aussi pour l'administrateur créé par le SuperAdmin) : ils ne sont plus affichés à l'administrateur. Sans envoi configuré, le lien est remis comme avant.
+- **Journal des envois** : destinataire, notification, statut (en attente, envoyé, échec, annulé), date, cause d'un échec — sans le contenu.
+
+**698 tests automatisés** sont verts (678 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Notifications dans l'application** | Cloche, non lues, lu / tout lu, liens internes ; 20 événements branchés sur les modules existants | Intégration (notifications, paie, imports) + E2E |
+| **E-mails** | File d'envoi dans l'API, contenu chiffré puis effacé, nouvelles tentatives, journal ; SMTP (STARTTLS exigé), fichiers .eml en développement | Unitaires (SMTP réel, fichiers) + intégration (fichiers .eml lus) |
+| **Textes paramétrables** | Par événement et par langue, variables contrôlées, blocs conditionnels, aperçu, retour au standard | Unitaires + intégration + E2E |
+| **Préférences** | E-mail par catégorie ; sécurité imposée (API et base) | Intégration + base + E2E |
+| **Relances** | Réglage du client, une relance par échéance, nombre maximal, délégataires | Intégration |
+| **Liens par e-mail** | Activation et réinitialisation (client et SuperAdmin) ; lien jamais renvoyé ni conservé en clair | Intégration |
+| **Droits** | `notification.settings:manage` (administration, périmètre tenant) ; chaque utilisateur ne voit que ses notifications | Intégration |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Données confidentielles | Catalogue fermé de variables par événement ; aucune donnée C3 proposée (test du catalogue) ; le motif d'une absence ne figure jamais dans un e-mail (test) |
+| Contenu des e-mails | Chiffré dans la file ; effacé dès l'envoi, l'échec ou l'annulation — garanti par la base ; seules les métadonnées restent au journal (90 jours) |
+| Liens d'activation | Envoyés au seul titulaire ; jamais renvoyés à l'administrateur ni conservés en clair (test : le contenu chiffré ne contient ni le jeton ni le lien) |
+| Injection | Titre sur une ligne (aucune injection d'en-tête d'e-mail) ; valeurs échappées dans le HTML ; aperçu affiché dans un cadre isolé ; une valeur n'est jamais réinterprétée comme variable |
+| Hameçonnage | Liens des notifications limités aux pages de l'application (contrôle de la base) |
+| Atomicité | Notification et e-mail créés dans la transaction de l'action : une action annulée ne notifie personne ; jamais deux fois la même notification (clé d'unicité) |
+| Destinataires | Comptes actifs seulement ; l'auteur d'une action n'est pas notifié de sa propre action ; validateurs bancaires évalués avec leurs propres droits et périmètres ; un compte désactivé entre-temps ne reçoit plus l'e-mail |
+| Isolation | Notifications, textes et journal par client ; le worker n'a aucun accès ; le SuperAdmin ne peut que lire les textes et ajouter un e-mail d'invitation à la file |
+| Conservation | Notifications 180 jours, journal des envois 90 jours (paramétrables) |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 138 (+7 : mise en forme par langue, rendu et blocs, échappement HTML et arabe de droite à gauche, délais de reprise, envoi SMTP réel, STARTTLS exigé, fichiers .eml) | 196 (+5 : validateur puis demandeur prévenus avec e-mail réel, textes contrôlés et isolation, relances, liens par e-mail, compte désactivé ; suites paie et imports complétées) | — |
+| `@ghr/contracts` | 37 (+5 : catalogue complet et sans donnée confidentielle, contrôle et rendu des textes) | — | — |
+| `@ghr/database` | 29 | 128 (+2 : contenu effacé après envoi, sécurité imposée, liens internes, accès du worker et du SuperAdmin) | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 36 (scénario notifications : cloche, texte refusé puis enregistré avec aperçu, relances, journal, préférences) |
+| **Total** | **330** | **332** | **36** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 225 (+11) chemins. La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Interprétation | Votre réponse « mails personnalisés » à la question sur le contenu des e-mails | Le client compose le contenu de ses e-mails ; les variables confidentielles restent exclues (à confirmer) |
+| Comptes des imports | Les lignes ignorées à l'exécution n'étaient pas comptées « en erreur » | Corrigé avant livraison (test) |
+| Requêtes simultanées | Deux lectures lancées en parallèle dans une même transaction | Rendues successives |
+| Préférences | La case cochée revenait un instant à l'ancien état avant la réponse du serveur (détecté par le test E2E) | Choix affiché immédiatement |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Nœud « notification » dans les circuits de validation (message libre à une étape) | À concevoir avec le concepteur de workflows |
+| Résumé quotidien par e-mail (non retenu à ce stade) | Possible plus tard |
+| Échéances des contrats (fin de période d'essai, fin de CDD), documents expirés | Avec un tableau des échéances RH |
+| Escalade automatique d'une tâche en retard vers un autre validateur | À concevoir (les relances sont en place) |
+| Logo du client dans les e-mails | Nom et couleur du client seulement |
+| Renvoi d'un e-mail en échec | Émettre un nouveau lien ou refaire l'action |
+| Notifications instantanées (sans attendre l'actualisation d'une minute) | Possible plus tard (WebSocket) |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et les droits synchronisés. **Redémarrez** votre `pnpm dev`.
+2. **En développement, rien n'est envoyé** : chaque e-mail est écrit dans le dossier `.mail` à la racine du projet ; ouvrez les fichiers `.eml` avec Outlook. Les liens d'activation y sont désormais (ils ne s'affichent plus à l'administrateur).
+3. Pour un envoi réel, renseignez dans `.env` : `MAIL_TRANSPORT=smtp`, `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASSWORD`, `MAIL_FROM` (voir `.env.example`).
+4. Essayez : une demande de congé (le manager est prévenu), sa validation (le demandeur est prévenu), **Administration → Notifications** (textes, aperçu, relances, journal), **Mon compte → Notifications** (préférences).
+
+### 8. Décision attendue
+
+Validez-vous les notifications (6.13) ? Je proposerai ensuite la suite du plan (docs/09) : recrutement, formation, entretiens, talents, temps et activités.
+
+---
+
+## Incrément 6.14 — Formation et compétences (catalogue, demandes, sessions, évaluations, plan et budget)
+
+> Date : 2026-11-12 — Statut : **validé (2026-11-13)**. Choix : livraison **en une fois** ; demandes **par tous, validées par un circuit** (saisie RH directe possible) ; **référentiel simple de compétences** dès maintenant ; attestation **PDF générée** (ADR-067).
+
+### 1. Synthèse
+
+La formation est pilotée de bout en bout, de la demande à l'attestation, sans ressaisie.
+
+- **Paramétrage** (Formation → Paramétrage) :
+  - domaines, organismes (interne / externe, n° d'agrément) ;
+  - motifs de demande, avec ou sans précision obligatoire ; six motifs standard à installer d'un clic ;
+  - questionnaires d'évaluation à chaud et à froid (note de 1 à 5, oui / non, choix, texte libre ; répondant : le participant ou son manager) ;
+  - texte de l'attestation (variables, signataire, ville) avec aperçu PDF ;
+  - compétences : catégories (techniques, comportementales) et compétences, niveaux 1 à 4 (notions, pratique, maîtrise, expert).
+- **Catalogue** commun à toutes les sociétés : durée, modalité, coût indicatif, objectifs pédagogiques, compétences développées (niveau visé), questionnaires à chaud et à froid, délai de l'évaluation à froid.
+- **Demandes** (motif obligatoire) :
+  - le collaborateur pour lui-même, le manager pour son équipe, les RH pour leur périmètre ; formation du catalogue ou hors catalogue ;
+  - validation par le circuit « Demande de formation » (configurable comme les autres) ; sans circuit actif, seule la saisie RH directe est possible ;
+  - jamais de décision sur sa propre formation ; retrait par le demandeur tant qu'elle est en attente.
+- **Sessions par société** : dates, durée, lieu, formateur, places, coût total dans la devise de la société ; inscription directe ou au titre d'une demande approuvée ; présence, heures suivies et résultat ; annulation motivée (participants prévenus).
+- **Clôture d'une session** (chaque présence notée) :
+  - demandes « réalisées » ;
+  - compétences acquises au niveau visé (sauf échec) ;
+  - évaluation à chaud ouverte et notifiée, évaluation à froid programmée puis notifiée à l'échéance ;
+  - attestations PDF disponibles (gestionnaire et intéressé) ;
+  - la session est ensuite figée.
+- **Mon espace** : mes formations, mes attestations, mes évaluations à remplir.
+- **Plan et budget** par société et par année : budget saisi ; **réalisé** (sessions réalisées), **engagé** (sessions à venir), **prévu** (demandes approuvées non encore inscrites), **disponible** — calculés, par domaine ; heures, stagiaires, sessions.
+- **Compétences sur la fiche collaborateur** : niveau retenu et ses origines — auto-déclarée (soi-même), évaluée (manager, RH), acquise en formation.
+- **Notifications** : inscription, session annulée, évaluation à remplir ; décisions des demandes par le circuit.
+
+**709 tests automatisés** sont verts (698 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Catalogue et référentiels** | Domaines, organismes, motifs (+ standard), formations, questionnaires, attestation | Intégration + E2E |
+| **Demandes motivées** | Circuit configurable, saisie RH directe, motif et précisions, retrait, annulation, origine | Intégration + E2E |
+| **Sessions** | Places, inscriptions (dont sur demande), présences, heures, résultat, annulation, clôture | Intégration + base + E2E |
+| **Évaluations à chaud / à froid** | Questionnaires dédiés, réponses contrôlées, remise définitive, résultats agrégés sans nominatif, notification à l'échéance | Unitaires + intégration |
+| **Attestations** | PDF à la demande (texte du client, logo, couleur, signataire) | Unitaire + intégration + E2E |
+| **Plan et budget** | Budget annuel par société, consommation calculée par domaine | Intégration |
+| **Compétences** | Référentiel, niveaux, auto-déclaration, évaluation, acquisition en formation | Intégration |
+| **Droits** | Responsable formation (tout, dans son périmètre) ; DRH, gestionnaire RH, manager, salarié (catalogue, demandes, compétences dans leur périmètre) ; auditeur (lecture) | Intégration (rôles système, périmètres restreints) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Séparation des tâches | Le demandeur et la personne concernée ne valident jamais ; pas de saisie RH directe pour soi ; pas d'inscription de soi-même sans demande approuvée par une autre personne |
+| Périmètres | Sessions, demandes, plans et compétences filtrés par périmètre (société, équipe, soi-même) ; hors périmètre : introuvable |
+| Immuabilité | Session réalisée ou annulée et ses participants figés (triggers) ; évaluation remise définitive ; questionnaire figé dès sa première utilisation (questions copiées dans chaque évaluation) ; aucune suppression de session, inscription, demande ou évaluation |
+| Cohérence | Une inscription active par personne et par session (index unique) ; niveaux 1 à 4 ; dates, coûts et motif d'annulation contrôlés par la base |
+| Évaluations | Résultats agrégés (moyennes, oui, répartition, commentaires) sans nom ; seul le répondant désigné répond |
+| Isolation | Aucune donnée visible d'un autre client ; le worker n'a aucun accès ; modules sous licence (`skill`, `training`) |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 139 (+1 : attestation PDF) | 200 (+4 : catalogue et références ; demandes et circuit ; sessions, clôture, compétences, attestation, évaluations, plan, isolation ; compétences et droits) | — |
+| `@ghr/contracts` | 40 (+3 : réponses aux questionnaires, questionnaires mal formés, catalogue et demandes) | — | — |
+| `@ghr/database` | 29 | 130 (+2 : session figée, dates, motif d'annulation, suppression interdite ; niveaux, accès du worker) | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 37 (+1 : motifs standard, formation, demande RH, session, inscription sur demande, présence, clôture, attestation) |
+| **Total** | **334** | **338** | **37** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 263 chemins (+38). La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Écart à la conception | docs/02 prévoyait les évaluations « via Form Builder » ; celui-ci sert aux fiches d'objets (un formulaire par objet), pas aux questionnaires | Questionnaires d'évaluation dédiés à la formation |
+| Création d'une formation | Erreur 500 détectée par les tests sur l'enregistrement des compétences visées | Corrigé avant livraison |
+| Mutualisation | Fonctions PDF de la paie réutilisées par l'attestation | Déplacées dans le socle commun (comportement inchangé) |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Dépôt de l'attestation de l'organisme dans le dossier (GED) | Après l'installation de MinIO |
+| Compétences requises par emploi / poste, matrice et écarts | Avec les entretiens et les talents |
+| Historique des formations sur la fiche collaborateur | Visible dans « Mon espace » et dans les sessions ; sur la fiche : plus tard |
+| Remboursements CSF / OFPPT (Maroc), FDFP (Côte d'Ivoire) | À concevoir (suivi des dossiers et des montants) |
+| Formateurs internes liés aux dossiers, salles et ressources | Plus tard (formateur saisi en texte) |
+| Inscription en libre-service à une session ouverte | Plus tard (aujourd'hui : demande, puis inscription par les RH) |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et les droits synchronisés. **Redémarrez** votre `pnpm dev`.
+2. Activez les modules **Compétences** (`skill`) puis **Formation** (`training`) pour vos clients depuis l'espace SuperAdmin.
+3. **Formation → Paramétrage** : ajoutez les motifs standard, vos organismes, vos questionnaires et le texte de l'attestation ; puis vos compétences.
+4. **Workflows** : créez et activez un circuit « Demande de formation » (par exemple : manager N+1) pour que les collaborateurs puissent faire des demandes.
+5. Attribuez le rôle **Responsable formation** (périmètre société ou tout l'espace).
+
+### 8. Décision attendue
+
+Validez-vous la formation et les compétences (6.14) ? Je proposerai ensuite les entretiens et la performance (campagnes, objectifs, formulaires par population, plans de développement), qui s'appuieront sur ces compétences.
+
+---
+
+## Incrément 6.15 — Entretiens et performance (campagnes, grilles par population, objectifs, plan de développement)
+
+> Date : 2026-11-13 — Statut : **validé (2026-11-13)**. Choix : **étapes par campagne** ; grilles **par population** ; objectifs **individuels pondérés** ; complément : **plan de développement** (ADR-068).
+
+### 1. Synthèse
+
+Les entretiens se déroulent entièrement dans l'application, de la campagne à la signature.
+
+- **Grilles** (Entretiens → Grilles), composées de sections dans l'ordre de l'entretien :
+  - objectifs de l'année (taux d'atteinte, note pondérée calculée) ;
+  - objectifs de l'année suivante, fixés pendant l'entretien ;
+  - compétences du référentiel avec niveau attendu ;
+  - questions notées ou libres, remplies par le collaborateur, le manager ou les deux ;
+  - plan de développement ;
+  - appréciation globale (de « insuffisant » à « exceptionnel ») et commentaire.
+  Une grille est figée dès qu'elle a servi.
+- **Campagnes** (annuelle, mi-année, fin de période d'essai…) :
+  - sociétés concernées, date d'embauche limite, échéance ;
+  - étapes choisies : auto-évaluation, revue RH, signature ;
+  - grille par défaut et règles « population → grille » (société, emploi, unité) ;
+  - prévisualisation avant lancement : personnes concernées, grille de chacun, évaluateurs manquants ;
+  - lancement : un entretien par personne, évaluateur = manager N+1, chacun prévenu ; clôture : entretiens non terminés annulés.
+- **Déroulé d'un entretien** : auto-évaluation → entretien par le manager → revue RH (valider ou renvoyer) → signatures (le collaborateur peut commenter) → terminé et figé.
+- **Visibilité** :
+  - le collaborateur découvre l'évaluation, l'appréciation, les taux d'atteinte et le plan à l'étape des signatures ;
+  - le manager voit l'auto-évaluation une fois remise ;
+  - les RH voient les entretiens de leur périmètre.
+- **Objectifs** : poids dont la somme fait 100, indicateur, cible ; taux d'atteinte saisi par le manager ; objectifs de l'année suivante repris à l'entretien suivant.
+- **Plan de développement** : actions (formation, accompagnement, parrainage, mobilité, projet…) avec échéance et avancement. Une action « formation » devient, à la fin de l'entretien, une **demande de formation** soumise au circuit de validation.
+- **Collaborateur sans compte** : pas d'auto-évaluation ; la signature du manager suffit.
+- **Notifications** : auto-évaluation ouverte, entretien à conduire, à signer, terminé.
+
+**715 tests automatisés** sont verts (709 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Grilles par population** | Six types de sections, contrôle de structure, grille figée après usage, règles de population | Unitaires + intégration + E2E |
+| **Campagnes** | Étapes au choix, prévisualisation, lancement, clôture | Intégration + E2E |
+| **Étapes de l'entretien** | Auto-évaluation, entretien, revue RH (renvoi possible), signatures, fin | Intégration + E2E |
+| **Objectifs pondérés** | Poids = 100, taux d'atteinte, note calculée, objectifs de l'année suivante | Unitaires + intégration |
+| **Plan de développement** | Actions, avancement après l'entretien, demande de formation automatique | Intégration |
+| **Droits** | DRH (tout), gestionnaire RH (lecture et suivi), manager (son équipe), salarié (soi), auditeur (lecture) | Intégration (rôles système) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Séparation des tâches | Personne n'évalue son propre entretien ; le collaborateur ne modifie ni objectifs ni plan ; seule l'étape en cours est modifiable, par la personne concernée |
+| Confidentialité | Évaluation du manager masquée au collaborateur jusqu'aux signatures ; auto-évaluation masquée au manager jusqu'à son envoi ; données classées C2, lecture RH filtrée par périmètre |
+| Immuabilité | Entretien terminé ou annulé figé par la base (trigger), sections de la grille jamais modifiées ; aucune suppression de campagne, d'entretien ou d'action |
+| Cohérence | Poids 1 à 100, taux d'atteinte 0 à 200 %, appréciation 1 à 5, dates de fin et d'annulation cohérentes (contrôles de la base) |
+| Formation | La demande issue du plan suit toujours le circuit ; sans circuit actif ou sans module Formation, rien n'est créé et l'action l'indique |
+| Isolation | Aucun entretien visible d'un autre client ni d'une personne hors de son rôle ; le worker n'a aucun accès ; module sous licence `performance` |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 139 | 201 (+1 : grille, campagne, lancement, étapes et visibilité, objectifs, plan et demande de formation, revue RH, signatures, collaborateur sans compte, évaluateur, figement, clôture, isolation) | — |
+| `@ghr/contracts` | 43 (+3 : complétude par partie, note des objectifs, grilles incohérentes) | — | — |
+| `@ghr/database` | 29 | 131 (+1 : poids et taux, suppression interdite, accès du worker) | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 38 (+1 : grille, campagne, lancement, évaluateur désigné, évaluation terminée) |
+| **Total** | **337** | **340** | **38** |
+
+Toutes les vérifications passent : lint, typecheck, dépendances et formatage. L'OpenAPI est régénéré : 284 chemins (+21). La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Écart à la conception | docs/06 prévoyait les grilles via le Form Builder et un circuit de workflow pour les étapes | Grilles dédiées (sections typées) et machine à états propre aux entretiens, plus lisible pour un processus fixe |
+| Accès aux pages | Une page ouverte à tous (liste de droits vide) aurait été refusée à tout le monde | Règle d'accès corrigée : liste vide = tout utilisateur connecté |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Mise à jour des compétences du dossier à la signature, évaluation du potentiel | Non retenus à ce stade (votre choix) ; prêts à être ajoutés avec les talents (matrice 9 cases) |
+| Tableau d'avancement par manager et relances des entretiens en retard | Non retenus à ce stade ; la liste de la campagne montre déjà l'étape de chacun |
+| Objectifs en cascade (société → équipe → individu) | Non retenus (votre choix) |
+| Entretien en PDF (impression, archivage GED) | Plus tard (avec MinIO pour l'archivage) |
+| Évaluateur N+2, entretiens à plusieurs évaluateurs (360°) | Plus tard |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** et les droits synchronisés. **Redémarrez** votre `pnpm dev`.
+2. Activez le module **Entretiens et performance** (`performance`, qui requiert Compétences) depuis l'espace SuperAdmin.
+3. **Entretiens → Grilles** : créez une grille (par exemple objectifs, compétences, questions, plan de développement, appréciation globale).
+4. **Entretiens → Campagnes** : créez une campagne, vérifiez la prévisualisation, puis lancez-la. Désignez un évaluateur pour les personnes sans manager.
+5. Pour que les actions « formation » deviennent des demandes : gardez un circuit « Demande de formation » actif.
+
+### 8. Décision attendue
+
+Validez-vous les entretiens et la performance (6.15) ? Je proposerai ensuite la carrière et les talents (matrice 9 cases, postes clés, successions, vue 360° du collaborateur), puis le recrutement et les temps.
+
+---
+
+## Complément sécurité — Mot de passe provisoire fixé par l'administrateur
+
+> Date : 2026-11-13 — Statut : **validé** (2026-11-13). Choix : **mot de passe provisoire** ; le lien par e-mail reste disponible à côté (ADR-069).
+
+### 1. Synthèse
+
+Un administrateur peut débloquer un compte sans e-mail : il fixe un **mot de passe provisoire** et le remet en main propre à l'utilisateur.
+
+- **Fiche utilisateur → « Mot de passe provisoire »** :
+  - le mot de passe est **généré** (recommandé : quatre groupes de caractères faciles à lire et à dicter) ou **saisi** ;
+  - il est affiché **une seule fois** et reste valable **72 heures** ;
+  - au même moment, les sessions ouvertes de l'utilisateur, ses liens en cours et ses connexions entamées sont fermés ;
+  - l'utilisateur reçoit un e-mail de sécurité, qui ne contient **jamais** le mot de passe ;
+  - un compte encore **invité** est activé sans e-mail et son lien d'invitation est annulé.
+- **À la connexion suivante** :
+  1. identifiants ;
+  2. **double authentification** si elle est active ou exigée (jamais contournée) ;
+  3. **« Choisissez votre mot de passe »** : soumis à la politique du client et à l'historique, il doit différer du provisoire ;
+  4. ouverture de la session.
+  Aucune session n'est ouverte tant que le provisoire n'a pas été remplacé.
+- **Provisoire expiré** : la connexion est refusée avec un message clair (« demandez-en un nouveau à votre administrateur »). Ce message n'apparaît qu'après un mot de passe exact.
+- La fiche indique « mot de passe provisoire à changer (jusqu'au …) » ou « expiré ».
+
+**723 tests automatisés** sont verts (715 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| Fixer un mot de passe provisoire | Généré ou saisi, affiché une fois, 72 h, sessions / liens / étapes fermés, compte invité activé | Intégration + E2E |
+| Changement obligatoire | Étape après la double authentification, contrôlée par la politique et l'historique, puis session | Intégration + E2E |
+| Expiration | Refus explicite après 72 h ; un nouveau provisoire remplace l'ancien | Intégration |
+| Droits | Droit « Réinitialiser le mot de passe » (administrateur, ou rôle personnalisé de support) ; jamais sur soi ni sur un compte plus privilégié ; DRH refusé | Intégration (rôles système + rôle restreint) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Confidentialité | Le provisoire n'est ni journalisé, ni envoyé par e-mail, ni conservé en clair. La réponse n'est pas mise en cache. Un mot de passe saisi par l'administrateur n'est jamais renvoyé. L'administrateur ne connaît jamais le mot de passe définitif |
+| Pas de fuite d'historique | Le provisoire saisi est contrôlé par la politique (longueur, mots de passe courants, nom du compte), mais pas par l'historique : sinon l'administrateur pourrait vérifier si un mot de passe a déjà été utilisé par l'utilisateur |
+| Double authentification | Toujours demandée avant le changement, pour que le provisoire seul ne suffise pas à fixer un mot de passe durable |
+| Séparation des tâches | Jamais sur son propre compte ni sur un compte qui détient des droits que l'on n'a pas. Une authentification récente est exigée |
+| Usage unique | L'étape de changement ne sert qu'une fois (consommation conditionnelle). Tout mot de passe choisi par l'utilisateur lève le provisoire |
+| Base de données | Contrôle « échéance ⇒ changement exigé ». Le SuperAdmin ne peut ni lire ni modifier ces colonnes |
+| Traçabilité | Audit `user.temporary_password_set` (généré ou saisi, activation) puis `auth.password_changed` (motif : provisoire) |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 140 (+1 : générateur — format, unicité, politiques extrêmes jusqu'à 128 caractères) | 205 (+4 : parcours complet avec double authentification, saisie et activation d'un invité, expiration, droits) | — |
+| `@ghr/database` | 29 | 133 (+2 : le SuperAdmin ne lit ni ne modifie le mot de passe provisoire) | — |
+| `@ghr/contracts` | 43 | — | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 39 (+1 : l'administrateur fixe le provisoire, le collaborateur le remplace à la connexion) |
+| **Total** | **338** | **346** | **39** |
+
+Lint, typecheck et build passent. L'OpenAPI est régénéré : 286 chemins (+2). La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Création d'un client par le SuperAdmin | Après l'ajout de la colonne, le provisionnement échouait (500) : Prisma insère explicitement la valeur par défaut, et le rôle SuperAdmin n'avait pas le droit d'insertion sur la nouvelle colonne | Droit d'insertion ajouté pour cette seule colonne (aucune lecture). Couvert par tous les tests de provisionnement |
+| Générateur | Pour une politique de 125 à 128 caractères, le format à tirets aurait dépassé le maximum et la génération aurait bouclé | Sans séparateurs dans ce cas extrême. Couvert par un test unitaire |
+
+### 6. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven**. **Redémarrez** votre `pnpm dev`.
+2. **Utilisateurs → (un utilisateur) → Mot de passe provisoire**. Gardez « Le générer », notez le mot de passe affiché et remettez-le à la personne.
+3. La personne se connecte avec ce mot de passe, puis choisit le sien.
+
+### 7. Décision attendue
+
+Validez-vous le mot de passe provisoire ? Je passe ensuite à la **carrière et aux talents** (matrice 9 cases, postes clés, successions, vue 360° du collaborateur).
+
+---
+
+## Incrément 6.16 — Carrière et talents (revues par comité, matrice 9 cases, postes clés et successions, viviers, mobilité, feedback 360°, vue 360°)
+
+> Date : 2026-11-14 — Statut : **validé** (2026-11-14). Choix : **postes nominatifs** ; **performance reprise de l'entretien et potentiel évalué en revue** ; **revues par comité** ; contenu : vue 360°, souhaits de mobilité, risque de départ et viviers, feedback 360° multi-évaluateurs, matrice 9 cases (ADR-070).
+
+### 1. Synthèse
+
+Le menu **Carrière et talents** réunit tout le suivi des talents, avec des onglets selon le rôle.
+
+- **Revues des talents** (pilote : DRH), en quatre temps :
+  1. **Préparation** : sociétés, unité éventuelle (sous-unités comprises), comité, échéance.
+  2. **Lancement** : un positionnement par personne. Le manager N+1 est chargé de proposer. La **performance** est reprise du dernier entretien terminé : appréciation 1-2 → bas, 3 → moyen, 4-5 → élevé.
+  3. **Propositions du manager** : le **potentiel** est noté sur les critères du client (aspiration, capacité, agilité d'apprentissage, engagement, modifiables), chacun de 1 à 3. Le manager indique aussi le risque et l'impact de départ, et peut ajuster la performance en le justifiant.
+  4. **Calibrage par le comité**, puis **clôture**. Les propositions non calibrées sont retenues telles quelles, puis tout est figé et historisé.
+
+  Personne ne se positionne soi-même.
+- **Matrice 9 cases** (performance × potentiel) :
+  - chaque case est nommée (de « À accompagner » à « Étoile ») et affiche son effectif ;
+  - un clic sur une case filtre la liste ;
+  - les hauts potentiels sont les cases 6, 8 et 9.
+- **Postes clés** :
+  - poste nominatif (société, titulaire), poste clé et son motif ;
+  - plan de succession : successeurs, maturité (maintenant, 1-2 ans, 3-5 ans) et rang ;
+  - **carte des risques** : la vacance ou le risque de départ du titulaire, croisés avec la profondeur du vivier de successeurs.
+- **Viviers** (par exemple hauts potentiels) :
+  - membres historisés : un retrait est daté et rien n'est effacé ;
+  - suggestions automatiques : les hauts potentiels de la dernière revue close.
+- **Mobilité** :
+  - le collaborateur exprime ses souhaits (métier, lieu, échéance) ;
+  - son manager est prévenu et peut donner son avis, comme les RH ;
+  - le collaborateur peut retirer son souhait.
+- **Feedback 360°** :
+  - lancé par les RH ou le manager, avec des répondants nommés (pairs, collaborateurs, clients internes, manager, auto-évaluation) ;
+  - les résultats ne sont restitués **qu'à la clôture**, regroupés et **anonymisés** en dessous du seuil du client (3 par défaut) ; l'auto-évaluation et le manager font exception, ce qui est annoncé aux répondants ;
+  - aucune réponse individuelle n'est jamais consultable.
+- **Vue 360°**, accessible depuis la fiche collaborateur :
+  - parcours, compétences, entretiens, formations suivies, mobilité et feedbacks ;
+  - les données confidentielles (matrice, risque de départ, successions, viviers) sont réservées aux RH et au manager ; elles ne sont **jamais** montrées à la personne elle-même.
+
+**739 tests automatisés** sont verts (723 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Revues par comité** | Préparation, lancement, propositions, calibrage, clôture figée ; comité sans rôle particulier | Intégration + E2E |
+| **Matrice 9 cases** | Performance de l'entretien (ajustable avec justification), potentiel par critères paramétrables, cases nommées, filtre | Unitaires + intégration + E2E |
+| **Postes nominatifs, successions** | Titulaire unique, successeurs et maturité, risque calculé, titulaire suggéré | Unitaires + intégration + E2E |
+| **Risque de départ, viviers** | Risque et impact de départ en revue, carte des risques, viviers et suggestions | Intégration |
+| **Souhaits de mobilité** | Expression, avis du manager, notification, retrait | Intégration |
+| **Feedback 360°** | Questionnaires paramétrables, répondants contrôlés, anonymat par seuil, résultats après clôture | Unitaires + intégration |
+| **Vue 360°** | Consolidation de tous les modules, données confidentielles réservées | Intégration |
+| **Droits** | DRH (tout), gestionnaire RH et manager (lecture talents et feedbacks de leur périmètre), auditeur (lecture), salarié (ses souhaits et ses questionnaires) | Intégration (rôles système) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Séparation des tâches | Personne ne se positionne, ne se calibre ni ne lance de feedback sur soi-même ; seul le comité calibre ; seul l'auteur modifie son souhait |
+| Anonymat du 360° | Résultats seulement après clôture (une lecture en cours trahirait l'auteur d'une réponse) ; groupes sous le seuil regroupés ou masqués ; commentaires triés ; ni identité ni réponse individuelle restituée ; la personne évaluée ne voit pas la liste des répondants |
+| Confidentialité | Matrice, risque de départ, successions et viviers : réservés à la lecture des talents (filtrée par périmètre), jamais montrés à l'intéressé |
+| Immuabilité | Revue close et ses positionnements figés par la base ; réponse 360° envoyée figée ; feedback clos figé ; questionnaire et seuil copiés dans chaque demande ; critères copiés dans chaque revue |
+| Cohérence (base) | Niveaux 1 à 3, appréciation 1 à 5, étapes datées, justification d'un ajustement, seuil 2 à 10, un seul poste actif par titulaire, un seul membre actif par vivier |
+| Isolation | Aucune donnée d'un autre client ; le worker n'a aucun accès ; aucune suppression (seul un successeur peut être retiré d'un plan) ; module sous licence `talent` |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 140 | 211 (+6 : revue complète, successions et viviers, mobilité, feedback 360°, vue 360°, isolation et licence) | — |
+| `@ghr/contracts` | 51 (+8 : cases, niveaux, carte des risques, anonymat du 360°, justification, critères) | — | — |
+| `@ghr/database` | 29 | 134 (+1 : contrôles, suppressions interdites, accès du worker) | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 40 (+1 : revue, matrice, calibrage, clôture, poste clé et risque) |
+| **Total** | **346** | **353** | **40** |
+
+Toutes les vérifications passent : lint, typecheck et build. L'OpenAPI est régénéré : 322 chemins (+36). La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Écart à la conception | docs/06 prévoyait le potentiel dans l'évaluation de l'entretien et des successions par emploi | Potentiel noté en revue des talents et postes nominatifs (vos choix) ; le modèle de données est complété en conséquence |
+| Menu | Le test du menu standard ne connaissait pas la nouvelle page | Page « Carrière et talents » ajoutée à la liste attendue |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Glisser-déposer dans la matrice pendant le calibrage | Calibrage par formulaire ; la matrice sert à visualiser et filtrer |
+| Choix de l'emploi visé dans un souhait de mobilité | Saisie libre du métier ; le lien au référentiel des emplois est prévu côté API |
+| Relances automatiques des propositions et des feedbacks en retard | Plus tard (avec un tableau de suivi) |
+| Plans de carrière individuels, comparaison des revues dans le temps | Plus tard ; l'historique des positionnements est déjà conservé |
+| Réponses 360° chiffrées en base | Protégées par l'isolation, les droits et le refus d'accès du worker ; un chiffrement applicatif pourra être ajouté |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven**. **Redémarrez** votre `pnpm dev`.
+2. Activez le module **Carrière et talents** (`talent`, qui requiert Entretiens et Formation) depuis l'espace SuperAdmin.
+3. **Carrière et talents → Paramètres** : vérifiez les critères de potentiel et créez un questionnaire 360° (un modèle est proposé).
+4. **Revues des talents** : créez une revue, lancez-la ; les managers proposent, le comité calibre, puis clôturez.
+5. **Postes clés** : déclarez les postes clés, leurs titulaires et leurs successeurs.
+
+### 8. Décision attendue
+
+Validez-vous la carrière et les talents (6.16) ? Je proposerai ensuite le **recrutement** (ATS), puis les **temps et présences**.
+
+---
+
+## Incrément 6.17 — Temps et présences (planning, pointages, connecteurs de pointeuses, anomalies)
+
+> Date : 2026-11-14 — Statut : **validé** (2026-11-14). Choix : **horaires + planning d'équipe** ; saisie par **pointeuses externes, application, manager et feuille de temps** ; connexions **API d'envoi, fichier déposé, interrogation planifiée** ; exploitation **anomalies seulement** (ADR-071).
+
+### 1. Synthèse
+
+Le menu **Temps et présences** affiche des onglets selon le rôle.
+
+- **Horaires** :
+  - modèles hebdomadaires : plage et pause de chaque jour, jours de repos, tolérance de retard ;
+  - mode de saisie (pointage ou feuille de temps) ;
+  - postes types (matin, après-midi…) et horaire par défaut.
+- **Planning d'équipe** :
+  - attribution d'un horaire à date ;
+  - grille de la semaine : un clic ajuste un jour (poste type, plage, repos) ou le ramène à l'horaire ;
+  - congés validés affichés ;
+  - le manager gère son équipe, jamais son propre planning.
+- **Ma présence** :
+  - le planning du jour et les pointages ;
+  - le bouton « Pointer mon arrivée / mon départ », si le client l'active, éventuellement depuis les seuls réseaux du site ;
+  - ma semaine et mes anomalies ;
+  - ma feuille de temps, en mode déclaratif.
+- **Présences et anomalies**, recalculées après chaque changement et chaque nuit pour la veille :
+  - anomalies détectées : absence non justifiée, retard au-delà de la tolérance, départ anticipé, pointage manquant, travail hors planning, feuille de temps non validée ;
+  - le manager saisit ou annule un pointage avec un motif (oubli de badge…) ;
+  - il justifie ou accepte l'anomalie ; un recalcul conserve sa décision tant que l'anomalie ne change pas.
+- **Feuilles de temps** : heures par jour, envoi (le manager est prévenu), validation ou refus motivé (le collaborateur est prévenu).
+- **Connecteurs de pointeuses**, trois façons de brancher un système existant sans développement :
+  1. **Envoi par API** : la pointeuse envoie ses pointages (JSON ou CSV) à une adresse de l'outil. Elle utilise une clé propre au connecteur, affichée une seule fois et renouvelable, et une **signature HMAC horodatée** (anti-rejeu 5 min).
+  2. **Fichier déposé** (CSV ou Excel) : les colonnes sont configurables (date-heure ou date + heure, format de date, valeurs « entrée / sortie »). Une **simulation** montre ce qui serait intégré ou refusé avant l'intégration.
+  3. **Interrogation planifiée** : l'outil interroge l'API REST du système toutes les N minutes, avec une authentification au choix (jeton, identifiant/mot de passe, clé d'en-tête ; secret chiffré). Il reprend à partir du dernier pointage reçu et propose un bouton « Tester la connexion ».
+
+  Dans les trois cas :
+  - les personnes sont reconnues par **badge** ou **matricule** ;
+  - les doublons sont écartés ;
+  - chaque ligne refusée a son motif ;
+  - chaque réception est inscrite au journal du connecteur.
+
+**762 tests automatisés** sont verts (739 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Horaires et planning d'équipe** | Modèles hebdomadaires, postes types, attribution à date, ajustements, retour à l'horaire | Unitaires + intégration + E2E |
+| **Pointeuses externes (connecteurs)** | Envoi signé JSON / CSV, fichier avec simulation, API interrogée avec reprise ; badges et matricules | Unitaires + intégration (serveur de pointage local) + E2E |
+| **Pointage dans l'application** | Activation, réseaux autorisés, anti-doublon, refus en mode feuille de temps | Unitaires + intégration |
+| **Saisie et correction par le manager** | Saisie et annulation motivées, recalcul immédiat, traitement des anomalies | Intégration |
+| **Feuille de temps déclarative** | Semaine, envoi, refus motivé, validation figée, reprise dans les journées | Intégration |
+| **Anomalies** | Six anomalies, congés pris en compte, calcul quotidien et à la demande | Unitaires + intégration |
+| **Droits** | DRH (tout), gestionnaire RH et manager (planning, présences et validations de leur périmètre), auditeur (lecture), salarié (sa présence) | Intégration (rôles système) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Authentification des pointeuses | La clé n'est jamais conservée (seule son empreinte l'est) et elle est renouvelable. La signature HMAC est vérifiée en temps constant sur le corps exact reçu ; l'horodatage doit dater de moins de 5 minutes. Toute anomalie répond 401 sans détail. La licence du module est vérifiée |
+| Interrogation sortante | HTTPS seulement. L'adresse résolue n'est jamais interne (bouclage, réseau privé, lien local, service de métadonnées). Pas de redirection ; délai et taille bornés. Le secret est chiffré et jamais relu |
+| Traçabilité | Un pointage n'est jamais modifié ni supprimé : on l'annule avec un motif, et la base le garantit (trigger). La source de chaque pointage est conservée : pointeuse, terminal, application avec adresse IP, ou manager avec motif. Chaque réception est inscrite au journal |
+| Séparation des tâches | Personne ne corrige ses propres pointages ni ne valide sa propre feuille de temps ou son propre planning |
+| Cohérence (base) | Plages valides, feuilles de temps commençant un lundi, feuille validée définitive, traitement d'anomalie motivé, un badge actif unique |
+| Isolation | Aucune donnée d'un autre client. Le worker n'a aucun accès : interrogations et calculs tournent dans l'API. Aucune suppression, hors retour d'un jour à l'horaire. Module sous licence `time` |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 146 (+6 : fuseaux et changements d'heure, lecture des horodatages et des dates, correspondance des champs, adresses internes, réseaux autorisés) | 218 (+7 : horaires et planning, pointage dans l'application, journées et anomalies, feuilles de temps, envoi signé, fichier et API interrogée, isolation et licence) | — |
+| `@ghr/contracts` | 59 (+8 : calcul d'une journée, congés, feuilles de temps, schémas) | — | — |
+| `@ghr/database` | 29 | 135 (+1 : contrôles, suppressions interdites, accès du worker) | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 41 (+1 : horaire, planning, badge, connecteur, envoi signé depuis le navigateur) |
+| **Total** | **360** | **361** | **41** |
+
+Toutes les vérifications passent : lint, typecheck et build. L'OpenAPI est régénéré : 354 chemins (+32). La migration est appliquée sur Aiven ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Feuille de temps refusée | Le réenregistrement après un refus était bloqué par la base : l'auteur et la date de la décision restaient renseignés | Retour au brouillon propre ; le motif du refus reste visible |
+| Envoi JSON | Un horodatage illisible faisait refuser tout le lot | Refus ligne à ligne, avec son motif |
+| Signature | La vérification exige le corps exact reçu | Corps brut conservé par le serveur (option standard de NestJS) |
+| Périmètre « tout le client » | Le planning d'équipe restait vide pour un DRH ou un administrateur (périmètre sans restriction), alors que le manager voyait son équipe | Périmètre sans restriction traité explicitement ; ajouté au test d'intégration |
+| Nouveau connecteur à envoi | L'option « Accepter aussi des envois CSV » était cochée d'office : les colonnes devenaient obligatoires et l'enregistrement impossible (trouvé par l'E2E) | Option décochée par défaut pour l'envoi par API |
+| Guide d'intégration | Deux textes contenaient des chevrons, pris pour des balises par le format des messages | Textes reformulés dans les trois langues ; aucun autre texte concerné |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Heures supplémentaires, compteurs, variables de paie | Non retenus à ce stade (votre choix) ; les minutes travaillées et planifiées sont déjà calculées chaque jour |
+| Postes de nuit (plage sur deux jours) | Plus tard ; une plage tient aujourd'hui dans la journée |
+| Dépôt automatique sur serveur SFTP | Non retenu (bibliothèque SSH native bloquée par Smart App Control) ; l'envoi CSV signé couvre l'automatisation |
+| Roulements automatiques (2x8, 3x8) et échanges de postes | Plus tard ; les postes types et l'ajustement jour par jour sont en place |
+| Géolocalisation du pointage mobile | Non prévue ; le contrôle par réseau autorisé est disponible |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven**. **Redémarrez** votre `pnpm dev`.
+2. Activez le module **Temps et présences** (`time`, qui requiert Congés) depuis l'espace SuperAdmin.
+3. **Paramètres** : créez un horaire (et des postes types). Choisissez l'horaire par défaut et, si besoin, activez le pointage dans l'application et ses réseaux.
+4. **Planning** : attribuez les horaires aux équipes.
+5. **Connecteurs** : créez le connecteur de votre pointeuse, déclarez les badges (ou identifiez par matricule) et transmettez au fournisseur l'adresse, la clé et la règle de signature affichées.
+
+### 8. Décision attendue
+
+Validez-vous les temps et présences (6.17) ? Je proposerai ensuite le **recrutement** (ATS), puis les heures supplémentaires et leur lien avec la paie.
+
+## Incrément 6.18 — Recrutement (demandes, offres et page carrière, candidats, entretiens, propositions, embauche)
+
+> Date : 2026-11-16 — Statut : **soumis à validation**. Choix : **demande + validation** ; **page carrière publique + saisie RH** ; **pipeline + entretiens évalués** ; compléments : **proposition et promesse d'embauche, conversion en collaborateur, protection des données candidats, indicateurs** (ADR-072).
+
+### 1. Synthèse
+
+Le menu **Recrutement** affiche des onglets selon le rôle.
+
+- **Demandes d'ouverture de poste** :
+  - le manager (pour son équipe) ou les RH déposent une demande : intitulé, société, emploi, motif (création, remplacement, besoin temporaire), nombre de postes, type de contrat, fourchette de salaire, justification ;
+  - la demande suit le circuit de validation « Ouverture de poste », que vous concevez dans les workflows ; le demandeur ne la valide jamais lui-même et peut la retirer tant qu'elle est en validation ;
+  - sans circuit actif, la demande est refusée avec un message clair : rien n'est approuvé implicitement.
+- **Offres** :
+  - créées depuis une demande approuvée, avec les étapes du pipeline et la grille d'évaluation du paramétrage (copiées : modifier le paramétrage ne casse pas les offres en cours) ;
+  - publiées sur la **page carrière publique** de votre espace ou gardées internes ; closes à la main ou automatiquement quand l'effectif demandé est embauché.
+- **Page carrière** (`/careers/<identifiant de l'espace>`) :
+  - offres publiées, sans aucune donnée interne (budget, demandeur…) ;
+  - formulaire de candidature : consentement obligatoire, CV facultatif (PDF, JPEG ou PNG), message ;
+  - accusé de réception envoyé par e-mail au candidat (désactivable).
+- **CVthèque** : recherche, saisie d'un candidat par les RH (dédoublonnage par e-mail, cooptation par un collègue), dépôt du CV, positionnement sur une autre offre.
+- **Pipeline (vue Kanban)** : une colonne par étape, la note moyenne et la proposition sur chaque carte ; changement d'étape commenté, refus motivé (motif interne, e-mail au candidat au choix).
+- **Entretiens évalués** :
+  - planification (date, durée, lieu ou lien, intervenants), intervenants prévenus ;
+  - chaque intervenant note chaque critère de la grille de 1 à 5 et donne sa recommandation ; l'évaluation est définitive ;
+  - un intervenant sans rôle de recrutement voit seulement les candidatures où il intervient (onglet « Mes entretiens »), jamais le salaire proposé.
+- **Proposition d'embauche** : salaire (chiffré), date d'entrée, contrat, fin d'essai, conditions ; circuit « Proposition d'embauche » (un dépassement de la fourchette de la demande est signalé au circuit) ; **promesse d'embauche en PDF** ; acceptation ou refus du candidat.
+- **Conversion en collaborateur** : un clic crée le dossier, l'emploi, l'affectation (unité et emploi de la demande) et le contrat (type et fin d'essai de la proposition), pourvoit le poste nominatif s'il est vacant, et invite le candidat à activer son compte si vous le souhaitez.
+- **Protection des données** : consentement daté, durée de conservation paramétrable (24 mois par défaut), **anonymisation** sur demande ou automatique à échéance (chaque jour).
+- **Indicateurs** : demandes ouvertes, offres publiées, candidatures par source, embauches, refus, délai moyen d'embauche, entonnoir par étape.
+
+**776 tests automatisés** sont verts sur 778 (762 avant) ; deux échecs, sans lien avec le recrutement, sont expliqués au § 5.
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Demande + validation** | Demande par le manager ou les RH, circuit « Ouverture de poste », retrait, clôture, pourvue à l'effectif atteint | Intégration + E2E |
+| **Page carrière publique + saisie RH** | Offres publiques ou internes, candidature en ligne avec consentement et CV, CVthèque dédoublonnée, cooptation | Intégration (doublures S3 / antivirus, e-mails .eml) + E2E |
+| **Pipeline + entretiens évalués** | Étapes paramétrables, vue Kanban, refus motivé, entretiens à intervenants, grille notée, recommandations, moyenne | Unitaires + intégration |
+| **Proposition et promesse d'embauche** | Salaire chiffré, circuit « Proposition d'embauche », dépassement signalé, PDF, réponse du candidat | Intégration + E2E |
+| **Conversion en collaborateur** | Dossier, emploi, affectation et contrat pré-remplis en une transaction, demande pourvue, invitation du compte | Intégration + E2E |
+| **Protection des données candidats** | Consentement, conservation paramétrable, anonymisation sur demande et à échéance, CV effacé du stockage | Intégration + base |
+| **Indicateurs** | Volumes, sources, délai d'embauche, entonnoir | Unitaires + intégration |
+| **Droits** | DRH (tout), gestionnaire RH (demandes et recrutement), nouveau rôle **Recruteur**, manager (demande pour son équipe, suivi en lecture), intervenant sans rôle (ses entretiens), auditeur (lecture des demandes et indicateurs) | Intégration (rôles système) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Candidature anonyme | Limite de débit, champ piège, consentement obligatoire. Un candidat déjà connu est repris par son e-mail sans qu'une requête anonyme puisse modifier ses données. Une candidature en double n'est pas révélée (réponse identique) |
+| Dépôt du CV | Jeton aléatoire (256 bits) dont seule l'empreinte est conservée, valable 30 minutes, à usage unique. Type réel contrôlé, contenu actif refusé, antivirus (menace journalisée), stockage chiffré par la clé du client |
+| Données sensibles | Salaire proposé chiffré, visible des seuls recruteurs ; CV téléchargeable par les recruteurs, le demandeur et les intervenants, chaque accès journalisé |
+| Séparation des tâches | Le demandeur ne valide pas sa demande, l'auteur d'une proposition ne la valide pas ; seuls les intervenants évaluent, une fois ; l'embauche exige aussi le droit de gérer les dossiers dans le périmètre |
+| Conservation | Anonymisation : identité remplacée, coordonnées, notes, lettres et CV effacés (fichier purgé), candidatures en cours retirées ; l'historique reste pour les indicateurs, sans donnée personnelle. Refusée pour un candidat embauché |
+| Cohérence (base) | Effectif 1 à 50, fourchette cohérente, décisions datées, publication et clôture datées, refus motivé, embauche datée, une seule proposition en cours par candidature, candidat anonymisé sans coordonnées |
+| Isolation | Aucune donnée d'un autre client ; la page carrière n'existe que pour un espace actif, sous licence et l'ayant activée. Aucune suppression ; historique et évaluations en ajout seul ; le worker n'a aucun accès. Module sous licence `recruitment` |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 146 | 225 (+7 : demande et circuit, offre et page carrière avec CV à jeton, CVthèque et entretiens évalués, proposition chiffrée, PDF et conversion, refus et seconde embauche, anonymisation et échéance, indicateurs, isolation et licence) — **2 échecs hors recrutement, § 5** | — |
+| `@ghr/contracts` | 64 (+5 : pipeline, schémas, entonnoir, note moyenne) | — | — |
+| `@ghr/database` | 29 | 136 (+1 : contrôles, suppressions interdites, historique en ajout seul, accès du worker) | — |
+| Autres packages | 128 (+2 : libellés des notifications, règles du recrutement) | 8 | — |
+| `@ghr/e2e` | — | — | 42 (+1 : demande, offre publiée, candidature anonyme avec CV, proposition, acceptation, embauche) |
+| **Total** | **367** | **369 (dont 2 en échec)** | **42** |
+
+Lint, typecheck et build passent. L'OpenAPI est régénéré : 388 chemins (+34). La migration est appliquée sur Aiven (38 migrations) ; la différence base / schéma est vide.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Code de permission | `recruitment.manage` ne respectait pas le format `module.ressource:action` exigé par la base : le chargement du catalogue échouait | Renommé `recruitment.process:manage` |
+| Demande par un manager | La permission de demander n'était accordée que par un périmètre « tout le client » : un manager (périmètre équipe) était refusé | Permission accordée aussi par un périmètre restreint, comme les demandes de formation |
+| Conversion sans proposition | Réponse « introuvable » au lieu de la règle métier | Règle « proposition non acceptée » renvoyée |
+| Libellés des notifications | Six variables des notifications des talents et des temps (6.16, 6.17) n'avaient pas de libellé dans l'éditeur des textes | Libellés ajoutés dans les trois langues ; un test vérifie désormais chaque catégorie, événement et variable |
+| **Deux tests d'intégration en échec, hors recrutement** | `create-app.ts` active désormais CORS et `session-cookies.ts` retire l'attribut `Secure` des cookies hors production. Ces modifications de votre copie de travail ne viennent pas de cet incrément ; les tests « en-têtes de sécurité » et « première connexion SuperAdmin » vérifient l'ancien comportement | **Rien n'a été changé** : à vous de décider (garder ces modifications et adapter les deux tests, ou les annuler) |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Diffusion sur des sites d'emploi (multiposting) | Plus tard ; la source « site d'emploi » est déjà suivie |
+| Agenda partagé et invitations de calendrier pour les entretiens | Plus tard ; les intervenants sont prévenus dans l'application et par e-mail |
+| Signature électronique de la promesse d'embauche | Plus tard ; le PDF comporte les zones de signature |
+| Questionnaires de présélection et tests en ligne | Plus tard |
+| Lien de suivi pour le candidat (portail candidat) | Plus tard ; le candidat reçoit l'accusé de réception et la réponse négative |
+| Entrée de menu pour un intervenant sans rôle | Il accède à ses entretiens par la notification ou l'adresse `/app/recruitment` ; le menu ne s'affiche qu'avec un droit de recrutement |
+| Poste nominatif pourvu à l'embauche | Traité par le code ; le test d'intégration couvre le cas sans poste nominatif |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven**. **Redémarrez** votre `pnpm dev`.
+2. Activez le module **Recrutement** (`recruitment`) depuis l'espace SuperAdmin.
+3. **Workflows** : créez et activez les circuits « Ouverture de poste » (objet `JOB_REQUISITION`) et « Proposition d'embauche » (objet `JOB_OFFER`) — par exemple validation par le DRH, avec une condition sur le salaire proposé ou le dépassement de la fourchette.
+4. **Recrutement → Paramètres** : étapes, grille d'évaluation, durée de conservation, page carrière (présentation dans les trois langues) et e-mails aux candidats.
+5. Attribuez le rôle **Recruteur** aux personnes concernées (la conversion en collaborateur demande aussi la gestion des dossiers : DRH ou gestionnaire RH).
+6. Décidez du sort des deux modifications signalées au § 5 (CORS, cookies `Secure`).
+
+### 8. Décision attendue
+
+Validez-vous le recrutement (6.18) ? Je proposerai ensuite les **heures supplémentaires et leur lien avec la paie** (à partir des journées déjà calculées par les temps et présences).
+
+## Refonte visuelle — style moderne inspiré d'Eldora UI et de Spectrum UI
+
+> Date : 2026-11-16 — Statut : **soumis à validation**. Choix : couleur du client **dominante** ; effets **riches** (bibliothèque Motion) ; police **Inter** conservée ; **toute l'application** (ADR-073).
+
+### 1. Synthèse
+
+Le style des deux sites de référence a été analysé dans leurs dépôts publics (jetons de couleur, composants), puis réécrit pour nos jetons : rien n'est copié, et tout suit la couleur de chaque client.
+
+- **Couleurs** : fonds, menu, bordures, champs et zones neutres légèrement teintés par la couleur du client ; deux teintes voisines dérivées automatiquement pour les dégradés ; halos de cette couleur en haut des pages ; mode sombre presque noir, teinté, aux bordures fines.
+- **Composants** :
+  - bouton principal en dégradé avec halo et reflet au survol ;
+  - cartes à liseré lumineux, qui s'élèvent au survol quand elles sont cliquables ;
+  - pastilles arrondies ;
+  - champs à anneau de focus coloré ;
+  - fenêtres à fond flouté et entrée animée ;
+  - onglets en contrôle segmenté dont la pastille glisse ;
+  - menu latéral et en-tête en verre dépoli, avec un indicateur de rubrique qui glisse d'une entrée à l'autre ;
+  - titres soulignés d'un trait en dégradé.
+- **Effets** :
+  - apparition en fondu des pages et des blocs ;
+  - compteurs animés ;
+  - faisceau lumineux qui parcourt le formulaire de connexion et celui de la page carrière ;
+  - halo qui suit le pointeur sur les cartes ;
+  - halos flottants, quadrillage et points estompés sur les pages publiques.
+- **Écrans retravaillés** :
+  - connexion, activation et réinitialisation ;
+  - accueil de l'espace client (bandeau aux couleurs du client) ;
+  - tableau de bord SuperAdmin ;
+  - accueil public ;
+  - page carrière, qui affiche désormais la couleur et le logo du client.
+- **Accessibilité** :
+  - les animations sont neutralisées si l'utilisateur a demandé à réduire les animations ;
+  - les décors sont ignorés par les lecteurs d'écran, et les compteurs leur donnent directement la valeur finale ;
+  - la lisibilité des textes (contraste 4,5:1) est conservée.
+
+### 2. Vérifications
+
+| Vérification | Résultat |
+|---|---|
+| Typecheck, lint (web) | Verts |
+| Tests unitaires web | 40 verts |
+| E2E (navigateur) | **42 verts sur 42** (2e passage ; au 1er, la première compilation de la console a dépassé le délai d'attente) |
+| Revue visuelle | Captures d'accueil (clair et sombre), connexion, identité visuelle, recrutement, page carrière, paie |
+| Test adapté | « Identité visuelle » vérifiait la couleur exacte de l'ancien fond sombre ; il vérifie désormais la luminance rendue (fond teinté par la couleur du client) |
+
+### 3. Dépendance ajoutée
+
+`motion` 14.9.0 (licence MIT, JavaScript pur, compatible Smart App Control), version figée.
+
+### 4. Écarts assumés
+
+| Élément | Détail |
+|---|---|
+| Écrans métier internes | Ils bénéficient des nouveaux composants (boutons, cartes, onglets, tableaux, fenêtres) sans mise en page spécifique ; on peut en retravailler certains un par un |
+| Composants spectaculaires des bibliothèques (globe, terminal, cartes 3D…) | Non repris : sans usage dans un SIRH |
+| Police | Inter conservée (votre choix) |
+
+### 5. Décision attendue
+
+Validez-vous la refonte visuelle ? Dites-moi les écrans que vous souhaitez voir retravaillés en priorité, ou les effets à atténuer.

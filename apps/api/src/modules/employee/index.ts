@@ -196,5 +196,5 @@ export class EmployeeModule {}
 
 export { DocumentsService, EmployeesService, LifecycleService };
 /** Périmètres (ScopeCompiler) et règles, réutilisés par les modules qui portent sur un dossier */
-export { accessibleAmong, employeeWhere, utcToday } from './employee-scope.js';
+export { accessHolders, accessibleAmong, employeeWhere, utcToday } from './employee-scope.js';
 export { violation } from './contract-rules.js';

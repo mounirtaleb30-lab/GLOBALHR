@@ -1,4 +1,6 @@
 import type {
+  Branding,
+  ThemePreference,
   AuditEntry,
   AuthStepResponse,
   Client,
@@ -40,6 +42,7 @@ export const platformKeys = {
   tenantModules: (id: string) => ['platform', 'tenant', id, 'modules'] as const,
   tenantLicenses: (id: string) => ['platform', 'tenant', id, 'licenses'] as const,
   tenantAdmins: (id: string) => ['platform', 'tenant', id, 'admins'] as const,
+  tenantBranding: (id: string) => ['platform', 'tenant', id, 'branding'] as const,
   settings: ['platform', 'settings'] as const,
   audit: (params: object) => ['platform', 'audit', params] as const,
 };
@@ -69,7 +72,21 @@ export const authApi = {
     }),
   logout: () => api<void>(`${P}/auth/logout`, { method: 'POST', noRefresh: true }),
   me: () => api<PlatformMe>(`${P}/auth/me`),
+  /** Thème de l'interface enregistré dans le compte (ADR-061) */
+  setTheme: (theme: ThemePreference) =>
+    api<PlatformMe>(`${P}/auth/me/theme`, { method: 'PUT', body: { theme } }),
 };
+
+/** Identité visuelle d'un client, par le SuperAdmin (ADR-061) */
+export const tenantBrandingApi = (tenantId: string) => ({
+  get: () => api<Branding>(`${P}/tenants/${tenantId}/branding`),
+  setColor: (primaryColor: string | null) =>
+    api<Branding>(`${P}/tenants/${tenantId}/branding`, { method: 'PUT', body: { primaryColor } }),
+  setLogo: (file: File) =>
+    api<Branding>(`${P}/tenants/${tenantId}/branding/logo`, { method: 'PUT', file }),
+  removeLogo: () => api<Branding>(`${P}/tenants/${tenantId}/branding/logo`, { method: 'DELETE' }),
+  logoUrl: (version: string) => `${P}/tenants/${tenantId}/branding/logo?v=${version}`,
+});
 
 export interface ListParams {
   q?: string;

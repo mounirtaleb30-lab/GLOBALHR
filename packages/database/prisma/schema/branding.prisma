@@ -1,0 +1,31 @@
+// =============================================================================
+// Identité visuelle des clients et thème de l'interface (ADR-061)
+// =============================================================================
+
+/// Thème choisi par un utilisateur : celui du système, clair ou sombre
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+
+  @@schema("public")
+}
+
+/// Identité visuelle d'un client (tenant) : logo ré-encodé en PNG à partir des seuls pixels
+/// (taille bornée) et couleur principale ; lue aussi par la page de connexion du client.
+model TenantBranding {
+  tenantId     String   @id @map("tenant_id") @db.Uuid
+  /// Couleur d'accent #rrggbb (null : couleur de la plateforme)
+  primaryColor String?  @map("primary_color")
+  logo         Bytes?
+  logoMime     String?  @map("logo_mime")
+  /// Change à chaque nouveau logo (cache des navigateurs)
+  logoVersion  String?  @map("logo_version") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("tenant_brandings")
+  @@schema("public")
+}

@@ -62,6 +62,35 @@ describe('Traductions', () => {
     expect(Object.keys(fr.workflow.subjects).sort()).toEqual([...WORKFLOW_SUBJECT_TYPES].sort());
   });
 
+  it('libelle chaque catégorie, événement et variable de notification', async () => {
+    const {
+      COMMON_NOTIFICATION_VARIABLES,
+      NOTIFICATION_CATEGORIES,
+      NOTIFICATION_EVENTS,
+      NOTIFICATION_EVENT_TYPES,
+    } = await import('@ghr/contracts');
+    const variables = new Set([
+      ...COMMON_NOTIFICATION_VARIABLES,
+      ...Object.values(NOTIFICATION_EVENTS).flatMap((e) => [...e.variables]),
+    ]);
+    for (const messages of [fr, en, ar]) {
+      const n = messages.notifications;
+      for (const c of NOTIFICATION_CATEGORIES) expect(Object.keys(n.categories), c).toContain(c);
+      for (const e of NOTIFICATION_EVENT_TYPES)
+        expect(Object.keys(n.events), e).toContain(e.replace('.', '_'));
+      for (const v of variables) expect(Object.keys(n.variables), v).toContain(v);
+    }
+  });
+
+  it('traduit chaque règle du recrutement', async () => {
+    const { RECRUITMENT_RULES } = await import('@ghr/contracts');
+    for (const messages of [fr, en, ar]) {
+      expect(Object.keys(messages.errors.recruitmentRules).sort()).toEqual(
+        [...RECRUITMENT_RULES].sort(),
+      );
+    }
+  });
+
   it('traduit chaque code d’erreur de l’API', async () => {
     const { ErrorCode } = await import('@ghr/contracts');
     for (const code of Object.values(ErrorCode)) {

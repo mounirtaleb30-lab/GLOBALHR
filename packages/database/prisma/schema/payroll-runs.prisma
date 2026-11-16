@@ -1,0 +1,192 @@
+// =============================================================================
+// Paie réelle (6.10, ADR-063) : périodes par société et par mois, variables du mois
+// (chiffrées), calculs par lots (file d'attente sous bail, traitée par l'API), résultats
+// chiffrés, clôture (séparation des tâches) et cumuls annuels chiffrés.
+// =============================================================================
+
+enum PayrollPeriodStatus {
+  OPEN
+  CLOSED
+
+  @@schema("public")
+}
+
+enum PayrollRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+
+  @@schema("public")
+}
+
+enum PayrollResultStatus {
+  OK
+  ERROR
+
+  @@schema("public")
+}
+
+/// Période de paie d'une société (mois `AAAA-MM`) ; clôturée, elle est immuable
+model PayrollPeriod {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  companyId          String              @map("company_id") @db.Uuid
+  ruleSetId          String              @map("rule_set_id") @db.Uuid
+  period             String              @db.Char(7)
+  status             PayrollPeriodStatus @default(OPEN)
+  /// Dernière modification d'une variable du mois (fraîcheur du dernier calcul)
+  variablesChangedAt DateTime?           @map("variables_changed_at") @db.Timestamptz(6)
+  closedAt           DateTime?           @map("closed_at") @db.Timestamptz(6)
+  closedBy           String?             @map("closed_by") @db.Uuid
+  closedRunId        String?             @map("closed_run_id") @db.Uuid
+  /// Modèle de bulletin figé à la clôture (nom + réglages) : les bulletins de la période
+  /// s'éditent toujours avec lui, même si le modèle change ensuite
+  payslipSnapshot    Json?               @map("payslip_snapshot")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?             @map("created_by") @db.Uuid
+  updatedBy          String?             @map("updated_by") @db.Uuid
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company   Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_periods_company")
+  ruleSet   PayrollRuleSet    @relation(fields: [tenantId, ruleSetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_periods_rule_set")
+  variables PayrollVariable[]
+  runs      PayrollRun[]
+  exports   PayrollExport[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, companyId, period])
+  @@index([tenantId, period])
+  @@map("payroll_periods")
+  @@schema("public")
+}
+
+/// Variable du mois d'un contrat (entrée VARIABLE des règles) ; valeur CHIFFRÉE (C3)
+model PayrollVariable {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  periodId     String   @map("period_id") @db.Uuid
+  employmentId String   @map("employment_id") @db.Uuid
+  code         String
+  /// TenantDataCipher, contexte `payroll-variable:<id>`
+  valueEnc     String   @map("value_enc")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  period     PayrollPeriod @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_variables_period")
+  employment Employment    @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_variables_employment")
+
+  @@unique([tenantId, id])
+  @@unique([periodId, employmentId, code])
+  @@map("payroll_variables")
+  @@schema("public")
+}
+
+/// Calcul d'une période (file d'attente : bail + battement de cœur, repris après panne)
+model PayrollRun {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  periodId    String           @map("period_id") @db.Uuid
+  /// Version de règles en vigueur au lancement (figée pour tout le calcul)
+  versionId   String           @map("version_id") @db.Uuid
+  status      PayrollRunStatus @default(QUEUED)
+  total       Int              @default(0)
+  processed   Int              @default(0)
+  failed      Int              @default(0)
+  error       String?
+  lockedBy    String?          @map("locked_by")
+  heartbeatAt DateTime?        @map("heartbeat_at") @db.Timestamptz(6)
+  startedAt   DateTime?        @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime?        @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy   String           @map("created_by") @db.Uuid
+
+  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  period  PayrollPeriod         @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_runs_period")
+  version PayrollRuleSetVersion @relation(fields: [tenantId, versionId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_runs_version")
+  results PayrollResult[]
+
+  @@unique([tenantId, id])
+  /// Un seul calcul en attente ou en cours par période
+  @@unique([periodId], map: "ux_payroll_runs_active", where: raw("status = 'QUEUED' OR status = 'RUNNING'"))
+  @@index([tenantId, periodId, createdAt])
+  @@index([tenantId, status])
+  @@map("payroll_runs")
+  @@schema("public")
+}
+
+/// Bulletin calculé d'un contrat dans un calcul (idempotent : un par contrat et par calcul)
+model PayrollResult {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  tenantId     String              @map("tenant_id") @db.Uuid
+  runId        String              @map("run_id") @db.Uuid
+  employmentId String              @map("employment_id") @db.Uuid
+  status       PayrollResultStatus
+  errorCode    String?             @map("error_code")
+  errorSubject String?             @map("error_subject")
+  /// Lignes, totaux, entrées et leur origine — CHIFFRÉ (contexte `payroll-result:<id>`)
+  payloadEnc   String?             @map("payload_enc")
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  run        PayrollRun @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_results_run")
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_results_employment")
+
+  @@unique([tenantId, id])
+  @@unique([runId, employmentId])
+  @@index([tenantId, employmentId])
+  @@map("payroll_results")
+  @@schema("public")
+}
+
+/// Cumuls annuels d'un contrat (totaux et rubriques des périodes clôturées) — CHIFFRÉS
+model PayrollCumulative {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  employmentId String   @map("employment_id") @db.Uuid
+  year         Int
+  /// Contexte `payroll-cumulative:<id>` ; liste des périodes incluses (jamais deux fois)
+  payloadEnc   String   @map("payload_enc")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_cumulatives_employment")
+
+  @@unique([tenantId, id])
+  @@unique([employmentId, year])
+  @@map("payroll_cumulatives")
+  @@schema("public")
+}
+
+/// Modèle de bulletin (6.11, ADR-064) : par pays, ou propre à une société (prioritaire)
+model PayslipTemplate {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  countryCode String   @map("country_code") @db.Char(2)
+  /// null : modèle du pays
+  companyId   String?  @map("company_id") @db.Uuid
+  name        String
+  /// Réglages guidés (validés par @ghr/contracts)
+  settings    Json
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company? @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payslip_templates_company")
+
+  @@unique([tenantId, id])
+  /// Un modèle par pays (hors sociétés) et un par société
+  @@unique([tenantId, countryCode], map: "ux_payslip_templates_country", where: raw("company_id IS NULL"))
+  @@unique([tenantId, companyId], map: "ux_payslip_templates_company", where: raw("company_id IS NOT NULL"))
+  @@map("payslip_templates")
+  @@schema("public")
+}

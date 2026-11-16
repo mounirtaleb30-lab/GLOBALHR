@@ -146,7 +146,7 @@ function TeamCalendar() {
                     <th
                       key={d.iso}
                       scope="col"
-                      className={`w-6 px-0.5 py-1 text-center font-normal ${d.weekend ? 'text-muted-foreground/60' : ''} ${d.iso === today ? 'text-primary' : ''}`}
+                      className={`w-6 px-0.5 py-1 text-center font-normal ${d.weekend ? 'text-muted-foreground/60' : ''} ${d.iso === today ? 'text-link' : ''}`}
                     >
                       {d.day}
                     </th>

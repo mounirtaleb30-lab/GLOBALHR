@@ -4,6 +4,9 @@ import {
   type Assignment,
   type InvitationIssued,
   type InviteUser,
+  type SetTemporaryPassword,
+  TEMPORARY_PASSWORD_TTL_HOURS,
+  type TemporaryPasswordIssued,
   type UserDetail,
   type UserSummary,
   type updateUserSchema,
@@ -36,7 +39,13 @@ import {
   invitationState,
   issueInvitation,
 } from '../../invitations/index.js';
+import {
+  generateTemporaryPassword,
+  hashPassword,
+  passwordPolicyViolations,
+} from '../../../core/security/password.js';
 import { EntityAttributesService } from '../../builder/index.js';
+import { NotificationsService } from '../../notifications/index.js';
 import {
   type TenantActor,
   assertAdminsRemain,
@@ -45,6 +54,7 @@ import {
   currentTenantActor,
   todayDate,
 } from '../shared/actor.js';
+import { tenantSecurityPolicy } from '../shared/password-policy.js';
 
 /**
  * Validité des invitations émises par l'administration client. Le paramètre plateforme
@@ -153,6 +163,7 @@ export class UsersService {
     private readonly capabilities: CapabilityService,
     private readonly attributes: EntityAttributesService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private summaryArgs() {
@@ -212,6 +223,8 @@ export class UsersService {
         select: {
           locale: true,
           customAttributes: true,
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: true,
           roleAssignments: {
             include: assignmentInclude,
             orderBy: [{ validFrom: 'desc' }, { id: 'desc' }],
@@ -230,6 +243,8 @@ export class UsersService {
         locale: extra.locale,
         lockedUntil:
           user.lockedUntil && user.lockedUntil > new Date() ? user.lockedUntil.toISOString() : null,
+        mustChangePassword: extra.mustChangePassword,
+        temporaryPasswordExpiresAt: iso(extra.temporaryPasswordExpiresAt),
         assignments: extra.roleAssignments.map(toAssignment),
         invitation: { state: invitationState(inv), expiresAt: iso(inv?.expiresAt) },
         attributes: withAttributes
@@ -286,6 +301,7 @@ export class UsersService {
       ttlHours: purpose === 'ACTIVATION' ? TENANT_INVITATION_TTL_HOURS : PASSWORD_RESET_TTL_HOURS,
       createdBy: actor.userId,
       purpose,
+      notifications: this.notifications,
     });
   }
 
@@ -322,6 +338,96 @@ export class UsersService {
         after: { expiresAt: issued.expiresAt },
       });
       return issued;
+    });
+  }
+
+  /**
+   * Mot de passe provisoire fixé par l'administrateur (ADR-069), pour un compte actif ou encore
+   * invité (activation sans e-mail). Saisi ou généré, il est communiqué hors application,
+   * expire après 72 h et doit être remplacé à la prochaine connexion — après la double
+   * authentification, jamais contournée. Les sessions, liens et étapes de connexion en cours
+   * sont fermés.
+   */
+  async setTemporaryPassword(
+    id: string,
+    input: SetTemporaryPassword,
+  ): Promise<TemporaryPasswordIssued> {
+    const actor = currentTenantActor();
+    assertNotSelf(actor, id); // son propre mot de passe se change depuis « Mon compte »
+    await this.assertCanActOn(actor, id);
+    return this.db.run(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id },
+        select: { id: true, email: true, status: true },
+      });
+      if (!user) throw new ResourceNotFoundError();
+      if (user.status !== 'ACTIVE' && user.status !== 'INVITED') {
+        throw new BusinessRuleError(
+          ErrorCode.INVALID_STATE_TRANSITION,
+          'A temporary password can only be set for an active or invited account.',
+        );
+      }
+      const policy = await tenantSecurityPolicy(tx, actor.tenantId);
+      // Politique de base seulement : comparer à l'historique révélerait d'anciens mots de passe
+      const password =
+        input.password ?? generateTemporaryPassword(policy.passwordMinLength, user.email);
+      const violations = passwordPolicyViolations({
+        password,
+        email: user.email,
+        minLength: policy.passwordMinLength,
+      });
+      if (violations.length) {
+        throw new BusinessRuleError(
+          ErrorCode.PASSWORD_POLICY_VIOLATION,
+          violations.join('; '),
+          400,
+        );
+      }
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + TEMPORARY_PASSWORD_TTL_HOURS * 3_600_000);
+      await tx.user.update({
+        where: { id },
+        data: {
+          passwordHash: await hashPassword(password),
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: expiresAt,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          ...(user.status === 'INVITED' ? { status: 'ACTIVE' as const } : {}),
+          updatedBy: actor.userId,
+        },
+      });
+      await tx.userInvitation.updateMany({
+        where: { userId: id, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await tx.userAuthChallenge.updateMany({
+        where: { userId: id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await this.revokeSessionsOf(tx, id, 'temporary_password');
+      await recordUserAudit(tx, actor.tenantId, {
+        action: 'user.temporary_password_set',
+        entityType: 'user',
+        entityId: id,
+        after: {
+          expiresAt: expiresAt.toISOString(),
+          generated: input.password === undefined,
+          activated: user.status === 'INVITED',
+        },
+      });
+      await this.notifications.notify(tx, {
+        eventType: 'security.temporary_password',
+        recipients: [id],
+        values: { expiresAt: { datetime: expiresAt.toISOString() } },
+        link: '/app',
+        entity: { type: 'user', id },
+        dedupKey: `security.temporary_password:${id}:${now.getTime()}`,
+      });
+      return {
+        password: input.password === undefined ? password : null,
+        expiresAt: expiresAt.toISOString(),
+      };
     });
   }
 
