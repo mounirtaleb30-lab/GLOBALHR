@@ -8,26 +8,55 @@
     },
     "build": {
       "dependsOn": ["^build", "generate"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**"
+      ],
+      "tags": [
+        "ci"
+      ]
     },
     "typecheck": {
-      "dependsOn": ["^build", "generate"]
+      "dependsOn": [
+        "^build",
+        "generate"
+      ],
+      "tags": [
+        "ci"
+      ]
     },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ],
+      "tags": [
+        "ci"
+      ]
     },
     "test": {
       "dependsOn": ["^build", "generate"],
-      "outputs": ["coverage/**"]
+      "outputs": [
+        "coverage/**"
+      ],
+      "tags": [
+        "ci"
+      ]
     },
     "test:integration": {
       "dependsOn": ["^build", "generate"],
-      "cache": false
+      "cache": false,
+      "tags": [
+        "ci"
+      ]
     },
     "dev": {
       "dependsOn": ["^build", "generate"],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "tags": [
+        "ci"
+      ]
     }
   }
 }
