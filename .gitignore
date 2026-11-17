@@ -18,6 +18,9 @@ apps/web/next-env.d.ts
 .env
 .env.*
 !.env.example
+# Copies du .env sous un autre nom (ex. préparées pour un hébergeur)
+._env
+*.env
 infra/secrets/
 # Certificats d'autorité propres à un environnement (ex. CA du projet Aiven)
 .certs/

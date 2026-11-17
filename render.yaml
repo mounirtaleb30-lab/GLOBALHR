@@ -1,0 +1,74 @@
+# =============================================================================
+# GLOBAL HR PLATFORM — déploiement Render (API + worker), le site web étant sur Vercel.
+# Render > New > Blueprint > dépôt GitHub : ce fichier crée les deux services.
+# Les valeurs `sync: false` sont SECRÈTES : Render les demande à la création (copiez-les depuis
+# le fichier .env.render produit par `node infra/scripts/render-env.mjs`, jamais versionné).
+# Base : ghr_dev sur Aiven, comptes restreints (ghr_app / ghr_platform / ghr_worker), TLS vérifié.
+# Migrations : appliquées depuis le poste (`pnpm db:sync`), pas par ces services.
+# =============================================================================
+services:
+  - type: web
+    name: ghr-api
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm install -g pnpm@12.16.1 && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@ghr/api
+    startCommand: node infra/deploy/start.mjs api
+    healthCheckPath: /api/health/live
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: '10000'
+      # Le site Vercel relaie /api vers cette API : même origine pour le navigateur
+      - key: WEB_ORIGIN
+        value: https://globalhr-wheat.vercel.app
+      # Proxys de confiance : le répartiteur de Render (adresses privées)
+      - key: TRUST_PROXY
+        value: uniquelocal
+      - key: AUTH_COOKIE_SECURE
+        value: 'true'
+      - key: SWAGGER_ENABLED
+        value: 'false'
+      - key: LOG_LEVEL
+        value: info
+      # Fichiers : refusés tant que le stockage S3 et l'antivirus ne sont pas configurés
+      - key: ANTIVIRUS_MODE
+        value: clamav
+      - key: DATABASE_CA_CERT_BASE64
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: PLATFORM_DATABASE_URL
+        sync: false
+      - key: AUTH_JWT_PRIVATE_KEY
+        sync: false
+      - key: PLATFORM_ENCRYPTION_KEY
+        sync: false
+
+  # Traitements de fond (outbox, scellement de l'audit, organigramme, départs, acquisitions de
+  # congés). Pas d'offre gratuite chez Render pour ce type de service.
+  - type: worker
+    name: ghr-worker
+    runtime: node
+    region: frankfurt
+    plan: starter
+    buildCommand: npm install -g pnpm@12.16.1 && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@ghr/worker
+    startCommand: node infra/deploy/start.mjs worker
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: DATABASE_CA_CERT_BASE64
+        sync: false
+      - key: WORKER_DATABASE_URL
+        sync: false
