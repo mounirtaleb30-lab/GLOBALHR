@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # =============================================================================
-# API seule pour Render (ADR-083) — Render construit la DERNIÈRE étape d'un Dockerfile, sans
+# API seule pour un hébergeur de conteneurs (Railway, Render — ADR-083) : construit la DERNIÈRE étape, sans
 # cible : cette variante ne construit que l'API (pas le web, hébergé par Vercel), plus légère
 # pour les constructions du plan gratuit. Même base d'exécution que infra/docker/Dockerfile
 # (Node sans npm, utilisateur non root).
-#   docker build -f infra/render/api.Dockerfile -t ghr/api-render .
+#   docker build -f infra/deploy/api.Dockerfile -t ghr/api-deploy .
 # =============================================================================
 ARG NODE_VERSION=24
 ARG PNPM_VERSION=12.16.1
@@ -28,7 +28,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out/api ./
 USER node
-# Render fournit le port dans PORT (10000 par défaut) ; l'API lit API_PORT (fixé à 10000)
+# L'API écoute sur API_PORT (10000) ; l'hébergeur y est dirigé (variable PORT=10000 sur Railway)
 EXPOSE 10000
-# Plan gratuit : 512 Mo de mémoire — tas JavaScript borné pour rester en dessous
+# Plans gratuits : 512 Mo de mémoire — tas JavaScript borné pour rester en dessous
 CMD ["node", "--enable-source-maps", "--max-old-space-size=320", "dist/main.js"]

@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * Variables SECRÈTES de l'API pour Render (ADR-083) — `node infra/render/copy-env.mjs`
+ * Variables SECRÈTES de l'API pour l'hébergeur (Railway, Render…) — ADR-083.
+ *
+ *   node infra/deploy/copy-env.mjs
  *
  * Copie chaque valeur dans le presse-papiers, l'une après l'autre, SANS L'AFFICHER : on la colle
- * dans Render (Environment → Add Environment Variable), puis Entrée pour la suivante.
- *  - URL de la base : celles du coffre, certificat Aiven pointé vers le fichier secret Render
- *    (/etc/secrets/aiven-ca.pem) ;
+ * dans l'hébergeur (nouvelle variable du même nom), puis Entrée pour la suivante.
+ *  - URL de la base : celles du coffre, SANS paramètres TLS (le certificat passe par la variable
+ *    DATABASE_SSL_ROOT_CERT : vérification complète de la chaîne et du nom d'hôte) ;
+ *  - DATABASE_SSL_ROOT_CERT : certificat de l'autorité Aiven (public), encodé en base64 ;
  *  - clé maître : LA MÊME que le poste (sinon les données chiffrées sont illisibles) ;
- *  - clé de signature des jetons : NOUVELLE, propre à Render (jamais enregistrée ailleurs) ;
- *  - certificat Aiven (public) : contenu du fichier secret `aiven-ca.pem`.
- * Windows uniquement (presse-papiers via PowerShell).
+ *  - clé de signature des jetons : NOUVELLE, propre à l'hébergement (jamais enregistrée ailleurs).
+ * Windows uniquement (presse-papiers via PowerShell). Le presse-papiers est vidé à la fin.
  */
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -23,7 +25,6 @@ const { readVault } = await import(
   pathToFileURL(join(root, 'packages/server-kit/dist/secrets.js')).href
 );
 const vault = readVault(root) ?? {};
-const renderCa = (url) => url.replace(/sslrootcert=[^&]*/, 'sslrootcert=/etc/secrets/aiven-ca.pem');
 const need = (name) => {
   if (!vault[name]) {
     console.error(`Absent du coffre : ${name}`);
@@ -31,10 +32,20 @@ const need = (name) => {
   }
   return vault[name];
 };
+const TLS_PARAMS = ['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'sslpassword'];
+const withoutTls = (value) => {
+  const url = new URL(value);
+  for (const p of TLS_PARAMS) url.searchParams.delete(p);
+  return url.toString();
+};
 
 const items = [
-  ['DATABASE_URL', () => renderCa(need('DATABASE_URL'))],
-  ['PLATFORM_DATABASE_URL', () => renderCa(need('PLATFORM_DATABASE_URL'))],
+  ['DATABASE_URL', () => withoutTls(need('DATABASE_URL'))],
+  ['PLATFORM_DATABASE_URL', () => withoutTls(need('PLATFORM_DATABASE_URL'))],
+  [
+    'DATABASE_SSL_ROOT_CERT',
+    () => Buffer.from(readFileSync(join(root, '.certs/aiven-ca.pem'), 'utf8')).toString('base64'),
+  ],
   ['PLATFORM_ENCRYPTION_KEY', () => need('PLATFORM_ENCRYPTION_KEY')],
   [
     'AUTH_JWT_PRIVATE_KEY',
@@ -43,7 +54,6 @@ const items = [
         generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }),
       ).toString('base64'),
   ],
-  ['Fichier secret aiven-ca.pem', () => readFileSync(join(root, '.certs/aiven-ca.pem'), 'utf8')],
 ];
 
 const copy = (value) =>
@@ -57,7 +67,9 @@ for (const [name, value] of items) {
     console.error('Presse-papiers inaccessible.');
     process.exit(1);
   }
-  await rl.question(`✔ ${name} copié (non affiché) — collez-le dans Render, puis Entrée… `);
+  await rl.question(
+    `✔ ${name} copié (non affiché) — créez la variable ${name}, collez, puis Entrée… `,
+  );
 }
 copy(' ');
 rl.close();
