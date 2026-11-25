@@ -18,7 +18,9 @@ import { HealthService } from './health.service.js';
  */
 @ApiTags('health')
 @Public()
-@SkipThrottle()
+// Sondes hors limites de débit : les limiteurs sont NOMMÉS (global, auth) — `@SkipThrottle()` sans
+// argument ne vise que `default` et laissait chaque sonde consommer le compteur partagé (Redis)
+@SkipThrottle({ global: true, auth: true })
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 export class HealthController {
   constructor(private readonly health: HealthService) {}
