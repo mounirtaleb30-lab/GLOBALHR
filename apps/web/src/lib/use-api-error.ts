@@ -44,6 +44,16 @@ export function useApiErrorMessage(): (error: unknown) => string {
         if (error.code === 'RECRUITMENT_VIOLATION' && rule && t.has(`recruitmentRules.${rule}`)) {
           return t(`recruitmentRules.${rule}`);
         }
+        if (error.code === 'REPORT_VIOLATION' && rule && t.has(`reportRules.${rule}`)) {
+          return t(`reportRules.${rule}`);
+        }
+        if (error.code === 'ANALYTICS_VIOLATION' && rule && t.has(`analyticsRules.${rule}`)) {
+          return t(`analyticsRules.${rule}`);
+        }
+        // Attestations (ADR-076) : règle précise sous VALIDATION_FAILED
+        if (error.code === 'VALIDATION_FAILED' && rule && t.has(`attestationRules.${rule}`)) {
+          return t(`attestationRules.${rule}`);
+        }
         // Modèle d'export invalide : premier champ en cause
         if (error.code === 'PAYROLL_EXPORT_INVALID' && error.fieldErrors[0]) {
           return t('PAYROLL_EXPORT_INVALID_AT', {

@@ -22,6 +22,8 @@ apps/web/next-env.d.ts
 ._env
 *.env
 infra/secrets/
+# Coffre local chiffré des secrets (ADR-080)
+.secrets/
 # Certificats d'autorité propres à un environnement (ex. CA du projet Aiven)
 .certs/
 
@@ -47,3 +49,6 @@ apps/e2e/.auth/
 
 # E-mails écrits en fichiers en développement (MAIL_TRANSPORT=file, ADR-066)
 .mail/
+
+# Gabarits copiés au build de l'installateur (ADR-081)
+apps/installer/templates/

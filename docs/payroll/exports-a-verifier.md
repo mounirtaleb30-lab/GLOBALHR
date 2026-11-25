@@ -64,3 +64,16 @@ Points à trancher :
 4. Plafond du salaire déclaré : 6 000 MAD dans le modèle, à confirmer.
 5. Salariés sans immatriculation. Le fichier est bloqué ; leur n° de sécurité sociale se saisit dans le dossier, pièce d'identité « Sécurité sociale ».
 6. Le n° d'affiliation de l'employeur est repris de la fiche société (champ « N° de sécurité sociale »).
+
+## 5. IR Maroc — état mensuel des retenues (`IR_MA_MONTHLY_STATEMENT`)
+
+Document de travail (CSV) : une ligne par salarié (matricule, nom, CIN, brut imposable, net imposable, IR retenu). Le versement de l'IR se fait sur SIMPL-IR ; ce fichier sert au contrôle et à l'archivage.
+
+- **À vérifier** : rubriques `NET_TAXABLE` et `INCOME_TAX` du pack Maroc (à adapter si vos règles utilisent d'autres codes) ; colonnes attendues par votre déclarant.
+
+## 6. IR Maroc — état 9421 des traitements et salaires (`IR_MA_9421`) — STRUCTURE INDICATIVE
+
+Déclaration annuelle (XML) produite à partir des cumuls de l'année : identifiant fiscal, année, nombre de salariés, totaux, puis une entrée par salarié (nom, prénom, CIN, n° CNSS, date d'entrée, brut, brut imposable, frais professionnels, cotisations, net imposable, IR retenu).
+
+- **À vérifier contre le schéma XSD officiel de la DGI (SIMPL-IR, version en vigueur)** : noms et ordre des balises, rubriques et totaux attendus, encodage.
+- Non couverts : personnel occasionnel, stagiaires, rémunérations exonérées, indemnités spécifiques.

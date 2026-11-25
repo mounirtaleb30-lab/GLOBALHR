@@ -60,7 +60,7 @@ import { openApiSchema } from '../../core/openapi/zod-openapi.js';
 import { sendPdf } from '../../core/pdf/send-pdf.js';
 import { AuthRateLimited } from '../../core/security/rate-limit.decorators.js';
 import { EmployeeModule } from '../employee/index.js';
-import { IamModule } from '../iam/iam.module.js';
+import { IamModule } from '../iam/index.js';
 import { WorkflowModule } from '../workflow/index.js';
 import { ApplicationsService } from './applications.service.js';
 import { CandidatesService } from './candidates.service.js';
@@ -77,7 +77,7 @@ const MANAGE = 'recruitment.process:manage' as const;
 const slugParam = { schema: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/) };
 const statsQuerySchema = z.object({ from: z.iso.date().optional(), to: z.iso.date().optional() });
 const usersQuerySchema = z.object({ q: z.string().trim().max(100).optional() });
-const scopeQuerySchema =z.object({ scope: z.enum(['mine', 'all']).default('mine') });
+const scopeQuerySchema = z.object({ scope: z.enum(['mine', 'all']).default('mine') });
 
 /** Fichier téléchargé : jamais interprété par le navigateur */
 function sendFile(res: Response, file: { bytes: Buffer; mimeType: string; fileName: string }) {
@@ -138,14 +138,22 @@ export class RecruitmentController {
   @Get('contract-types')
   @TenantAccess()
   @ApiOperation({ summary: 'Types de contrat actifs (demandes et propositions)' })
-  @ApiOkResponse(ok(z.array(z.object({ id: z.uuid(), code: z.string(), labels: z.record(z.string(), z.string()) }))))
+  @ApiOkResponse(
+    ok(
+      z.array(
+        z.object({ id: z.uuid(), code: z.string(), labels: z.record(z.string(), z.string()) }),
+      ),
+    ),
+  )
   contractTypes() {
     return this.settings.contractTypes();
   }
 
   @Get('users')
   @TenantAccess(MANAGE)
-  @ApiOperation({ summary: 'Utilisateurs actifs (intervenants, coopteurs) : nom affiché seulement' })
+  @ApiOperation({
+    summary: 'Utilisateurs actifs (intervenants, coopteurs) : nom affiché seulement',
+  })
   @ApiOkResponse(ok(z.array(z.object({ id: z.uuid(), displayName: z.string() }))))
   users(@Query({ schema: usersQuerySchema }) query: Out<typeof usersQuerySchema>) {
     return this.settings.users(query.q);

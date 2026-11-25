@@ -1,0 +1,203 @@
+// =============================================================================
+// Déclarations sociales et fiscales, attestations RH (6.21, ADR-076) — schéma public, RLS
+// =============================================================================
+
+enum PayrollDeclarationType {
+  CNSS_MONTHLY
+  IR_MONTHLY
+  IR_ANNUAL
+
+  @@schema("public")
+}
+
+enum PayrollDeclarationStatus {
+  DRAFT
+  CHECKED
+  FILED
+  PAID
+
+  @@schema("public")
+}
+
+enum AttestationCategory {
+  WORK
+  SALARY
+  DOMICILIATION
+  EMPLOYMENT_END
+  ANNUAL_INCOME
+  OTHER
+
+  @@schema("public")
+}
+
+enum AttestationRequestStatus {
+  PENDING
+  ISSUED
+  REJECTED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// Paramètres des déclarations du client (échéances, modèles de fichiers, préétabli CNSS)
+model PayrollDeclarationSettings {
+  tenantId             String   @id @map("tenant_id") @db.Uuid
+  dueRules             Json     @map("due_rules")
+  reminderDays         Int      @default(5) @map("reminder_days") @db.SmallInt
+  /// Modèle d'export (DÉCLARATION) par type : identifiant ou null
+  templates            Json
+  preestablishedLayout Json     @map("preestablished_layout")
+  socialComponents     String[] @map("social_components")
+  taxComponents        String[] @map("tax_components")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy            String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("payroll_declaration_settings")
+  @@schema("public")
+}
+
+/// Déclaration d'une société pour une période (AAAA-MM) ou une année (AAAA) ; une version par
+/// rectificative
+model PayrollDeclaration {
+  id                String                   @id @default(uuid(7)) @db.Uuid
+  tenantId          String                   @map("tenant_id") @db.Uuid
+  companyId         String                   @map("company_id") @db.Uuid
+  type              PayrollDeclarationType
+  period            String
+  version           Int                      @default(1) @db.SmallInt
+  amendsId          String?                  @map("amends_id") @db.Uuid
+  status            PayrollDeclarationStatus @default(DRAFT)
+  dueDate           DateTime                 @map("due_date") @db.Date
+  currency          String                   @db.Char(3)
+  /// Montants (C3) — CHIFFRÉS (contexte `payroll-declaration:<id>`)
+  summaryEnc        String                   @map("summary_enc")
+  /// Contrôles : anomalies (bloquantes) et avertissements
+  issues            Json
+  /// Rapprochement avec le préétabli de la CNSS — CHIFFRÉ (même contexte)
+  preestablishedEnc String?                  @map("preestablished_enc")
+  /// Données sources : date la plus récente (rectificative nécessaire si elles changent après le dépôt)
+  sourceAt          DateTime                 @map("source_at") @db.Timestamptz(6)
+  /// Fichier produit (régénéré à l'identique) : modèle appliqué, nom, empreinte
+  templateId        String?                  @map("template_id") @db.Uuid
+  definition        Json?
+  fileName          String?                  @map("file_name")
+  sha256            String?                  @db.Char(64)
+  byteSize          Int?                     @map("byte_size")
+  rowCount          Int?                     @map("row_count")
+  preparedAt        DateTime                 @default(now()) @map("prepared_at") @db.Timestamptz(6)
+  preparedBy        String                   @map("prepared_by") @db.Uuid
+  filedOn           DateTime?                @map("filed_on") @db.Date
+  filedBy           String?                  @map("filed_by") @db.Uuid
+  filingReference   String?                  @map("filing_reference")
+  filingComment     String?                  @map("filing_comment")
+  paidOn            DateTime?                @map("paid_on") @db.Date
+  paidBy            String?                  @map("paid_by") @db.Uuid
+  paymentReference  String?                  @map("payment_reference")
+  paidAmount        Decimal?                 @map("paid_amount") @db.Decimal(14, 2)
+  updatedAt         DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company   Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_declarations_company")
+  amends    PayrollDeclaration?  @relation("DeclarationAmends", fields: [tenantId, amendsId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_declarations_amends")
+  amendedBy PayrollDeclaration[] @relation("DeclarationAmends")
+
+  @@unique([tenantId, id])
+  @@unique([companyId, type, period, version])
+  @@index([tenantId, type, period])
+  @@map("payroll_declarations")
+  @@schema("public")
+}
+
+/// Modèle d'attestation ou de document RH (texte avec variables, par langue)
+model AttestationTemplate {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  code           String              @db.Citext
+  labels         Json
+  category       AttestationCategory
+  /// { fr: { title, body }, en?: { title, body } }
+  bodies         Json
+  selfService    Boolean             @default(false) @map("self_service")
+  needsYear      Boolean             @default(false) @map("needs_year")
+  signatoryName  String?             @map("signatory_name")
+  signatoryTitle String?             @map("signatory_title")
+  isActive       Boolean             @default(true) @map("is_active")
+  version        Int                 @default(1)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?             @map("created_by") @db.Uuid
+  updatedBy      String?             @map("updated_by") @db.Uuid
+
+  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requests  AttestationRequest[]
+  documents Attestation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("attestation_templates")
+  @@schema("public")
+}
+
+/// Demande d'un document par le collaborateur (modèle non libre-service)
+model AttestationRequest {
+  id              String                   @id @default(uuid(7)) @db.Uuid
+  tenantId        String                   @map("tenant_id") @db.Uuid
+  templateId      String                   @map("template_id") @db.Uuid
+  employmentId    String                   @map("employment_id") @db.Uuid
+  language        String                   @db.Char(2)
+  year            Int?                     @db.SmallInt
+  comment         String?
+  status          AttestationRequestStatus @default(PENDING)
+  requestedBy     String                   @map("requested_by") @db.Uuid
+  requestedAt     DateTime                 @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedBy       String?                  @map("decided_by") @db.Uuid
+  decidedAt       DateTime?                @map("decided_at") @db.Timestamptz(6)
+  decisionComment String?                  @map("decision_comment")
+  documentId      String?                  @map("document_id") @db.Uuid
+  updatedAt       DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  template   AttestationTemplate @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_attestation_requests_template")
+  employment Employment          @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_attestation_requests_employment")
+  document   Attestation?        @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_attestation_requests_document")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@map("attestation_requests")
+  @@schema("public")
+}
+
+/// Registre des documents délivrés (ajout seul) : référence, code de vérification, empreinte ;
+/// le contenu se régénère à l'identique depuis les valeurs figées (CHIFFRÉES)
+model Attestation {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  templateId       String   @map("template_id") @db.Uuid
+  templateVersion  Int      @map("template_version")
+  employmentId     String   @map("employment_id") @db.Uuid
+  reference        String
+  /// Code de vérification publié sur le document (seule son empreinte est conservée)
+  verificationHash String   @map("verification_hash") @db.Char(64)
+  language         String   @db.Char(2)
+  year             Int?     @db.SmallInt
+  /// Titre, texte rendu, signataire — CHIFFRÉS (contexte `attestation:<id>`)
+  contentEnc       String   @map("content_enc")
+  sha256           String   @db.Char(64)
+  selfService      Boolean  @default(false) @map("self_service")
+  issuedAt         DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+  issuedBy         String   @map("issued_by") @db.Uuid
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  template   AttestationTemplate  @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_attestations_template")
+  employment Employment           @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_attestations_employment")
+  requests   AttestationRequest[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reference])
+  @@unique([verificationHash])
+  @@index([tenantId, employmentId])
+  @@map("attestations")
+  @@schema("public")
+}

@@ -34,7 +34,7 @@ import {
 } from '../../core/errors/domain-error.js';
 import { SecretBox, sha256 } from '../../core/security/crypto.js';
 import { newTenantToken, tenantOfToken } from '../../core/security/mfa.js';
-import { normalizeHeader, readTable } from '../imports/index.js';
+import { normalizeHeader, readTable } from '../../core/files/import-file.js';
 import { AttendanceService } from './attendance.service.js';
 import {
   type EmploymentRow,

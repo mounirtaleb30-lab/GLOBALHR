@@ -25,6 +25,8 @@ import {
   FileUp,
   GraduationCap,
   Home,
+  LayoutDashboard,
+  FileBarChart,
   Inbox,
   KeyRound,
   LogOut,
@@ -39,6 +41,7 @@ import {
   Users,
   Workflow,
   X,
+  Stamp,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
@@ -58,8 +61,11 @@ import { TenantSessionProvider, useCan, useHasModule, useTenantMe } from './sess
 export const PAGE_ICONS: Record<SystemPageCode, typeof Home> = {
   home: Home,
   tasks: Inbox,
+  analytics: LayoutDashboard,
+  reports: FileBarChart,
   employees: Contact,
   imports: FileUp,
+  attestations: Stamp,
   leave: CalendarDays,
   payroll: Banknote,
   payslips: Receipt,

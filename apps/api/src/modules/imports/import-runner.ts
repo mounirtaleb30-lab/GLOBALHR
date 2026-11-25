@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { ImportKind, ImportRowError } from '@ghr/contracts';
+import {
+  IMPORT_ENCRYPTED_KINDS,
+  IMPORT_KIND_PERMISSIONS,
+  type ImportKind,
+  type ImportRowError,
+} from '@ghr/contracts';
 import type { Prisma, TenantTransaction } from '@ghr/database';
 import {
   Inject,
@@ -18,7 +23,19 @@ import { DocumentsService, EmployeesService, LifecycleService } from '../employe
 import { LeaveRequestsService } from '../leave/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import { OrgReferencesService, StructureService } from '../organization/index.js';
-import { type ImportHandler, importHandlers, toRowErrors } from './import-handlers.js';
+import { BankAccountsService, PayItemsService, PayProfilesService } from '../payroll/index.js';
+import {
+  SkillsService,
+  TrainingCatalogService,
+  TrainingSessionsService,
+} from '../training/index.js';
+import { TenantDataCipher } from '../../core/security/tenant-data-cipher.js';
+import { type ImportHandler, toRowErrors } from './import-handlers.js';
+import { allImportHandlers } from './import-registry.js';
+import { appMetrics } from '../../core/observability/metrics.js';
+
+/** Contexte du chiffrement des valeurs d'une ligne (identique à ImportsService) */
+const rowContext = (id: string) => `import-row:${id}`;
 
 /** Bail d'un import : au-delà sans signe de vie, une autre instance le reprend */
 const LEASE_MS = 60_000;
@@ -43,6 +60,34 @@ const KIND_LABELS: Record<ImportKind, Record<string, string>> = {
   TERMINATION_REASONS: { fr: 'Motifs de départ', en: 'Termination reasons', ar: 'أسباب المغادرة' },
   DOCUMENT_TYPES: { fr: 'Types de document', en: 'Document types', ar: 'أنواع الوثائق' },
   LEAVE_BALANCES: { fr: 'Soldes de congés', en: 'Leave balances', ar: 'أرصدة الإجازات' },
+  EMPLOYEE_RECORDS: {
+    fr: 'Dossiers complets',
+    en: 'Complete employee records',
+    ar: 'الملفات الكاملة للموظفين',
+  },
+  TRAINING_DOMAINS: { fr: 'Domaines de formation', en: 'Training domains', ar: 'مجالات التكوين' },
+  TRAINING_PROVIDERS: {
+    fr: 'Organismes de formation',
+    en: 'Training providers',
+    ar: 'هيئات التكوين',
+  },
+  TRAINING_REASONS: { fr: 'Motifs de formation', en: 'Training reasons', ar: 'أسباب التكوين' },
+  SKILL_CATEGORIES: {
+    fr: 'Catégories de compétences',
+    en: 'Skill categories',
+    ar: 'فئات الكفاءات',
+  },
+  SKILLS: { fr: 'Compétences', en: 'Skills', ar: 'الكفاءات' },
+  TRAINING_COURSES: {
+    fr: 'Catalogue des formations',
+    en: 'Training catalog',
+    ar: 'دليل التكوينات',
+  },
+  TRAINING_HISTORY: {
+    fr: 'Historique des formations',
+    en: 'Training history',
+    ar: 'سجل التكوينات',
+  },
 };
 const STATUS_LABELS: Record<string, Record<string, string>> = {
   COMPLETED: { fr: 'terminé', en: 'completed', ar: 'مكتمل' },
@@ -95,15 +140,29 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
     structure: StructureService,
     leave: LeaveRequestsService,
     private readonly notifications: NotificationsService,
+    private readonly cipher: TenantDataCipher,
+    payProfiles: PayProfilesService,
+    payItems: PayItemsService,
+    bankAccounts: BankAccountsService,
+    catalog: TrainingCatalogService,
+    skills: SkillsService,
+    sessions: TrainingSessionsService,
   ) {
     this.logger.setContext(ImportRunner.name);
-    this.handlers = importHandlers({
+    this.handlers = allImportHandlers({
       employees,
       lifecycle,
       documents,
       references,
       structure,
       leave,
+      payProfiles,
+      payItems,
+      bankAccounts,
+      catalog,
+      skills,
+      sessions,
+      cipher,
       // Rechargé à chaque ligne : un module désactivé en cours d'import l'arrête
       modules: () => this.capabilities.modules(currentTenantActor().tenantId),
     });
@@ -147,6 +206,7 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
       select: { id: true },
     });
     const purgeBefore = new Date(Date.now() - this.config.IMPORTS_ROW_RETENTION_DAYS * 86_400_000);
+    let waiting = 0;
     for (const { id: tenantId } of tenants) {
       if (this.stopping) return;
       const jobs = await this.inTenant(tenantId, async (tx) => {
@@ -160,8 +220,10 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
           orderBy: { createdAt: 'asc' },
         });
       });
+      waiting += jobs.length;
       for (const job of jobs) this.schedule(tenantId, job.id);
     }
+    appMetrics.pending('imports', waiting);
   }
 
   /** Minimisation : valeurs des lignes effacées après le délai de conservation */
@@ -220,7 +282,8 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
 
     // Droits de l'auteur, rechargés maintenant (un droit retiré arrête l'import)
     const capabilities = await this.capabilities.load(tenantId, job.createdBy);
-    const allowed = job.author.status === 'ACTIVE' && capabilities.has('employee.import:manage');
+    const allowed =
+      job.author.status === 'ACTIVE' && capabilities.has(IMPORT_KIND_PERMISSIONS[job.kind]);
     const context = {
       requestId: `import-${jobId}`,
       tenantId,
@@ -239,8 +302,10 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
           );
           return;
         }
-        if (job.status === 'SIMULATING') await this.simulate(jobId, this.handlers[job.kind]);
-        else await this.execute(jobId, this.handlers[job.kind]);
+        const encrypted = IMPORT_ENCRYPTED_KINDS.includes(job.kind);
+        if (job.status === 'SIMULATING') {
+          await this.simulate(jobId, this.handlers[job.kind], encrypted);
+        } else await this.execute(jobId, this.handlers[job.kind], encrypted);
       } catch (error) {
         if (error instanceof LeaseLost) return;
         this.logger.error({ err: error, jobId }, 'Import interrupted');
@@ -269,7 +334,24 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
     results.length = 0;
   }
 
-  private async simulate(jobId: string, handler: ImportHandler) {
+  /** Valeurs d'une ligne : déchiffrées pour un import de données restreintes (ADR-079) */
+  private async values(
+    tx: TenantTransaction,
+    row: { id: string; data: Prisma.JsonValue },
+    encrypted: boolean,
+  ): Promise<Record<string, string>> {
+    const data = row.data as Record<string, string>;
+    if (!encrypted || typeof data?.['$enc'] !== 'string') return data;
+    const plain = await this.cipher.decrypt(
+      tx,
+      currentTenantActor().tenantId,
+      data['$enc'],
+      rowContext(row.id),
+    );
+    return JSON.parse(plain) as Record<string, string>;
+  }
+
+  private async simulate(jobId: string, handler: ImportHandler, encrypted: boolean) {
     const rows = await this.db.run((tx) =>
       tx.importRow.findMany({
         where: { jobId, status: 'PENDING' },
@@ -283,7 +365,7 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
         for (const row of rows) {
           await tx.$executeRaw`SAVEPOINT import_row`;
           try {
-            await handler.apply(tx, row.data as Record<string, string>);
+            await handler.apply(tx, await this.values(tx, row, encrypted));
             await tx.$executeRaw`RELEASE SAVEPOINT import_row`;
             results.push({ id: row.id, status: 'VALID', errors: [] });
           } catch (error) {
@@ -312,7 +394,7 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
     if (simulated.count) await this.notifyAuthor(jobId, 'import.simulated');
   }
 
-  private async execute(jobId: string, handler: ImportHandler) {
+  private async execute(jobId: string, handler: ImportHandler, encrypted: boolean) {
     await this.db.run((tx) =>
       tx.importJob.updateMany({
         where: { id: jobId, status: 'QUEUED' },
@@ -335,7 +417,7 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
         try {
           // L'effet de la ligne et son statut APPLIED sont validés ENSEMBLE
           await this.db.unitOfWork(async (tx) => {
-            const entityId = await handler.apply(tx, row.data as Record<string, string>);
+            const entityId = await handler.apply(tx, await this.values(tx, row, encrypted));
             await tx.importRow.update({
               where: { id: row.id },
               data: { status: 'APPLIED', entityId, errors: [], processedAt: new Date() },
@@ -367,7 +449,10 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
         }),
       ),
     );
-    if (finished.count) await this.notifyAuthor(jobId, 'import.completed');
+    if (finished.count) {
+      appMetrics.jobDone('imports', status);
+      await this.notifyAuthor(jobId, 'import.completed');
+    }
   }
 
   /** L'auteur de l'import est prévenu de la fin de la simulation ou de l'import (ADR-066) */

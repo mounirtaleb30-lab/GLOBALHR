@@ -1400,3 +1400,391 @@ describe('Recrutement : garanties de la base (ADR-072)', () => {
     }
   });
 });
+
+describe('Heures supplémentaires : garanties de la base (ADR-074)', () => {
+  it('lundi, minutes et validation bornées ; suppressions interdites ; le worker n’a pas accès', async () => {
+    const week = (start: string, extra = '', values = '') =>
+      inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(
+          c.query(
+            `INSERT INTO overtime_weeks (id, tenant_id, employment_id, week_start, period, days, worked_minutes,
+               day_minutes, night_minutes, rest_day_minutes, rest_night_minutes, total_minutes, alerts,
+               updated_at${extra})
+             VALUES ($1, $2, $3, '${start}', '2026-11', '[]', 2700, 60, 0, 0, 0, 60, '[]', now()${values})`,
+            [uuidv7(), TENANT_A, uuidv7()],
+          ),
+        ),
+      );
+    // Semaine commençant un mardi
+    expect(await week('2026-11-17')).toBe('23514');
+    // Validée au-delà des minutes détectées
+    expect(
+      await week(
+        '2026-11-16',
+        ', status, approved_day, approved_night, approved_rest_day, approved_rest_night, compensation, decided_at, decided_by',
+        `, 'APPROVED', 120, 0, 0, 0, 'PAY', now(), '${uuidv7()}'`,
+      ),
+    ).toBe('23514');
+    // Repos crédité par demi-journées entières seulement
+    expect(
+      await week(
+        '2026-11-16',
+        ', status, approved_day, approved_night, approved_rest_day, approved_rest_night, compensation, decided_at, decided_by, rest_minutes, rest_days',
+        `, 'APPROVED', 60, 0, 0, 0, 'REST', now(), '${uuidv7()}', 60, 0.25`,
+      ),
+    ).toBe('23514');
+    const request = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO overtime_requests (id, tenant_id, employment_id, date, minutes, reason, requested_by, updated_at)
+           VALUES ($1, $2, $3, '2026-11-16', 5, 'Inventaire', $4, now())`,
+          [uuidv7(), TENANT_A, uuidv7(), uuidv7()],
+        ),
+      ),
+    );
+    expect(request).toBe('23514');
+    const tables = [
+      'overtime_settings',
+      'overtime_requests',
+      'overtime_weeks',
+      'overtime_cap_alerts',
+    ];
+    const worker = createPool('worker');
+    try {
+      for (const table of tables) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    for (const table of tables) {
+      const deleted = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`DELETE FROM ${table} WHERE false`)),
+      );
+      expect(deleted, table).toBe('42501');
+    }
+    const updated = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(c.query('UPDATE overtime_cap_alerts SET year = year WHERE false')),
+    );
+    expect(updated).toBe('42501');
+  });
+});
+
+describe('Rappels et corrections de paie : garanties de la base (ADR-075)', () => {
+  it('séparation des tâches, motifs, résultats cohérents ; suppressions interdites ; worker exclu', async () => {
+    const someone = uuidv7();
+    // La personne qui demande une correction ne la décide pas
+    const sod = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO payroll_corrections (id, tenant_id, origin_period_id, employment_id, kind, status,
+             reason, delta_enc, reference_at, requested_by, decided_by, decided_at, updated_at)
+           VALUES ($1, $2, $3, $4, 'CANCEL', 'APPROVED', 'Bulletin versé à tort', 'x', now(), $5, $5,
+             now(), now())`,
+          [uuidv7(), TENANT_A, uuidv7(), uuidv7(), someone],
+        ),
+      ),
+    );
+    expect(sod).toBe('23514');
+    // Rappel écarté sans motif ; rappel sans recalcul ni erreur
+    const retro = (status: string, extra: string) =>
+      inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(
+          c.query(
+            `INSERT INTO payroll_retros (id, tenant_id, period_id, employment_id, origin_period_id, status,
+               changes, decided_at, decided_by, updated_at${extra ? ', recomputed_enc, delta_enc' : ''})
+             VALUES ($1, $2, $3, $4, $5, '${status}', '{PAY_PROFILE}', now(), $6, now()${extra})`,
+            [uuidv7(), TENANT_A, uuidv7(), uuidv7(), uuidv7(), someone],
+          ),
+        ),
+      );
+    expect(await retro('EXCLUDED', ", 'x', 'x'")).toBe('23514');
+    expect(await retro('INCLUDED', '')).toBe('23514');
+    const settings = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO payroll_settings (tenant_id, retro_months, updated_at) VALUES ($1, 0, now())`,
+          [TENANT_A],
+        ),
+      ),
+    );
+    expect(settings).toBe('23514');
+    const tables = [
+      'payroll_settings',
+      'payroll_retros',
+      'payroll_corrections',
+      'payroll_reopenings',
+    ];
+    const worker = createPool('worker');
+    try {
+      for (const table of tables) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    for (const table of ['payroll_settings', 'payroll_corrections', 'payroll_reopenings']) {
+      const deleted = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`DELETE FROM ${table} WHERE false`)),
+      );
+      expect(deleted, table).toBe('42501');
+    }
+  });
+});
+
+describe('Déclarations et attestations : garanties de la base (ADR-076)', () => {
+  it('période cohérente avec le type, registre en ajout seul, refus motivé, worker exclu', async () => {
+    const someone = uuidv7();
+    // Déclaration annuelle avec une période mensuelle
+    const period = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO payroll_declarations (id, tenant_id, company_id, type, period, due_date, currency,
+             summary_enc, issues, source_at, prepared_by, updated_at)
+           VALUES ($1, $2, $3, 'IR_ANNUAL', '2026-10', '2027-02-28', 'MAD', 'x', '[]', now(), $4, now())`,
+          [uuidv7(), TENANT_A, uuidv7(), someone],
+        ),
+      ),
+    );
+    expect(period).toBe('23514');
+    // Déposée sans référence
+    const filed = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO payroll_declarations (id, tenant_id, company_id, type, period, status, due_date,
+             currency, summary_enc, issues, source_at, prepared_by, filed_on, filed_by, updated_at)
+           VALUES ($1, $2, $3, 'CNSS_MONTHLY', '2026-10', 'FILED', '2026-11-10', 'MAD', 'x', '[]', now(),
+             $4, '2026-11-08', $4, now())`,
+          [uuidv7(), TENANT_A, uuidv7(), someone],
+        ),
+      ),
+    );
+    expect(filed).toBe('23514');
+    // Demande refusée sans motif
+    const rejected = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO attestation_requests (id, tenant_id, template_id, employment_id, language, status,
+             requested_by, decided_by, decided_at, updated_at)
+           VALUES ($1, $2, $3, $4, 'fr', 'REJECTED', $5, $5, now(), now())`,
+          [uuidv7(), TENANT_A, uuidv7(), uuidv7(), someone],
+        ),
+      ),
+    );
+    expect(rejected).toBe('23514');
+    const tables = [
+      'payroll_declaration_settings',
+      'payroll_declarations',
+      'attestation_templates',
+      'attestation_requests',
+      'attestations',
+    ];
+    const worker = createPool('worker');
+    try {
+      for (const table of tables) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    for (const table of tables) {
+      const deleted = await inTenant(app, TENANT_A, (c) =>
+        pgErrorCode(c.query(`DELETE FROM ${table} WHERE false`)),
+      );
+      expect(deleted, table).toBe('42501');
+    }
+    const updated = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(c.query('UPDATE attestations SET language = language WHERE false')),
+    );
+    expect(updated).toBe('42501');
+  });
+});
+
+describe('Tableau de bord RH : garanties de la base (ADR-077)', () => {
+  it('seuil cohérent, un seul objectif « toutes sociétés », worker exclu, réglages conservés', async () => {
+    const indicator = `T_${uuidv7().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+    // Plafond avec un seuil d'alerte en deçà de l'objectif
+    const threshold = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO analytics_targets (id, tenant_id, indicator, comparator, target, alert_threshold,
+             updated_at)
+           VALUES ($1, $2, $3, 'AT_MOST', 4, 3, now())`,
+          [uuidv7(), TENANT_A, indicator],
+        ),
+      ),
+    );
+    expect(threshold).toBe('23514');
+    // Évaluation incomplète (mois sans situation)
+    const evaluation = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO analytics_targets (id, tenant_id, indicator, comparator, target,
+             last_evaluated_month, updated_at)
+           VALUES ($1, $2, $3, 'AT_LEAST', 80, '2026-10', now())`,
+          [uuidv7(), TENANT_A, indicator],
+        ),
+      ),
+    );
+    expect(evaluation).toBe('23514');
+    // Deux objectifs « toutes sociétés » pour le même indicateur (même transaction)
+    const duplicate = await inTenant(app, TENANT_A, async (c) => {
+      const insert = () =>
+        c.query(
+          `INSERT INTO analytics_targets (id, tenant_id, indicator, comparator, target, updated_at)
+           VALUES ($1, $2, $3, 'AT_MOST', 4, now())`,
+          [uuidv7(), TENANT_A, indicator],
+        );
+      await insert();
+      return pgErrorCode(insert());
+    });
+    expect(duplicate).toBe('23505');
+    const tables = [
+      'analytics_settings',
+      'analytics_targets',
+      'analytics_views',
+      'analytics_preferences',
+    ];
+    const worker = createPool('worker');
+    try {
+      for (const table of tables) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+    const deleted = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(c.query('DELETE FROM analytics_settings WHERE false')),
+    );
+    expect(deleted).toBe('42501');
+  });
+});
+
+describe('Rapports personnalisés : garanties de la base (ADR-078)', () => {
+  it('programmation cohérente avec la fréquence, définition objet, worker exclu', async () => {
+    // Hebdomadaire sans jour de la semaine
+    const weekly = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO report_schedules (tenant_id, report_id, frequency, hour, timezone, next_run_at,
+             updated_at)
+           VALUES ($1, $2, 'WEEKLY', 8, 'UTC', now(), now())`,
+          [TENANT_A, uuidv7()],
+        ),
+      ),
+    );
+    expect(weekly).toBe('23514');
+    // Définition qui n'est pas un objet
+    const definition = await inTenant(app, TENANT_A, (c) =>
+      pgErrorCode(
+        c.query(
+          `INSERT INTO reports (id, tenant_id, name, definition, owner_id, updated_at)
+           VALUES ($1, $2, 'X', '[]', $3, now())`,
+          [uuidv7(), TENANT_A, uuidv7()],
+        ),
+      ),
+    );
+    expect(definition).toBe('23514');
+    const worker = createPool('worker');
+    try {
+      for (const table of ['reports', 'report_shares', 'report_schedules']) {
+        const code = await inTenant(worker, TENANT_A, (c) =>
+          pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),
+        );
+        expect(code, table).toBe('42501');
+      }
+    } finally {
+      await worker.end();
+    }
+  });
+});
+
+describe('Mise à niveau : sessions de formation importées (ADR-079)', () => {
+  async function imported(c: pg.PoolClient, status: string, isImported: boolean) {
+    const { rows } = await c.query<{ id: string; currency_code: string }>(
+      'SELECT id, currency_code FROM companies LIMIT 1',
+    );
+    const company = rows[0]!;
+    const course = uuidv7();
+    await c.query(
+      `INSERT INTO training_courses (id, tenant_id, code, title, modality, duration_hours, updated_at)
+       VALUES ($1, $2, $3, 'Historique', 'IN_PERSON', 7, now())`,
+      [course, TENANT_A, `H${course.slice(-8)}`],
+    );
+    const id = uuidv7();
+    await c.query(
+      `INSERT INTO training_sessions (id, tenant_id, reference, course_id, company_id, start_date, end_date, hours, currency_code, status, imported, completed_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, '2025-03-10', '2025-03-11', 7, $6, $7::"TrainingSessionStatus", $8,
+               CASE WHEN $7 = 'COMPLETED' THEN now() END, now())`,
+      [
+        id,
+        TENANT_A,
+        `H${id.slice(-10)}`,
+        course,
+        company.id,
+        company.currency_code,
+        status,
+        isImported,
+      ],
+    );
+    return id;
+  }
+  const participant = (c: pg.PoolClient, sessionId: string, employmentId: string) =>
+    c.query(
+      `INSERT INTO training_participants (id, tenant_id, session_id, employment_id, status, hours_attended, result, updated_at)
+       VALUES ($1, $2, $3, $4, 'ATTENDED', 7, 'PASSED', now()) RETURNING id`,
+      [uuidv7(), TENANT_A, sessionId, employmentId],
+    );
+
+  it('session importée clôturée ; participants ajoutés seulement, jamais modifiés', async () => {
+    const planned = await inTenant(app, TENANT_A, (c) => pgErrorCode(imported(c, 'PLANNED', true)));
+    expect(planned).toBe('23514');
+    // Contrat dans la société de la session (créé dans la transaction du test)
+    const employmentOf = async (c: pg.PoolClient) => {
+      const company = (await c.query<{ id: string }>('SELECT id FROM companies LIMIT 1')).rows[0]!;
+      const employee = uuidv7();
+      const id = uuidv7();
+      await c.query(`INSERT INTO employees (id, tenant_id, updated_at) VALUES ($1, $2, now())`, [
+        employee,
+        TENANT_A,
+      ]);
+      await c.query(
+        `INSERT INTO employments (id, tenant_id, employee_id, company_id, employee_number, hire_date, seniority_date, updated_at)
+         VALUES ($1, $2, $3, $4, $5, '2024-01-01', '2024-01-01', now())`,
+        [id, TENANT_A, employee, company.id, `H${id.slice(-8)}`],
+      );
+      return id;
+    };
+    // Session clôturée ordinaire : aucun participant ajouté
+    const ordinary = await inTenant(app, TENANT_A, async (c) =>
+      pgErrorCode(participant(c, await imported(c, 'COMPLETED', false), await employmentOf(c))),
+    );
+    expect(ordinary).toBe('23514');
+    // Session importée : ajout permis, puis participant figé
+    const update = await inTenant(app, TENANT_A, async (c) => {
+      const added = await participant(
+        c,
+        await imported(c, 'COMPLETED', true),
+        await employmentOf(c),
+      );
+      return pgErrorCode(
+        c.query(`UPDATE training_participants SET result = 'FAILED' WHERE id = $1`, [
+          added.rows[0]!.id,
+        ]),
+      );
+    });
+    expect(update).toBe('23514');
+  });
+});

@@ -1,4 +1,5 @@
 # RAPPORT D'AUDIT DE SÉCURITÉ INFORMATIQUE
+
 ## GLOBAL HR PLATFORM – SIRH Multi-Tenant Enterprise
 
 **Date de l'audit :** 14 novembre 2026  
@@ -20,27 +21,27 @@ Cependant, une vulnérabilité critique met en péril l'ensemble de la plateform
 
 ### Niveau de risque global
 
-| Critère | Évaluation |
-|---------|-----------|
-| Architecture de défense en profondeur | Bonne |
-| Isolation multi-tenant (RLS + ABAC) | Très bonne |
-| Gestion des secrets | **CRITIQUE – Défaillante** |
-| Authentification / sessions | Bonne |
-| Protection des données sensibles | Bonne |
-| Sécurité infrastructure (Docker) | Correcte |
+| Critère                               | Évaluation                 |
+| ------------------------------------- | -------------------------- |
+| Architecture de défense en profondeur | Bonne                      |
+| Isolation multi-tenant (RLS + ABAC)   | Très bonne                 |
+| Gestion des secrets                   | **CRITIQUE – Défaillante** |
+| Authentification / sessions           | Bonne                      |
+| Protection des données sensibles      | Bonne                      |
+| Sécurité infrastructure (Docker)      | Correcte                   |
 
 **Verdict : L'application n'est PAS prête pour la mise en production en l'état.** La correction de la gestion des secrets (`.env`) est un blocage absolu (P0).
 
 ### Nombre de vulnérabilités détectées
 
-| Gravité | Nombre |
-|---------|--------|
-| CRITIQUE | 3 |
-| ÉLEVÉE | 2 |
-| MOYENNE | 3 |
-| FAIBLE | 2 |
-| INFORMATION | 4 |
-| **Total** | **14** |
+| Gravité     | Nombre |
+| ----------- | ------ |
+| CRITIQUE    | 3      |
+| ÉLEVÉE      | 2      |
+| MOYENNE     | 3      |
+| FAIBLE      | 2      |
+| INFORMATION | 4      |
+| **Total**   | **14** |
 
 ### Principaux risques pour l'application
 
@@ -53,21 +54,21 @@ Cependant, une vulnérabilité critique met en péril l'ensemble de la plateform
 
 ## B. TABLEAU DES VULNÉRABILITÉS
 
-| ID | Vulnérabilité | Fichier | Gravité | Statut |
-|----|---------------|---------|---------|--------|
-| GHR-01 | Secrets de production exposés en clair dans `.env` | `.env` | **CRITIQUE** | Confirmée |
-| GHR-02 | Clé privée JWT Ed25519 présente dans `.env` | `.env` ligne 62 | **CRITIQUE** | Confirmée |
-| GHR-03 | Chaînes de connexion DB avec mots de passe vers Aiven (production) | `.env` lignes 16-18 | **CRITIQUE** | Confirmée |
-| GHR-04 | Antivirus désactivé en développement (`ANTIVIRUS_MODE=disabled`) | `.env` ligne 73 | **ÉLEVÉE** | Confirmée |
-| GHR-05 | Swagger/OpenAPI activé en développement (`SWAGGER_ENABLED=true`) | `.env` ligne 35 | **ÉLEVÉE** | Confirmée |
-| GHR-06 | Rate limiting en mémoire uniquement (pas de Redis) | `throttling.module.ts` | **MOYENNE** | Confirmée |
-| GHR-07 | Absence de configuration CORS explicite (dépendance au proxy) | `create-app.ts` ligne 51 | **MOYENNE** | Confirmée |
-| GHR-08 | Cookies `secure=true` même en dev HTTP | `session-cookies.ts` ligne 56 | **MOYENNE** | Confirmée |
-| GHR-09 | Pas de HSTS sur l'API (uniquement sur Caddy) | `security-headers.ts` | **FAIBLE** | Confirmée |
-| GHR-10 | Logs potentiellement verbeux en mode development | `LOG_LEVEL=info` | **FAIBLE** | Confirmée |
-| GHR-11 | Pas de rotation automatique des clés de chiffrement des fichiers | `TenantDataCipher` | **INFORMATION** | Recommandation |
-| GHR-12 | Pas de date d'expiration sur les invitations appliquée côté API | `invitation.ts` | **INFORMATION** | Recommandation |
-| GHR-13 | Dépendance `@aws-sdk/client-s3` avec `maxAttempts: 2` (retry limité) | `object-storage.ts` | **INFORMATION** | Recommandation |
+| ID     | Vulnérabilité                                                        | Fichier                       | Gravité         | Statut         |
+| ------ | -------------------------------------------------------------------- | ----------------------------- | --------------- | -------------- |
+| GHR-01 | Secrets de production exposés en clair dans `.env`                   | `.env`                        | **CRITIQUE**    | Confirmée      |
+| GHR-02 | Clé privée JWT Ed25519 présente dans `.env`                          | `.env` ligne 62               | **CRITIQUE**    | Confirmée      |
+| GHR-03 | Chaînes de connexion DB avec mots de passe vers Aiven (production)   | `.env` lignes 16-18           | **CRITIQUE**    | Confirmée      |
+| GHR-04 | Antivirus désactivé en développement (`ANTIVIRUS_MODE=disabled`)     | `.env` ligne 73               | **ÉLEVÉE**      | Confirmée      |
+| GHR-05 | Swagger/OpenAPI activé en développement (`SWAGGER_ENABLED=true`)     | `.env` ligne 35               | **ÉLEVÉE**      | Confirmée      |
+| GHR-06 | Rate limiting en mémoire uniquement (pas de Redis)                   | `throttling.module.ts`        | **MOYENNE**     | Confirmée      |
+| GHR-07 | Absence de configuration CORS explicite (dépendance au proxy)        | `create-app.ts` ligne 51      | **MOYENNE**     | Confirmée      |
+| GHR-08 | Cookies `secure=true` même en dev HTTP                               | `session-cookies.ts` ligne 56 | **MOYENNE**     | Confirmée      |
+| GHR-09 | Pas de HSTS sur l'API (uniquement sur Caddy)                         | `security-headers.ts`         | **FAIBLE**      | Confirmée      |
+| GHR-10 | Logs potentiellement verbeux en mode development                     | `LOG_LEVEL=info`              | **FAIBLE**      | Confirmée      |
+| GHR-11 | Pas de rotation automatique des clés de chiffrement des fichiers     | `TenantDataCipher`            | **INFORMATION** | Recommandation |
+| GHR-12 | Pas de date d'expiration sur les invitations appliquée côté API      | `invitation.ts`               | **INFORMATION** | Recommandation |
+| GHR-13 | Dépendance `@aws-sdk/client-s3` avec `maxAttempts: 2` (retry limité) | `object-storage.ts`           | **INFORMATION** | Recommandation |
 
 ---
 
@@ -80,6 +81,7 @@ Cependant, une vulnérabilité critique met en péril l'ensemble de la plateform
 
 **Description technique :**  
 Le fichier `.env` contient en clair tous les secrets de l'application :
+
 - `GHR_OWNER_PASSWORD=[MASQUÉ]` (ligne 12)
 - `GHR_APP_PASSWORD=[MASQUÉ]` (ligne 13)
 - `GHR_WORKER_PASSWORD=[MASQUÉ]` (ligne 52)
@@ -90,7 +92,8 @@ Le fichier `.env` contient en clair tous les secrets de l'application :
 
 Bien que `.env` soit dans `.gitignore`, il existe physiquement sur le poste de développement avec des valeurs réelles. Le fichier `.env.example` utilise des placeholders (`__GHR_OWNER_PASSWORD__`), mais `.env` a été généré avec des secrets réels par `infra/scripts/generate-secrets.mjs`.
 
-**Scénario d'exploitation :**  
+**Scénario d'exploitation :**
+
 1. Un attaquant qui accède au poste de développement (vol de machine, accès à distance, compromission d'un compte développeur) récupère le fichier `.env`.
 2. Avec `DATABASE_URL` et les mots de passe, l'attaquant se connecte directement à la base de données PostgreSQL Aiven de production (`pg-nexa161222-nexahradmin2026.e.aivencloud.com:25412/ghr_dev`) en tant que `ghr_app` (accès DML sur toutes les données tenant) ou `ghr_owner` (propriétaire des objets, DDL).
 3. Avec `AUTH_JWT_PRIVATE_KEY`, l'attaquant forge des jetons d'accès Ed25519 valides pour n'importe quel utilisateur de n'importe quel tenant, contournant totalement l'authentification.
@@ -100,7 +103,8 @@ Bien que `.env` soit dans `.gitignore`, il existe physiquement sur le poste de d
 
 **Probabilité d'exploitation :** Élevée (si le poste de développement est compromis ou si `.env` est accidentellement commité).
 
-**Correction recommandée :**  
+**Correction recommandée :**
+
 1. Supprimer immédiatement le fichier `.env` contenant des secrets réels du poste de développement.
 2. Régénérer tous les secrets exposés (mots de passe DB, clé JWT, clé de chiffrement).
 3. Utiliser un gestionnaire de secrets (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) en production.
@@ -140,7 +144,6 @@ Un attaquant récupère ces chaînes de connexion et se connecte directement à 
 
 **Correction recommandée :** Utiliser des bases de données distinctes pour développement, test et production. Ne jamais exposer les chaînes de connexion production dans un fichier `.env` de développement.
 
-
 ---
 
 ### GHR-04 – Antivirus désactivé en développement (ÉLEVÉE)
@@ -157,6 +160,7 @@ Un attaquant upload un fichier contenant un malware. Comme l'antivirus est désa
 **Correction recommandée :** Activer ClamAV en développement également.
 
 ---
+
 ---
 
 ---
@@ -173,7 +177,6 @@ Un attaquant upload un fichier contenant un malware. Comme l'antivirus est désa
 Un attaquant qui découvre l'endpoint `/api/docs` obtient une cartographie complète de l'API et peut plus facilement préparer des attaques ciblées.
 
 **Correction recommandée :** Passer `SWAGGER_ENABLED` à `false` par défaut.
-
 
 ---
 
@@ -253,19 +256,19 @@ Un attaquant qui découvre l'endpoint `/api/docs` obtient une cartographie compl
 
 ### Points forts (défenses en place)
 
-| Domaine | Mesure de sécurité | Évaluation |
-|---------|-------------------|------------|
-| Authentification | JWT Ed25519, TTL 10 min, refresh tokens stockés hashés, révocation de session | Excellent |
-| Sessions | Cookies httpOnly, SameSite=Strict, CSRF double-submit HMAC-bound | Excellent |
-| Mots de passe | Argon2id (19 MiB, t=2, p=1), politique NIST, liste noire, historique | Excellent |
-| MFA | TOTP, codes de secours, anti-rejeu (mfaLastUsedStep) | Excellent |
-| Multi-tenant | RLS forcée PostgreSQL (`app.tenant_id`), clés composites (tenant_id, id), politique d'isolation | Excellent |
-| Données sensibles | Chiffrement envelope AES-256-GCM (DEK par tenant, KEK maître), AAD lié au contexte | Excellent |
-| Fichiers | Inspection magic bytes, antivirus ClamAV, ré-encodage photos (strip EXIF), stockage chiffré | Excellent |
-| Audit | Append-only (trigger DB), hachage SHA-256 par ligne, scellement par blocs chaînés | Excellent |
-| API | Validation Zod strict, Problem+JSON (RFC 9457), pas de traces d'erreur détaillées | Excellent |
-| Frontend | CSP à nonce, SameSite cookies, pas de stockage localStorage des tokens | Excellent |
-| Infrastructure | Conteneurs non-root, read_only, no-new-privileges, cap_drop ALL, réseau interne | Très bien |
+| Domaine           | Mesure de sécurité                                                                              | Évaluation |
+| ----------------- | ----------------------------------------------------------------------------------------------- | ---------- |
+| Authentification  | JWT Ed25519, TTL 10 min, refresh tokens stockés hashés, révocation de session                   | Excellent  |
+| Sessions          | Cookies httpOnly, SameSite=Strict, CSRF double-submit HMAC-bound                                | Excellent  |
+| Mots de passe     | Argon2id (19 MiB, t=2, p=1), politique NIST, liste noire, historique                            | Excellent  |
+| MFA               | TOTP, codes de secours, anti-rejeu (mfaLastUsedStep)                                            | Excellent  |
+| Multi-tenant      | RLS forcée PostgreSQL (`app.tenant_id`), clés composites (tenant_id, id), politique d'isolation | Excellent  |
+| Données sensibles | Chiffrement envelope AES-256-GCM (DEK par tenant, KEK maître), AAD lié au contexte              | Excellent  |
+| Fichiers          | Inspection magic bytes, antivirus ClamAV, ré-encodage photos (strip EXIF), stockage chiffré     | Excellent  |
+| Audit             | Append-only (trigger DB), hachage SHA-256 par ligne, scellement par blocs chaînés               | Excellent  |
+| API               | Validation Zod strict, Problem+JSON (RFC 9457), pas de traces d'erreur détaillées               | Excellent  |
+| Frontend          | CSP à nonce, SameSite cookies, pas de stockage localStorage des tokens                          | Excellent  |
+| Infrastructure    | Conteneurs non-root, read_only, no-new-privileges, cap_drop ALL, réseau interne                 | Très bien  |
 
 ### Faiblesses architecturales
 
@@ -282,23 +285,24 @@ Un attaquant qui découvre l'endpoint `/api/docs` obtient une cartographie compl
 6. **Pas de fédération d'identité (OIDC/SAML)** : L'authentification est uniquement interne (email/mot de passe + TOTP), pas de connexion via SSO d'entreprise.
 
 ---
+
 ---
 
 ## E. DÉPENDANCES
 
 Le projet utilise `pnpm@12.16.1` avec un fichier `pnpm-lock.yaml`. L'analyse complète des vulnérabilités connues nécessiterait l'exécution de `pnpm audit`. Les dépendances notables incluses :
 
-| Package | Version | Usage | Risque |
-|---------|---------|-------|--------|
-| `@nestjs/core`, `@nestjs/common` | Latest | Framework API | À vérifier |
-| `next` | Latest | Framework Web | À vérifier |
-| `@prisma/client` | 7.10.1 | ORM PostgreSQL | À vérifier |
-| `jose` | Latest | JWT signing/verification | À vérifier |
-| `@node-rs/argon2` | Latest | Password hashing | Sûr (implémentation native) |
-| `helmet` | Latest | Security headers | À vérifier |
-| `@nestjs/throttler` | Latest | Rate limiting | À vérifier |
-| `@aws-sdk/client-s3` | Latest | Object storage (S3/MinIO) | À vérifier |
-| `zod` | Latest | Schema validation | À vérifier |
+| Package                          | Version | Usage                     | Risque                      |
+| -------------------------------- | ------- | ------------------------- | --------------------------- |
+| `@nestjs/core`, `@nestjs/common` | Latest  | Framework API             | À vérifier                  |
+| `next`                           | Latest  | Framework Web             | À vérifier                  |
+| `@prisma/client`                 | 7.10.1  | ORM PostgreSQL            | À vérifier                  |
+| `jose`                           | Latest  | JWT signing/verification  | À vérifier                  |
+| `@node-rs/argon2`                | Latest  | Password hashing          | Sûr (implémentation native) |
+| `helmet`                         | Latest  | Security headers          | À vérifier                  |
+| `@nestjs/throttler`              | Latest  | Rate limiting             | À vérifier                  |
+| `@aws-sdk/client-s3`             | Latest  | Object storage (S3/MinIO) | À vérifier                  |
+| `zod`                            | Latest  | Schema validation         | À vérifier                  |
 
 **Recommandation :** Exécuter `pnpm audit` et corriger les vulnérabilités identifiées dans les dépendances et leurs versions transitoires.
 
@@ -308,32 +312,32 @@ Le projet utilise `pnpm@12.16.1` avec un fichier `pnpm-lock.yaml`. L'analyse com
 
 ### P0 – Corrections immédiates avant toute mise en production
 
-| ID | Action | Fichier(s) concerné(s) |
-|----|--------|------------------------|
-| GHR-01 | Supprimer le fichier `.env` contenant des secrets réels ; régénérer tous les mots de passe et clés exposés | `.env`, `.env.local-pg` |
-| GHR-02 | Déplacer la clé privée JWT vers un gestionnaire de secrets | `.env`, `access-token.ts` |
-| GHR-03 | Séparer les bases de données dev/test/production ; ne pas utiliser d'URL production dans `.env` de dev | `.env` |
-| GHR-04 | Activer l'antivirus ClamAV en développement (ou refuser les uploads si indisponible) | `.env`, `antivirus.ts`, `env.schema.ts` |
-| GHR-05 | Désactiver Swagger par défaut (`SWAGGER_ENABLED=false`) | `.env`, `env.schema.ts` |
+| ID     | Action                                                                                                     | Fichier(s) concerné(s)                  |
+| ------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| GHR-01 | Supprimer le fichier `.env` contenant des secrets réels ; régénérer tous les mots de passe et clés exposés | `.env`, `.env.local-pg`                 |
+| GHR-02 | Déplacer la clé privée JWT vers un gestionnaire de secrets                                                 | `.env`, `access-token.ts`               |
+| GHR-03 | Séparer les bases de données dev/test/production ; ne pas utiliser d'URL production dans `.env` de dev     | `.env`                                  |
+| GHR-04 | Activer l'antivirus ClamAV en développement (ou refuser les uploads si indisponible)                       | `.env`, `antivirus.ts`, `env.schema.ts` |
+| GHR-05 | Désactiver Swagger par défaut (`SWAGGER_ENABLED=false`)                                                    | `.env`, `env.schema.ts`                 |
 
 ### P1 – Corrections prioritaires
 
-| ID | Action | Fichier(s) concerné(s) |
-|----|--------|------------------------|
-| GHR-06 | Mettre en place Redis pour le rate limiting partagé | `throttling.module.ts`, `.env` (`REDIS_URL`) |
-| GHR-07 | Configurer CORS explicitement avec origine restreinte | `create-app.ts` |
-| GHR-08 | Assurer l'utilisation de HTTPS en développement local | `.env`, configuration dev |
-| GHR-09 | Implémenter des sérialiseurs de logs masquant les champs sensibles | `logging.module.ts` |
+| ID     | Action                                                             | Fichier(s) concerné(s)                       |
+| ------ | ------------------------------------------------------------------ | -------------------------------------------- |
+| GHR-06 | Mettre en place Redis pour le rate limiting partagé                | `throttling.module.ts`, `.env` (`REDIS_URL`) |
+| GHR-07 | Configurer CORS explicitement avec origine restreinte              | `create-app.ts`                              |
+| GHR-08 | Assurer l'utilisation de HTTPS en développement local              | `.env`, configuration dev                    |
+| GHR-09 | Implémenter des sérialiseurs de logs masquant les champs sensibles | `logging.module.ts`                          |
 
 ### P2 – Améliorations et durcissement
 
-| ID | Action | Fichier(s) concerné(s) |
-|----|--------|------------------------|
-| GHR-10 | Rotation automatique des clés de chiffrement des données | `tenant-data-cipher.ts` |
-| GHR-11 | Vérifier l'application de `INVITATION_TTL_HOURS` côté API | `invitations/` |
-| GHR-12 | Augmenter `maxAttempts` sur le client S3 | `object-storage.ts` |
-| GHR-13 | Exécuter `pnpm audit` et corriger les vulnérabilités de dépendances | `pnpm-lock.yaml` |
-| GHR-14 | Ajouter un pré-commit hook pour détecter les secrets commités | `.husky/`, `.gitignore` |
+| ID     | Action                                                              | Fichier(s) concerné(s)  |
+| ------ | ------------------------------------------------------------------- | ----------------------- |
+| GHR-10 | Rotation automatique des clés de chiffrement des données            | `tenant-data-cipher.ts` |
+| GHR-11 | Vérifier l'application de `INVITATION_TTL_HOURS` côté API           | `invitations/`          |
+| GHR-12 | Augmenter `maxAttempts` sur le client S3                            | `object-storage.ts`     |
+| GHR-13 | Exécuter `pnpm audit` et corriger les vulnérabilités de dépendances | `pnpm-lock.yaml`        |
+| GHR-14 | Ajouter un pré-commit hook pour détecter les secrets commités       | `.husky/`, `.gitignore` |
 
 ---
 
@@ -343,16 +347,16 @@ Le projet utilise `pnpm@12.16.1` avec un fichier `pnpm-lock.yaml`. L'analyse com
 
 Le score est calculé sur 100 points, répartis ainsi :
 
-| Domaine | Poids | Score obtenu | Justification |
-|---------|-------|-------------|---------------|
-| Authentification & sessions | 20 | 18/20 | JWT Ed25519, refresh tokens hashés, révocation, MFA, step-up auth. -2 pour clé privée dans `.env`. |
-| Autorisation & contrôle d'accès | 15 | 14/15 | RLS forcée, ABAC, deny-by-default, capabilities. -1 pour dépendance CORS implicite. |
-| Protection des données | 15 | 13/15 | Chiffrement envelope AES-256-GCM, RLS, audit append-only. -2 pour clé de chiffrement dans `.env`. |
-| Sécurité des API | 15 | 11/15 | Zod strict, rate limiting, problème CORS, Swagger activé. |
-| Sécurité Frontend | 10 | 9/10 | CSP nonce, cookies sécurisés, pas de localStorage. -1 pour pas de HSTS explicite sur API. |
-| Sécurité Infrastructure | 10 | 7/10 | Conteneurs non-root, read_only, capabilities droppés. -3 pour `.env` avec secrets, pas de Redis pour rate limiting. |
-| Gestion des secrets | 10 | 2/10 | Tous les secrets dans `.env` sur disque, pas de gestionnaire de secrets. |
-| Dépendances & chaîne d'approvisionnement | 5 | 4/5 | pnpm lockfile, versions épinglées. -1 pour `pnpm audit` non exécuté. |
+| Domaine                                  | Poids | Score obtenu | Justification                                                                                                       |
+| ---------------------------------------- | ----- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Authentification & sessions              | 20    | 18/20        | JWT Ed25519, refresh tokens hashés, révocation, MFA, step-up auth. -2 pour clé privée dans `.env`.                  |
+| Autorisation & contrôle d'accès          | 15    | 14/15        | RLS forcée, ABAC, deny-by-default, capabilities. -1 pour dépendance CORS implicite.                                 |
+| Protection des données                   | 15    | 13/15        | Chiffrement envelope AES-256-GCM, RLS, audit append-only. -2 pour clé de chiffrement dans `.env`.                   |
+| Sécurité des API                         | 15    | 11/15        | Zod strict, rate limiting, problème CORS, Swagger activé.                                                           |
+| Sécurité Frontend                        | 10    | 9/10         | CSP nonce, cookies sécurisés, pas de localStorage. -1 pour pas de HSTS explicite sur API.                           |
+| Sécurité Infrastructure                  | 10    | 7/10         | Conteneurs non-root, read_only, capabilities droppés. -3 pour `.env` avec secrets, pas de Redis pour rate limiting. |
+| Gestion des secrets                      | 10    | 2/10         | Tous les secrets dans `.env` sur disque, pas de gestionnaire de secrets.                                            |
+| Dépendances & chaîne d'approvisionnement | 5     | 4/5          | pnpm lockfile, versions épinglées. -1 pour `pnpm audit` non exécuté.                                                |
 
 **Score global : 78 / 100**
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { noDefaults } from '../update.js';
 import { labelsSchema } from '../i18n.js';
 import { type Question, answerIssues, evaluationQuestionSchema } from '../training/index.js';
 
@@ -108,6 +109,32 @@ export const reviewSectionSchema = z.discriminatedUnion('type', [
 ]);
 export type ReviewSection = z.infer<typeof reviewSectionSchema>;
 
+/**
+ * Clé technique générée à partir d'un libellé (ADR-079 : rien à saisir) — sans accents,
+ * unique parmi `taken` (suffixe _2, _3…). `upper` : code de grille (A-Z, 0-9, _).
+ */
+export function autoKey(
+  label: string,
+  taken: Iterable<string>,
+  options: { max: number; fallback: string; upper?: boolean },
+): string {
+  const used = new Set([...taken].map((k) => k.toLowerCase()));
+  let base = label
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^[^a-z]+|_+$/g, '');
+  if (base.length < 2) base = options.fallback;
+  base = base.slice(0, options.max).replace(/_+$/, '');
+  let key = base;
+  for (let n = 2; used.has(key); n++) {
+    const suffix = `_${n}`;
+    key = `${base.slice(0, options.max - suffix.length).replace(/_+$/, '')}${suffix}`;
+  }
+  return options.upper ? key.toUpperCase() : key;
+}
+
 /** Contrôle de structure d'une grille (partagé navigateur / serveur) */
 export function templateIssues(sections: readonly ReviewSection[]): string[] {
   const issues: string[] = [];
@@ -197,7 +224,9 @@ const campaignFields = {
   populations: z.array(campaignPopulationSchema).max(50).default([]),
 };
 export const campaignInputSchema = z.strictObject(campaignFields);
-export const updateCampaignSchema = z.strictObject(campaignFields).partial().omit({ code: true });
+export const updateCampaignSchema = noDefaults(
+  z.strictObject(campaignFields).partial().omit({ code: true }),
+);
 
 export const campaignSchema = z.object({
   id: z.uuid(),

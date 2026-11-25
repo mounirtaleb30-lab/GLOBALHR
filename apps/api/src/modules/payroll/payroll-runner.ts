@@ -15,8 +15,11 @@ import { PrismaService } from '../../core/database/prisma.service.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { NotificationsService } from '../notifications/index.js';
 import { PayrollCalculator, type RunContext, resultContext } from './payroll-calculator.js';
+import { PayrollCorrectionsService } from './payroll-corrections.service.js';
+import { PayrollDeclarationsService } from './payroll-declarations.service.js';
 import { monthBounds } from './payroll-definition.js';
 import { storedContent } from './payroll-rules.service.js';
+import { appMetrics } from '../../core/observability/metrics.js';
 
 /** Bail d'un calcul : au-delà sans signe de vie, une autre instance le reprend */
 const LEASE_MS = 60_000;
@@ -51,6 +54,8 @@ export class PayrollRunner implements OnApplicationBootstrap, OnApplicationShutd
     private readonly calculator: PayrollCalculator,
     private readonly logger: PinoLogger,
     private readonly notifications: NotificationsService,
+    private readonly corrections: PayrollCorrectionsService,
+    private readonly declarations: PayrollDeclarationsService,
   ) {
     this.logger.setContext(PayrollRunner.name);
   }
@@ -105,7 +110,73 @@ export class PayrollRunner implements OnApplicationBootstrap, OnApplicationShutd
         }),
       );
       for (const run of runs) this.schedule(tenantId, run.id);
+      await this.remindDeclarations(tenantId).catch((error: unknown) =>
+        this.logger.warn({ err: error, tenantId }, 'Declaration reminders failed'),
+      );
     }
+  }
+
+  /** Heure de la dernière relance par client (au plus une fois par heure et par instance ; les
+   * notifications elles-mêmes sont dédoublonnées) */
+  private readonly remindedOn = new Map<string, string>();
+
+  /** Relances des déclarations à déposer (ADR-076) : responsables couvrant la société */
+  async remindDeclarations(tenantId: string, force = false): Promise<void> {
+    const hour = new Date().toISOString().slice(0, 13);
+    const today = hour.slice(0, 10);
+    if (!force && this.remindedOn.get(tenantId) === hour) return;
+    this.remindedOn.set(tenantId, hour);
+    if (!(await this.capabilities.modules(tenantId)).has('payroll')) return;
+    await this.inTenant(tenantId, async (tx) => {
+      const due = await this.declarations.dueSoon(tx, tenantId);
+      if (!due.length) return;
+      const permission = 'payroll.declaration:manage';
+      const day0 = new Date(`${today}T00:00:00.000Z`);
+      const assignments = await tx.userRoleAssignment.findMany({
+        where: {
+          status: 'ACTIVE',
+          validFrom: { lte: day0 },
+          OR: [{ validTo: null }, { validTo: { gt: day0 } }],
+          user: { status: 'ACTIVE' },
+          role: { isActive: true, permissions: { some: { permissionCode: permission } } },
+        },
+        select: { userId: true },
+      });
+      const users = [...new Set(assignments.map((a) => a.userId))];
+      const scopes = new Map<
+        string,
+        ReturnType<Awaited<ReturnType<CapabilityService['load']>>['scopesFor']>
+      >();
+      for (const userId of users)
+        scopes.set(userId, (await this.capabilities.load(tenantId, userId)).scopesFor(permission));
+      for (const d of due) {
+        const recipients = users.filter((u) =>
+          scopes
+            .get(u)!
+            .some(
+              (s) =>
+                s.type === 'TENANT' ||
+                (s.type === 'COUNTRY' && s.refCode === d.company.countryCode) ||
+                (s.type === 'COMPANY' && s.refId === d.company.id),
+            ),
+        );
+        const phase = d.dueDate < today ? 'overdue' : 'soon';
+        await this.notifications.notify(tx, {
+          eventType: 'payroll.declaration_due',
+          tenantId,
+          recipients,
+          values: {
+            companyName: d.company.tradeName ?? d.company.legalName,
+            declaration: { labels: d.label },
+            period: d.period,
+            dueDate: { date: d.dueDate },
+          },
+          link: '/app/payroll?tab=declarations',
+          entity: { type: 'company', id: d.company.id },
+          dedupKey: `payroll.declaration_due:${d.key}:${phase}`,
+        });
+      }
+    });
   }
 
   private inTenant<T>(tenantId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> {
@@ -254,7 +325,18 @@ export class PayrollRunner implements OnApplicationBootstrap, OnApplicationShutd
       for (const employment of todo.slice(i, i + BATCH)) {
         // Le bulletin d'un contrat est enregistré dans sa propre transaction
         await this.db.run(async (tx) => {
-          const computed = await this.calculator.compute(tx, ctx, employment);
+          const base = await this.calculator.compute(tx, ctx, employment);
+          // Rappels inclus et régularisations de corrections approuvées (ADR-075)
+          const computed =
+            base.status === 'OK'
+              ? await this.corrections.applyAdjustments(
+                  tx,
+                  { id: periodId, period, companyId },
+                  runId,
+                  employment,
+                  base.payload,
+                )
+              : base;
           const id = uuidv7();
           try {
             await tx.payrollResult.create({
@@ -312,7 +394,10 @@ export class PayrollRunner implements OnApplicationBootstrap, OnApplicationShutd
           where: { id: runId, status: { in: ['QUEUED', 'RUNNING'] } },
           data: { status, error, completedAt: new Date(), lockedBy: null, heartbeatAt: null },
         });
-        if (finished.count) await this.notifyLauncher(tx, runId, status);
+        if (finished.count) {
+          appMetrics.jobDone('payroll', status);
+          await this.notifyLauncher(tx, runId, status);
+        }
       }),
     );
   }

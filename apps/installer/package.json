@@ -1,0 +1,24 @@
+{
+  "name": "@ghr/installer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Assistant web d'installation et d'exploitation (serveur Linux, poste Windows, poste de développeur) — ADR-081",
+  "files": [
+    "dist",
+    "ui",
+    "templates"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-templates.mjs",
+    "start": "node dist/main.js",
+    "dev": "node dist/main.js --mode dev",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "vitest": "^5.1.0"
+  }
+}

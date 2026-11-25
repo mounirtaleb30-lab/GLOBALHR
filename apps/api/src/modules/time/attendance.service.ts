@@ -36,6 +36,7 @@ import {
   todayIn,
   zonedToUtc,
 } from './time-common.js';
+import { OvertimeService } from './overtime.service.js';
 import { TimePlanningService } from './time-planning.service.js';
 
 const READ = 'time.attendance:read' as const;
@@ -68,6 +69,7 @@ export class AttendanceService {
   constructor(
     private readonly db: TenantDatabase,
     private readonly planning: TimePlanningService,
+    private readonly overtime: OvertimeService,
   ) {}
 
   // ---- Calcul des journées ------------------------------------------------------------------
@@ -104,6 +106,7 @@ export class AttendanceService {
         where: { employmentId: e.id, date: { in: past.map(toDay) } },
       }),
     ]);
+    const touched: string[] = [];
     for (const date of past) {
       const plan = plans.get(date)!;
       const dayPunches = punches
@@ -166,7 +169,10 @@ export class AttendanceService {
         },
         update: data,
       });
+      touched.push(date);
     }
+    // Heures supplémentaires des semaines concernées (ADR-074)
+    await this.overtime.recomputeWeeks(tx, e, past, touched);
   }
 
   /** Calcul d'une période pour les contrats de mon périmètre (au plus 62 jours) */

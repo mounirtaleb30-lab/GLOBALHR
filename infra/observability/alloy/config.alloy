@@ -1,0 +1,45 @@
+// Alloy — collecte des journaux des conteneurs de la pile vers Loki (ADR-080).
+// Les journaux de l'API et du worker sont en JSON (pino) : niveau et service deviennent des
+// étiquettes, l'identifiant de trace une métadonnée (lien journal → trace dans Grafana).
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=global-hr-platform"]
+  }
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.containers.output
+  forward_to    = [loki.process.json.receiver]
+  relabel_rules = discovery.relabel.containers.rules
+}
+
+loki.process "json" {
+  stage.json {
+    expressions = { level = "level", service = "service", trace_id = "trace_id" }
+  }
+  stage.labels {
+    values = { level = "", service = "" }
+  }
+  stage.structured_metadata {
+    values = { trace_id = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

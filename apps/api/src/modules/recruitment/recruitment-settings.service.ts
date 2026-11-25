@@ -73,7 +73,8 @@ export class RecruitmentSettingsService {
   /** Types de contrat actifs (demandes et propositions), sans droit sur les dossiers */
   contractTypes(): Promise<{ id: string; code: string; labels: Record<string, string> }[]> {
     const actor = currentTenantActor();
-    if (!actor.capabilities.has(CREATE) && !actor.capabilities.has(MANAGE)) throw new ForbiddenError();
+    if (!actor.capabilities.has(CREATE) && !actor.capabilities.has(MANAGE))
+      throw new ForbiddenError();
     return this.db.run(async (tx) =>
       (
         await tx.contractType.findMany({

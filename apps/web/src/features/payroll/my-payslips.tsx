@@ -5,6 +5,7 @@ import { FileDown } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader, useFormatDate } from '@/features/shared/ui';
@@ -68,7 +69,19 @@ export function MyPayslipsPage() {
                 <tbody>
                   {payslips.data.map((p) => (
                     <tr key={p.resultId} className="border-t">
-                      <td className="px-3 py-2 font-medium capitalize">{month(p.period)}</td>
+                      <td className="px-3 py-2 font-medium capitalize">
+                        {month(p.period)}
+                        {p.kind === 'CORRECTED' && (
+                          <Badge tone="brand" className="ms-2 normal-case">
+                            {t('corrected')}
+                          </Badge>
+                        )}
+                        {p.status !== 'VALID' && (
+                          <Badge tone="neutral" className="ms-2 normal-case">
+                            {t(`status.${p.status}`)}
+                          </Badge>
+                        )}
+                      </td>
                       <td className="px-3 py-2">{p.company.legalName}</td>
                       <td className="px-3 py-2 text-end tabular-nums">
                         {amount(p.netPay, p.currency)}

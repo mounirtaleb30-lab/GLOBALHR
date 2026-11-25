@@ -1,0 +1,81 @@
+// =============================================================================
+// Rapports personnalisés (6.23, ADR-078) — schéma public, RLS
+// Un rapport n'est qu'une DÉFINITION (requête sur la couche sémantique) : aucune donnée n'est
+// conservée ; il est calculé à chaque ouverture avec les droits de la personne qui l'ouvre.
+// =============================================================================
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+
+  @@schema("public")
+}
+
+model Report {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  name         String   @db.Citext
+  description  String?
+  /// Définition validée (source, colonnes, filtres, regroupements…), jamais de SQL
+  definition   Json
+  ownerId      String   @map("owner_id") @db.Uuid
+  /// Modèle de la bibliothèque d'origine (le cas échéant)
+  templateCode String?  @map("template_code")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  owner    User            @relation(fields: [tenantId, ownerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_reports_owner")
+  shares   ReportShare[]
+  schedule ReportSchedule?
+
+  @@unique([tenantId, id])
+  /// Noms uniques par propriétaire
+  @@unique([tenantId, ownerId, name])
+  @@map("reports")
+  @@schema("public")
+}
+
+/// Partage d'un rapport avec un rôle (chacun ne voit que les lignes de son périmètre)
+model ReportShare {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  reportId  String   @map("report_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  report Report @relation(fields: [tenantId, reportId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_report_shares_report")
+  role   Role   @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_report_shares_role")
+
+  @@id([tenantId, reportId, roleId])
+  @@index([tenantId, roleId])
+  @@map("report_shares")
+  @@schema("public")
+}
+
+/// Envoi programmé : notification avec lien (aucune donnée transmise)
+model ReportSchedule {
+  tenantId      String          @map("tenant_id") @db.Uuid
+  reportId      String          @map("report_id") @db.Uuid
+  frequency     ReportFrequency
+  /// 1 = lundi … 7 = dimanche
+  weekday       Int?
+  monthDay      Int?            @map("month_day")
+  hour          Int
+  timezone      String
+  includeShared Boolean         @default(false) @map("include_shared")
+  isActive      Boolean         @default(true) @map("is_active")
+  lastRunAt     DateTime?       @map("last_run_at") @db.Timestamptz(6)
+  nextRunAt     DateTime?       @map("next_run_at") @db.Timestamptz(6)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  report Report @relation(fields: [tenantId, reportId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_report_schedules_report")
+
+  @@id([tenantId, reportId])
+  @@index([nextRunAt], map: "ix_report_schedules_due", where: raw("is_active"))
+  @@map("report_schedules")
+  @@schema("public")
+}

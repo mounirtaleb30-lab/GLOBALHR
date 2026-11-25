@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config.js';
 import { AntivirusScanner } from './antivirus.js';
 import { FilesService } from './files.service.js';
@@ -24,13 +24,19 @@ import { ObjectStorage } from './object-storage.js';
     {
       provide: AntivirusScanner,
       inject: [APP_CONFIG],
-      useFactory: (config: AppConfig) =>
-        new AntivirusScanner({
+      useFactory: (config: AppConfig) => {
+        if (config.NODE_ENV === 'production' && config.ANTIVIRUS_MODE === 'disabled')
+          new Logger('Antivirus').warn(
+            'PRODUCTION SANS ANTIVIRUS (exception ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS, ADR-083) : ' +
+              'fichiers acceptés sans analyse — démonstration sur données de test uniquement',
+          );
+        return new AntivirusScanner({
           mode: config.ANTIVIRUS_MODE,
           host: config.CLAMAV_HOST,
           port: config.CLAMAV_PORT,
           timeoutMs: config.CLAMAV_TIMEOUT_MS,
-        }),
+        });
+      },
     },
     FilesService,
   ],

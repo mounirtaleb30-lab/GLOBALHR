@@ -1,0 +1,150 @@
+// =============================================================================
+// Rappels et corrections de paie (6.20, ADR-075) — schéma public, données tenant → RLS
+// Rappels différentiels d'un mois clôturé payés sur la période ouverte, bulletins
+// rectificatifs ou annulés (double validation), réouverture encadrée d'une période.
+// =============================================================================
+
+enum PayrollRetroStatus {
+  DETECTED
+  INCLUDED
+  EXCLUDED
+  POSTED
+
+  @@schema("public")
+}
+
+enum PayrollCorrectionKind {
+  RECTIFY
+  CANCEL
+
+  @@schema("public")
+}
+
+enum PayrollCorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SETTLED
+
+  @@schema("public")
+}
+
+enum PayrollReopeningStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// Paramètres de paie du client
+model PayrollSettings {
+  tenantId    String   @id @map("tenant_id") @db.Uuid
+  /// Profondeur des rappels (mois clôturés recalculés au plus)
+  retroMonths Int      @default(12) @map("retro_months") @db.SmallInt
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("payroll_settings")
+  @@schema("public")
+}
+
+/// Rappel d'un mois clôturé (origine) payé sur une période ouverte (cible)
+model PayrollRetro {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  periodId       String             @map("period_id") @db.Uuid
+  employmentId   String             @map("employment_id") @db.Uuid
+  originPeriodId String             @map("origin_period_id") @db.Uuid
+  status         PayrollRetroStatus @default(DETECTED)
+  /// Ce qui a changé depuis la référence (RULES, PAY_PROFILE, PAY_ITEM, LEAVE, EMPLOYMENT)
+  changes        String[]
+  /// Recalcul du mois d'origine et écart — CHIFFRÉS (contexte `payroll-retro:<id>`)
+  recomputedEnc  String?            @map("recomputed_enc")
+  deltaEnc       String?            @map("delta_enc")
+  /// Échec du recalcul (code), sinon null
+  errorCode      String?            @map("error_code")
+  /// Calcul de la période cible qui a intégré ce rappel
+  appliedRunId   String?            @map("applied_run_id") @db.Uuid
+  detectedAt     DateTime           @default(now()) @map("detected_at") @db.Timestamptz(6)
+  decidedAt      DateTime?          @map("decided_at") @db.Timestamptz(6)
+  decidedBy      String?            @map("decided_by") @db.Uuid
+  comment        String?
+  postedAt       DateTime?          @map("posted_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  period     PayrollPeriod @relation("RetroTarget", fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_retros_period")
+  origin     PayrollPeriod @relation("RetroOrigin", fields: [tenantId, originPeriodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_retros_origin")
+  employment Employment    @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_retros_employment")
+
+  @@unique([tenantId, id])
+  @@unique([periodId, employmentId, originPeriodId])
+  @@index([tenantId, employmentId, originPeriodId])
+  @@map("payroll_retros")
+  @@schema("public")
+}
+
+/// Bulletin rectificatif ou annulation du bulletin d'un mois clôturé (double validation)
+model PayrollCorrection {
+  id                 String                  @id @default(uuid(7)) @db.Uuid
+  tenantId           String                  @map("tenant_id") @db.Uuid
+  originPeriodId     String                  @map("origin_period_id") @db.Uuid
+  employmentId       String                  @map("employment_id") @db.Uuid
+  kind               PayrollCorrectionKind
+  status             PayrollCorrectionStatus @default(PENDING)
+  reason             String
+  /// Bulletin rectifié (RECTIFY) et écarts — CHIFFRÉS (contexte `payroll-correction:<id>`)
+  payloadEnc         String?                 @map("payload_enc")
+  deltaEnc           String                  @map("delta_enc")
+  /// Référence remplacée : date à laquelle elle a été établie (contrôle à la décision)
+  referenceAt        DateTime                @map("reference_at") @db.Timestamptz(6)
+  requestedBy        String                  @map("requested_by") @db.Uuid
+  requestedAt        DateTime                @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedBy          String?                 @map("decided_by") @db.Uuid
+  decidedAt          DateTime?               @map("decided_at") @db.Timestamptz(6)
+  decisionComment    String?                 @map("decision_comment")
+  /// Période (ouverte) où l'écart de net est régularisé, et calcul qui l'a intégré
+  settlementPeriodId String?                 @map("settlement_period_id") @db.Uuid
+  appliedRunId       String?                 @map("applied_run_id") @db.Uuid
+  settledAt          DateTime?               @map("settled_at") @db.Timestamptz(6)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  origin           PayrollPeriod  @relation("CorrectionOrigin", fields: [tenantId, originPeriodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_corrections_origin")
+  settlementPeriod PayrollPeriod? @relation("CorrectionSettlement", fields: [tenantId, settlementPeriodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_corrections_settlement")
+  employment       Employment     @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_corrections_employment")
+
+  @@unique([tenantId, id])
+  /// Une seule correction en attente par bulletin
+  @@unique([originPeriodId, employmentId], map: "ux_payroll_corrections_pending", where: raw("status = 'PENDING'"))
+  @@index([tenantId, status])
+  @@index([tenantId, employmentId, originPeriodId])
+  @@map("payroll_corrections")
+  @@schema("public")
+}
+
+/// Demande de réouverture d'une période clôturée (double validation)
+model PayrollReopening {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  tenantId        String                 @map("tenant_id") @db.Uuid
+  periodId        String                 @map("period_id") @db.Uuid
+  status          PayrollReopeningStatus @default(PENDING)
+  reason          String
+  requestedBy     String                 @map("requested_by") @db.Uuid
+  requestedAt     DateTime               @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedBy       String?                @map("decided_by") @db.Uuid
+  decidedAt       DateTime?              @map("decided_at") @db.Timestamptz(6)
+  decisionComment String?                @map("decision_comment")
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  period PayrollPeriod @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_reopenings_period")
+
+  @@unique([tenantId, id])
+  @@unique([periodId], map: "ux_payroll_reopenings_pending", where: raw("status = 'PENDING'"))
+  @@index([tenantId, status])
+  @@map("payroll_reopenings")
+  @@schema("public")
+}

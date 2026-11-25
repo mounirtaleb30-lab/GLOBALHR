@@ -5,6 +5,29 @@ import { LoggerModule } from 'nestjs-pino';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config.js';
 import { RequestContext } from '../context/request-context.js';
 
+/**
+ * En-têtes conservés dans les journaux d'accès : LISTE BLANCHE (audit GHR-09). Ni corps, ni
+ * cookies, ni jeton : une donnée sensible ne peut pas y entrer par un nouvel en-tête.
+ */
+const LOGGED_HEADERS = ['user-agent', 'content-type', 'content-length', 'x-request-id', 'referer'];
+
+export function accessLogRequest(req: {
+  id: string;
+  method: string;
+  url: string;
+  remoteAddress?: string;
+  headers?: Record<string, string | string[] | undefined>;
+}) {
+  const headers: Record<string, string | string[]> = {};
+  for (const name of LOGGED_HEADERS) {
+    const value = req.headers?.[name];
+    if (value !== undefined) headers[name] = value;
+  }
+  // Paramètres de requête retirés : ils peuvent porter un jeton (lien d'invitation…)
+  const url = (req.url ?? '').split('?')[0];
+  return { id: req.id, method: req.method, url, remoteAddress: req.remoteAddress, headers };
+}
+
 /** Routes de sonde exclues des logs d'accès (bruit) */
 const QUIET_ROUTES = new Set(['/api/health/live']);
 
@@ -33,49 +56,7 @@ const QUIET_ROUTES = new Set(['/api/health/live']);
           customErrorObject: () => ({}),
           serializers: {
             res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
-            req: (req: {
-              id: string;
-              method: string;
-              url: string;
-              remoteAddress?: string;
-              headers?: Record<string, string>;
-              body?: unknown;
-              cookies?: Record<string, string>;
-            }) => {
-              // Masquage des champs sensibles avant journalisation
-              const safeHeaders: Record<string, string> = {};
-              for (const [k, v] of Object.entries(req.headers ?? {})) {
-                const lk = k.toLowerCase();
-                if (
-                  lk === 'authorization' ||
-                  lk === 'cookie' ||
-                  lk === 'x-csrf-token' ||
-                  lk === 'set-cookie'
-                ) {
-                  safeHeaders[k] = '[REDACTED]';
-                } else {
-                  safeHeaders[k] = v;
-                }
-              }
-              const safeBody = req.body && typeof req.body === 'object'
-                ? (() => {
-                    const b: Record<string, unknown> = { ...(req.body as Record<string, unknown>) };
-                    for (const f of ['password', 'currentPassword', 'newPassword', 'token', 'refreshToken', 'challengeToken', 'recoveryCode', 'secret']) {
-                      if (f in b) b[f] = '[REDACTED]';
-                    }
-                    return b;
-                  })()
-                : undefined;
-              return {
-                id: req.id,
-                method: req.method,
-                url: req.url,
-                remoteAddress: req.remoteAddress,
-                headers: safeHeaders,
-                ...(safeBody ? { body: safeBody } : {}),
-                ...(req.cookies ? { cookies: '[REDACTED]' } : {}),
-              };
-            },
+            req: accessLogRequest,
           },
         },
       }),

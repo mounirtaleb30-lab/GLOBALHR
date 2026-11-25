@@ -374,6 +374,10 @@ export const payrollLineSchema = z.object({
   employeeAmount: z.string(),
   employerAmount: z.string(),
   legalReference: z.string().nullable(),
+  /** Ligne de rappel d'un mois clôturé (AAAA-MM), ADR-075 */
+  retroOrigin: z.string().optional(),
+  /** Régularisation du net d'un bulletin rectifié ou annulé (mois d'origine) */
+  correctionOrigin: z.string().optional(),
   explanation: z.object({
     steps: z.array(
       z.object({
@@ -458,6 +462,29 @@ export const PAYROLL_PERIOD_RULES = [
   'EMPLOYMENT_NOT_IN_PERIOD',
   /** Aucun contrat actif dans la société pour ce mois */
   'NO_EMPLOYMENTS',
+  // ---- Rappels et corrections (ADR-075) ----
+  /** Des rappels détectés attendent une décision (inclure ou écarter) */
+  'RETRO_PENDING',
+  /** Rappel déjà payé : plus de décision possible */
+  'RETRO_LOCKED',
+  /** Opération réservée à une période clôturée */
+  'PERIOD_NOT_CLOSED',
+  /** Aucun bulletin de ce salarié pour ce mois */
+  'NO_PAYSLIP',
+  /** Une correction de ce bulletin est déjà en attente */
+  'CORRECTION_PENDING',
+  /** La correction n'attend pas de décision */
+  'CORRECTION_NOT_PENDING',
+  /** Le bulletin a changé depuis la demande : refaire la demande */
+  'CORRECTION_STALE',
+  /** Le recalcul du mois a échoué (données ou règles) */
+  'CORRECTION_FAILED',
+  /** Réouverture impossible : fichiers produits, période ultérieure clôturée ou corrections */
+  'REOPEN_BLOCKED',
+  /** Une demande de réouverture est déjà en attente */
+  'REOPEN_PENDING',
+  /** La demande de réouverture n'attend pas de décision */
+  'REOPEN_NOT_PENDING',
 ] as const;
 export type PayrollPeriodRule = (typeof PAYROLL_PERIOD_RULES)[number];
 
@@ -711,6 +738,13 @@ export const myPayslipSchema = z.object({
   currency: z.string(),
   netPay: z.string(),
   closedAt: z.string(),
+  /** Bulletin de la paie, ou bulletin rectificatif (ADR-075) */
+  kind: z.enum(['PAYSLIP', 'CORRECTED']).default('PAYSLIP'),
+  /** Bulletin remplacé par un rectificatif, ou annulé */
+  status: z.enum(['VALID', 'REPLACED', 'CANCELLED']).default('VALID'),
 });
 export type MyPayslip = z.infer<typeof myPayslipSchema>;
+export * from './corrections.js';
+export * from './declarations.js';
 export * from './exports.js';
+export * from './fixed-elements.js';

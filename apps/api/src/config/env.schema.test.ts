@@ -61,10 +61,49 @@ describe('apiEnvSchema', () => {
     ).toThrow(/ANTIVIRUS_MODE/);
   });
 
+  it('production sans antivirus : seulement par exception explicite (démonstration, ADR-083)', () => {
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://127.0.0.1:6379',
+      ANTIVIRUS_MODE: 'disabled',
+    };
+    expect(() => parseConfig(apiEnvSchema, prod)).toThrow(/ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS/);
+    expect(() =>
+      parseConfig(apiEnvSchema, { ...prod, ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS: 'false' }),
+    ).toThrow(/ANTIVIRUS_MODE/);
+    expect(
+      parseConfig(apiEnvSchema, { ...prod, ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS: 'true' }),
+    ).toMatchObject({ ANTIVIRUS_MODE: 'disabled', ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS: true });
+  });
+
   it('exige les identifiants S3 quand un stockage est configuré', () => {
     expect(() =>
       parseConfig(apiEnvSchema, { ...base, STORAGE_S3_ENDPOINT: 'http://127.0.0.1:9000' }),
     ).toThrow(/STORAGE_S3_ACCESS_KEY/);
+  });
+
+  it('production : ni cookies non sécurisés, ni documentation exposée (audit)', () => {
+    const prod = { ...base, NODE_ENV: 'production' };
+    expect(() => parseConfig(apiEnvSchema, { ...prod, AUTH_COOKIE_SECURE: 'false' })).toThrow(
+      /AUTH_COOKIE_SECURE/,
+    );
+    expect(() => parseConfig(apiEnvSchema, { ...prod, SWAGGER_ENABLED: 'true' })).toThrow(
+      /SWAGGER_ENABLED/,
+    );
+  });
+
+  it('développement : une base distante doit être autorisée explicitement (GHR-03)', () => {
+    const remote = {
+      ...base,
+      DATABASE_URL: 'postgresql://ghr_app:x@pg-example.cloud.test:25432/ghr_dev',
+    };
+    expect(() => parseConfig(apiEnvSchema, remote)).toThrow(/ALLOW_REMOTE_DATABASE/);
+    expect(
+      parseConfig(apiEnvSchema, { ...remote, ALLOW_REMOTE_DATABASE: 'true' }).DATABASE_URL,
+    ).toBe(remote.DATABASE_URL);
+    // Test et production : sans objet (bases dédiées, conteneurs)
+    expect(() => parseConfig(apiEnvSchema, { ...remote, NODE_ENV: 'test' })).not.toThrow();
   });
 
   it('refuse une limite de corps non bornée', () => {

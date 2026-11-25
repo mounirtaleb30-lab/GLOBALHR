@@ -1,4 +1,6 @@
 import type {
+  FixedAmounts,
+  SaveFixedAmountsInput,
   CreatePayrollRuleSetInput,
   PayrollRulesFile,
   CreatePayItemInput,
@@ -31,7 +33,7 @@ import type {
   PayrollExportLog,
   PayrollExportTemplate,
 } from '@ghr/contracts';
-import { api, apiBlob } from '@/lib/api-client';
+import { api, apiBlob, query } from '@/lib/api-client';
 
 const P = '/api/v1/payroll';
 
@@ -104,6 +106,15 @@ export const payrollApi = {
     }),
   deletePayItem: (employmentId: string, id: string) =>
     api<void>(`${P}/employments/${employmentId}/pay-items/${id}`, { method: 'DELETE' }),
+  fixedUsage: (countryCode: string) =>
+    api<Record<string, number>>(`${P}/fixed-elements/usage${query({ countryCode })}`),
+  fixedAmounts: (q: { companyId: string; code: string; date: string }) =>
+    api<FixedAmounts>(`${P}/fixed-elements/amounts${query(q)}`),
+  saveFixedAmounts: (body: SaveFixedAmountsInput) =>
+    api<{ created: number; ended: number }>(`${P}/fixed-elements/amounts`, {
+      method: 'POST',
+      body,
+    }),
   cumulatives: (employmentId: string) =>
     api<PayrollCumulative[]>(`${P}/employments/${employmentId}/cumulatives`),
   periods: () => api<PayrollPeriod[]>(`${P}/periods`),

@@ -49,12 +49,20 @@ model PayrollPeriod {
   createdBy          String?             @map("created_by") @db.Uuid
   updatedBy          String?             @map("updated_by") @db.Uuid
 
-  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  company   Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_periods_company")
-  ruleSet   PayrollRuleSet    @relation(fields: [tenantId, ruleSetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_periods_rule_set")
-  variables PayrollVariable[]
-  runs      PayrollRun[]
-  exports   PayrollExport[]
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company            Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_periods_company")
+  ruleSet            PayrollRuleSet      @relation(fields: [tenantId, ruleSetId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_payroll_periods_rule_set")
+  variables          PayrollVariable[]
+  runs               PayrollRun[]
+  exports            PayrollExport[]
+  /// Heures supplémentaires envoyées dans les variables de la période (ADR-074)
+  overtimeWeeks      OvertimeWeek[]
+  /// Rappels (ADR-075) : payés sur cette période, ou portant sur ce mois
+  retros             PayrollRetro[]      @relation("RetroTarget")
+  retroOrigins       PayrollRetro[]      @relation("RetroOrigin")
+  corrections        PayrollCorrection[] @relation("CorrectionOrigin")
+  settledCorrections PayrollCorrection[] @relation("CorrectionSettlement")
+  reopenings         PayrollReopening[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, companyId, period])

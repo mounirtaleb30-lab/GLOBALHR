@@ -1,0 +1,170 @@
+// =============================================================================
+// Heures supplémentaires (6.19, ADR-074) — schéma public, données tenant → RLS
+// Détection à la semaine à partir des journées calculées (time_days), demandes préalables,
+// validation par le manager, compensation (paie ou repos), contingent annuel.
+// =============================================================================
+
+enum OvertimeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@schema("public")
+}
+
+enum OvertimeWeekStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+enum OvertimeCompensation {
+  PAY
+  REST
+
+  @@schema("public")
+}
+
+enum OvertimeCapLevel {
+  WARNING
+  EXCEEDED
+
+  @@schema("public")
+}
+
+/// Paramètres des heures supplémentaires du client (une ligne par tenant)
+model OvertimeSettings {
+  tenantId               String               @id @map("tenant_id") @db.Uuid
+  /// Seuil hebdomadaire par défaut (minutes) ; un horaire peut avoir le sien
+  weeklyThresholdMinutes Int                  @default(2640) @map("weekly_threshold_minutes")
+  /// Plage de nuit (minutes locales ; début > fin : elle passe minuit)
+  nightStart             Int                  @default(1260) @map("night_start")
+  nightEnd               Int                  @default(360) @map("night_end")
+  /// Taux de majoration et variable de paie de chaque catégorie (DAY, NIGHT, REST_DAY, REST_NIGHT)
+  categories             Json
+  /// Semaine couverte par des autorisations validées : validée sans intervention
+  autoApproveAuthorized  Boolean              @default(true) @map("auto_approve_authorized")
+  defaultCompensation    OvertimeCompensation @default(PAY) @map("default_compensation")
+  /// Type de congé crédité en repos compensateur (décompté, catégorie récupération)
+  restLeaveTypeId        String?              @map("rest_leave_type_id") @db.Uuid
+  restMinutesPerDay      Int                  @default(480) @map("rest_minutes_per_day")
+  /// Repos crédité majoré (heures × (1 + taux)) ou heure pour heure
+  restWithPremium        Boolean              @default(false) @map("rest_with_premium")
+  /// Contingent annuel par collaborateur (minutes ; null : aucun)
+  annualCapMinutes       Int?                 @default(4800) @map("annual_cap_minutes")
+  capAlertPercent        Int                  @default(80) @map("cap_alert_percent")
+  maxDailyMinutes        Int?                 @default(600) @map("max_daily_minutes")
+  maxWeeklyMinutes       Int?                 @map("max_weekly_minutes")
+  minRestMinutes         Int?                 @default(660) @map("min_rest_minutes")
+  updatedAt              DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy              String?              @map("updated_by") @db.Uuid
+
+  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  restLeaveType LeaveType? @relation(fields: [tenantId, restLeaveTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_overtime_settings_rest_leave_type")
+
+  @@map("overtime_settings")
+  @@schema("public")
+}
+
+/// Demande préalable (autorisation) d'heures supplémentaires pour un jour
+model OvertimeRequest {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  tenantId        String                @map("tenant_id") @db.Uuid
+  employmentId    String                @map("employment_id") @db.Uuid
+  date            DateTime              @db.Date
+  minutes         Int
+  reason          String
+  status          OvertimeRequestStatus @default(PENDING)
+  requestedBy     String                @map("requested_by") @db.Uuid
+  decidedAt       DateTime?             @map("decided_at") @db.Timestamptz(6)
+  decidedBy       String?               @map("decided_by") @db.Uuid
+  decisionComment String?               @map("decision_comment")
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_overtime_requests_employment")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([employmentId, date])
+  @@map("overtime_requests")
+  @@schema("public")
+}
+
+/// Heures supplémentaires détectées d'une semaine (lundi) et leur traitement
+model OvertimeWeek {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  tenantId           String                @map("tenant_id") @db.Uuid
+  employmentId       String                @map("employment_id") @db.Uuid
+  weekStart          DateTime              @map("week_start") @db.Date
+  /// Mois de paie (celui du dimanche) : AAAA-MM
+  period             String                @db.Char(7)
+  /// Détail par jour : date, minutes travaillées, minutes supplémentaires par catégorie
+  days               Json
+  workedMinutes      Int                   @map("worked_minutes")
+  dayMinutes         Int                   @map("day_minutes")
+  nightMinutes       Int                   @map("night_minutes")
+  restDayMinutes     Int                   @map("rest_day_minutes")
+  restNightMinutes   Int                   @map("rest_night_minutes")
+  totalMinutes       Int                   @map("total_minutes")
+  authorizedMinutes  Int                   @default(0) @map("authorized_minutes")
+  /// Contrôles : durée maximale du jour / de la semaine, repos minimal
+  alerts             Json
+  /// Semaine terminée (dimanche passé) : elle peut être validée
+  complete           Boolean               @default(false)
+  status             OvertimeWeekStatus    @default(PENDING)
+  autoApproved       Boolean               @default(false) @map("auto_approved")
+  /// Minutes retenues par catégorie à la validation (ajustement possible à la baisse)
+  approvedDay        Int?                  @map("approved_day")
+  approvedNight      Int?                  @map("approved_night")
+  approvedRestDay    Int?                  @map("approved_rest_day")
+  approvedRestNight  Int?                  @map("approved_rest_night")
+  compensation       OvertimeCompensation?
+  decidedAt          DateTime?             @map("decided_at") @db.Timestamptz(6)
+  decidedBy          String?               @map("decided_by") @db.Uuid
+  decisionComment    String?               @map("decision_comment")
+  /// Envoi en paie : variables de cette période (immuable ensuite)
+  payrollPeriodId    String?               @map("payroll_period_id") @db.Uuid
+  transferredAt      DateTime?             @map("transferred_at") @db.Timestamptz(6)
+  /// Repos compensateur : écriture du compteur de congés (semaine en repos : immuable)
+  leaveLedgerEntryId String?               @map("leave_ledger_entry_id") @db.Uuid
+  /// Repos compensateur dû pour la semaine (minutes) ; crédité au compteur par demi-journées entières
+  restMinutes        Int?                  @map("rest_minutes")
+  restDays           Decimal?              @map("rest_days") @db.Decimal(6, 2)
+  computedAt         DateTime              @default(now()) @map("computed_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment       Employment        @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_overtime_weeks_employment")
+  payrollPeriod    PayrollPeriod?    @relation(fields: [tenantId, payrollPeriodId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_overtime_weeks_payroll_period")
+  leaveLedgerEntry LeaveLedgerEntry? @relation(fields: [tenantId, leaveLedgerEntryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_overtime_weeks_ledger_entry")
+
+  @@unique([tenantId, id])
+  @@unique([employmentId, weekStart])
+  @@index([tenantId, status])
+  @@index([tenantId, period])
+  @@map("overtime_weeks")
+  @@schema("public")
+}
+
+/// Alerte de contingent annuel déjà envoyée (une par niveau, par contrat et par année)
+model OvertimeCapAlert {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  employmentId String           @map("employment_id") @db.Uuid
+  year         Int              @db.SmallInt
+  level        OvertimeCapLevel
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employment Employment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_overtime_cap_alerts_employment")
+
+  @@unique([employmentId, year, level])
+  @@map("overtime_cap_alerts")
+  @@schema("public")
+}

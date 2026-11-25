@@ -22,7 +22,8 @@ import { RecentAuth, RequiresModule, TenantAccess } from '../../core/auth/access
 import { openApiSchema } from '../../core/openapi/zod-openapi.js';
 import { EmployeeModule } from '../employee/index.js';
 import { BankAccountsService } from './bank-accounts.service.js';
-import { PayItemsController } from './pay-items.controller.js';
+import { FixedElementsController, PayItemsController } from './pay-items.controller.js';
+import { FixedAmountsService } from './fixed-amounts.service.js';
 import {
   BankAccountsController,
   PayrollExportTemplatesController,
@@ -36,6 +37,12 @@ import { PayItemsService } from './pay-items.service.js';
 import { PayProfilesService } from './pay-profiles.service.js';
 import { PayrollCalculator } from './payroll-calculator.js';
 import { PayrollPeriodsController } from './payroll-periods.controller.js';
+import { PayrollCorrectionsController } from './payroll-corrections.controller.js';
+import { PayrollCorrectionsService } from './payroll-corrections.service.js';
+import { PayrollDeclarationsController } from './payroll-declarations.controller.js';
+import { PayrollDeclarationsService } from './payroll-declarations.service.js';
+import { PayrollFiguresService } from './payroll-figures.service.js';
+import { PayrollOvertimeService } from './payroll-overtime.service.js';
 import { PayrollPeriodsService } from './payroll-periods.service.js';
 import { PayrollRunner } from './payroll-runner.js';
 import { PayrollRulesService } from './payroll-rules.service.js';
@@ -238,7 +245,10 @@ export class PayrollController {
     PayrollRulesController,
     PayrollController,
     PayrollPeriodsController,
+    PayrollCorrectionsController,
+    PayrollDeclarationsController,
     PayItemsController,
+    FixedElementsController,
     PayslipTemplatesController,
     MyPayslipsController,
     BankAccountsController,
@@ -250,13 +260,24 @@ export class PayrollController {
     PayrollSimulationService,
     PayProfilesService,
     PayItemsService,
+    FixedAmountsService,
     PayslipTemplatesService,
     PayslipsService,
     PayrollCalculator,
     PayrollRunner,
     PayrollPeriodsService,
+    PayrollOvertimeService,
+    PayrollCorrectionsService,
+    PayrollDeclarationsService,
     BankAccountsService,
     PayrollExportsService,
+    PayrollFiguresService,
   ],
+  exports: [PayrollFiguresService, PayProfilesService, PayItemsService, BankAccountsService],
 })
 export class PayrollModule {}
+
+export { type PayrollMonthFigure, PayrollFiguresService } from './payroll-figures.service.js';
+export { PayProfilesService } from './pay-profiles.service.js';
+export { PayItemsService } from './pay-items.service.js';
+export { BankAccountsService } from './bank-accounts.service.js';

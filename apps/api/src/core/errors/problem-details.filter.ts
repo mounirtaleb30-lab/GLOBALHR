@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContext } from '../context/request-context.js';
 import { toProblemDetails } from './problem-details.js';
+import { appMetrics } from '../observability/metrics.js';
 
 /**
  * Filtre global : TOUTE erreur devient une réponse application/problem+json (RFC 9457),
@@ -24,6 +25,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       RequestContext.get()?.requestId ?? (req.id === undefined ? undefined : String(req.id));
     const instance = req.originalUrl?.split('?')[0];
     const { problem, unexpected } = toProblemDetails(exception, { instance, requestId });
+    appMetrics.error(problem.code, problem.status);
 
     if (unexpected) {
       this.logger.error({ err: exception, requestId }, 'Unhandled error');

@@ -291,7 +291,15 @@ export class NotificationsService {
       displayName: input.to.name,
       locale: input.to.locale,
     };
-    const [p] = await this.prepare(tx, tenantId, input.eventType, [recipient], input.values, null, null);
+    const [p] = await this.prepare(
+      tx,
+      tenantId,
+      input.eventType,
+      [recipient],
+      input.values,
+      null,
+      null,
+    );
     const row = this.emailRow(tenantId, input.eventType, p!, p!.fromName, input.dedupKey);
     await tx.emailMessage.createMany({ data: [{ ...row, userId: null }], skipDuplicates: true });
     this.runner.kick(tenantId);

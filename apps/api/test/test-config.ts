@@ -13,6 +13,7 @@ export function testConfig(overrides: Record<string, string> = {}) {
     SWAGGER_ENABLED: 'true',
     RATE_LIMIT_MAX: '10000',
     AUTH_RATE_LIMIT_MAX: '10000',
+    TENANT_RATE_LIMIT_MAX: '100000',
     REDIS_URL: '',
     // Fichiers : non configurés par défaut ; la suite GED démarre ses doublures S3 / clamd
     STORAGE_S3_ENDPOINT: '',
@@ -27,6 +28,8 @@ export function testConfig(overrides: Record<string, string> = {}) {
     TIME_RUNNER_ENABLED: 'false',
     TIME_PULL_ALLOW_PRIVATE: 'true',
     RECRUITMENT_RUNNER_ENABLED: 'false',
+    ANALYTICS_RUNNER_ENABLED: 'false',
+    REPORTS_RUNNER_ENABLED: 'false',
     NOTIFICATIONS_REMINDERS_ENABLED: 'false',
     ...overrides,
   });

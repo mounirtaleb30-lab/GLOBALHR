@@ -1,6 +1,12 @@
 import {
   IMPORT_COLUMNS,
+  IMPORT_CUSTOM_PREFIX,
+  IMPORT_ENCRYPTED_KINDS,
+  IMPORT_ITEM_PREFIX,
+  IMPORT_KINDS,
+  IMPORT_KIND_PERMISSIONS,
   IMPORT_ROW_STATUSES,
+  type ImportColumn,
   type ImportJobDto,
   type ImportKind,
   type ImportRowDto,
@@ -17,11 +23,33 @@ import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { BusinessRuleError, ResourceNotFoundError } from '../../core/errors/domain-error.js';
 import { ErrorCode } from '@ghr/contracts';
 import { type CursorPage, toCursorPage } from '../../core/http/pagination.js';
-import { parseImportFile } from './import-file.js';
+import { parseImportFile } from '../../core/files/import-file.js';
 import { ImportRunner } from './import-runner.js';
 import { CapabilityService } from '../../core/authorization/capability.service.js';
 import { DomainError } from '../../core/errors/domain-error.js';
-import { IMPORT_KIND_MODULES, IMPORT_LABELS } from './import-handlers.js';
+import { ForbiddenError } from '../../core/errors/domain-error.js';
+import { TenantDataCipher } from '../../core/security/tenant-data-cipher.js';
+import { v7 as uuidv7 } from 'uuid';
+import { IMPORT_KIND_MODULES } from './import-handlers.js';
+import { IMPORT_LABELS } from './import-registry.js';
+
+/** Contexte authentifié du chiffrement des valeurs d'une ligne d'import (ADR-079) */
+export const importRowContext = (id: string) => `import-row:${id}`;
+
+/** Types d'import que l'utilisateur courant peut déposer et suivre */
+export function allowedImportKinds() {
+  const caps = currentTenantActor().capabilities;
+  return IMPORT_KINDS.filter((k) => caps.has(IMPORT_KIND_PERMISSIONS[k]));
+}
+
+const EXAMPLES: Record<string, string> = {
+  TEXT: 'Texte',
+  NUMBER: '12',
+  DATE: '2026-01-31',
+  BOOLEAN: 'oui',
+  SELECT: '',
+  MULTI_SELECT: '',
+};
 
 type JobRow = Prisma.ImportJobGetPayload<{
   include: { author: { select: { displayName: true } } };
@@ -41,7 +69,70 @@ export class ImportsService {
     private readonly db: TenantDatabase,
     private readonly runner: ImportRunner,
     private readonly capabilities: CapabilityService,
+    private readonly cipher: TenantDataCipher,
   ) {}
+
+  private assertKind(kind: ImportKind) {
+    if (!currentTenantActor().capabilities.has(IMPORT_KIND_PERMISSIONS[kind])) {
+      throw new ForbiddenError();
+    }
+  }
+
+  /**
+   * Colonnes d'un type d'import pour ce client : celles du modèle, et pour le dossier complet
+   * les éléments fixes de paie (`item_<code>`) et les champs personnalisés (`custom_<clé>`)
+   */
+  async columns(kind: ImportKind): Promise<ImportColumn[]> {
+    this.assertKind(kind);
+    const base = IMPORT_COLUMNS[kind];
+    if (kind !== 'EMPLOYEE_RECORDS') return base;
+    const modules = await this.capabilities.modules(currentTenantActor().tenantId);
+    return this.db.run(async (tx) => {
+      const extra: ImportColumn[] = [];
+      if (modules.has('payroll')) {
+        const versions = await tx.payrollRuleSetVersion.findMany({
+          orderBy: [{ effectiveFrom: 'desc' }, { versionNumber: 'desc' }],
+          select: { content: true },
+        });
+        const seen = new Set<string>();
+        for (const version of versions) {
+          const inputs = ((version.content as { inputs?: unknown[] })?.inputs ?? []) as {
+            code: string;
+            source: string;
+            label: Record<string, string>;
+          }[];
+          for (const input of inputs) {
+            if (input.source !== 'RECURRING' || seen.has(input.code)) continue;
+            seen.add(input.code);
+            extra.push({
+              key: `${IMPORT_ITEM_PREFIX}${input.code.toLowerCase()}`,
+              required: false,
+              example: '',
+              group: 'FIXED_ELEMENTS',
+              labels: input.label,
+            });
+          }
+        }
+      }
+      if (modules.has('builder')) {
+        const fields = await tx.customField.findMany({
+          where: { entityType: 'EMPLOYEE', isActive: true, fieldType: { not: 'COMPUTED' } },
+          orderBy: [{ position: 'asc' }, { key: 'asc' }],
+          select: { key: true, labels: true, fieldType: true },
+        });
+        for (const field of fields) {
+          extra.push({
+            key: `${IMPORT_CUSTOM_PREFIX}${field.key.toLowerCase()}`,
+            required: false,
+            example: EXAMPLES[field.fieldType] ?? '',
+            group: 'CUSTOM',
+            labels: field.labels as Record<string, string>,
+          });
+        }
+      }
+      return [...base, ...extra];
+    });
+  }
 
   private async counts(tx: TenantTransaction, jobIds: string[]) {
     const rows = await tx.importRow.groupBy({
@@ -85,7 +176,11 @@ export class ImportsService {
       where: { id },
       include: { author: { select: { displayName: true } } },
     });
-    if (!job) throw new ResourceNotFoundError();
+    // Aucun droit d'import : refus ; import d'un autre type que les siens : introuvable
+    if (allowedImportKinds().length === 0) throw new ForbiddenError();
+    if (!job || !currentTenantActor().capabilities.has(IMPORT_KIND_PERMISSIONS[job.kind])) {
+      throw new ResourceNotFoundError();
+    }
     return job;
   }
 
@@ -102,6 +197,7 @@ export class ImportsService {
    */
   async create(kind: ImportKind, bytes: Buffer, fileName: string): Promise<ImportJobDto> {
     const actor = currentTenantActor();
+    this.assertKind(kind);
     // Import réservé à un module sous licence (ex. soldes de congés) : refus immédiat
     const module = IMPORT_KIND_MODULES[kind];
     if (module && !(await this.capabilities.modules(actor.tenantId)).has(module)) {
@@ -111,8 +207,9 @@ export class ImportsService {
         'This import requires a module that is not enabled for your workspace.',
       );
     }
-    const rows = await parseImportFile(bytes, IMPORT_COLUMNS[kind]);
+    const rows = await parseImportFile(bytes, await this.columns(kind));
     const label = IMPORT_LABELS[kind];
+    const encrypted = IMPORT_ENCRYPTED_KINDS.includes(kind);
     const id = await this.db.run(async (tx) => {
       const job = await tx.importJob.create({
         data: {
@@ -125,15 +222,29 @@ export class ImportsService {
         },
       });
       for (let i = 0; i < rows.length; i += 500) {
-        await tx.importRow.createMany({
-          data: rows.slice(i, i + 500).map((r) => ({
+        const data = [];
+        for (const r of rows.slice(i, i + 500)) {
+          const rowId = uuidv7();
+          data.push({
+            id: rowId,
             tenantId: actor.tenantId,
             jobId: job.id,
             rowNumber: r.rowNumber,
-            data: r.values,
+            // Salaire, banque, pièce d'identité : valeurs chiffrées au repos (C3)
+            data: encrypted
+              ? {
+                  $enc: await this.cipher.encrypt(
+                    tx,
+                    actor.tenantId,
+                    JSON.stringify(r.values),
+                    importRowContext(rowId),
+                  ),
+                }
+              : r.values,
             label: label(r.values),
-          })),
-        });
+          });
+        }
+        await tx.importRow.createMany({ data });
       }
       await recordUserAudit(tx, actor.tenantId, {
         module: 'employee',
@@ -152,8 +263,11 @@ export class ImportsService {
     limit: number;
     cursor?: string | undefined;
   }): Promise<CursorPage<ImportJobDto>> {
+    const kinds = allowedImportKinds();
+    if (kinds.length === 0) throw new ForbiddenError();
     return this.db.run(async (tx) => {
       const jobs = await tx.importJob.findMany({
+        where: { kind: { in: kinds } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
         ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

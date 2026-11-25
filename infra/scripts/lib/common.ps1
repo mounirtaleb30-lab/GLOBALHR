@@ -20,9 +20,17 @@ function Find-PgTool {
 
 function Get-EnvValue {
   param([Parameter(Mandatory)][string]$File, [Parameter(Mandatory)][string]$Key)
-  if (-not (Test-Path $File)) { return $null }
-  $line = Get-Content $File | Where-Object { $_ -match "^\s*$Key\s*=" } | Select-Object -First 1
-  if ($line) { return ($line -split '=', 2)[1].Trim() }
+  if (Test-Path $File) {
+    $line = Get-Content $File | Where-Object { $_ -match "^\s*$Key\s*=" } | Select-Object -First 1
+    if ($line) { return ($line -split '=', 2)[1].Trim() }
+  }
+  # Secret deplace dans le coffre local chiffre (ADR-080) : lu a la demande, jamais affiche
+  $root = Split-Path -Parent $File
+  $vault = Join-Path $root '.secrets\vault.json'
+  if (Test-Path $vault) {
+    $value = & node (Join-Path $root 'infra\scripts\secrets.mjs') get $Key 2>$null
+    if ($LASTEXITCODE -eq 0 -and $value) { return ([string]$value).Trim() }
+  }
   return $null
 }
 

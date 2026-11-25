@@ -120,17 +120,19 @@ model TimeSettings {
 
 /// Modèle d'horaire hebdomadaire (lundi … dimanche ; null = repos)
 model TimeSchedule {
-  id               String          @id @default(uuid(7)) @db.Uuid
-  tenantId         String          @map("tenant_id") @db.Uuid
-  code             String          @db.Citext
-  labels           Json
-  captureMode      TimeCaptureMode @default(PUNCH) @map("capture_mode")
-  toleranceMinutes Int             @default(5) @map("tolerance_minutes")
-  days             Json
-  isActive         Boolean         @default(true) @map("is_active")
-  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdBy        String?         @map("created_by") @db.Uuid
-  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                       String          @id @default(uuid(7)) @db.Uuid
+  tenantId                 String          @map("tenant_id") @db.Uuid
+  code                     String          @db.Citext
+  labels                   Json
+  captureMode              TimeCaptureMode @default(PUNCH) @map("capture_mode")
+  toleranceMinutes         Int             @default(5) @map("tolerance_minutes")
+  days                     Json
+  isActive                 Boolean         @default(true) @map("is_active")
+  /// Seuil hebdomadaire des heures supplémentaires propre à l'horaire (minutes ; null : celui du client)
+  overtimeThresholdMinutes Int?            @map("overtime_threshold_minutes")
+  createdAt                DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy                String?         @map("created_by") @db.Uuid
+  updatedAt                DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant      Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   assignments TimeScheduleAssignment[]

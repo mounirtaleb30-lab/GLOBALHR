@@ -68,6 +68,8 @@ import { EmployeeModule } from '../employee/index.js';
 import { WorkflowModule } from '../workflow/index.js';
 import { AttendanceService } from './attendance.service.js';
 import { ConnectorsService } from './connectors.service.js';
+import { OvertimeController } from './overtime.controller.js';
+import { OvertimeService } from './overtime.service.js';
 import { TimePlanningService } from './time-planning.service.js';
 import { TimeRunner } from './time-runner.js';
 import { TimesheetsService } from './timesheets.service.js';
@@ -531,13 +533,18 @@ export class TimeIngestController {
     AttendanceController,
     ConnectorsController,
     TimeIngestController,
+    OvertimeController,
   ],
   providers: [
     TimePlanningService,
     AttendanceService,
     TimesheetsService,
     ConnectorsService,
+    OvertimeService,
     TimeRunner,
   ],
 })
 export class TimeModule {}
+
+/** Pour la paie (envoi des heures supplémentaires dans les variables, ADR-074) */
+export { employmentSelect, toPerson } from './time-common.js';

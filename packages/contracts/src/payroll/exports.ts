@@ -343,6 +343,8 @@ export const EXPORT_EMPLOYEE_VARIABLES: readonly ExportVariable[] = [
   v('HIRE_DATE', 'date'),
   v('TERMINATION_DATE', 'date'),
   v('SOCIAL_SECURITY_NUMBER', 'string'),
+  /** Pièce d'identité nationale (CIN), ADR-076 */
+  v('NATIONAL_ID', 'string'),
   v('IBAN', 'string'),
   v('BIC', 'string'),
   /** Numéro de compte national (IBAN sans pays ni clé, ex. RIB marocain de 24 chiffres) */

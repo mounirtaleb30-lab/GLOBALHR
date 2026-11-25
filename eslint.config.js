@@ -51,6 +51,18 @@ export default tseslint.config(
     },
   },
   {
+    // Interface de l'assistant d'installation (ADR-081) : navigateur, aucun HTML injecté
+    files: ['apps/installer/ui/**/*.js'],
+    languageOptions: { globals: { ...globals.browser }, sourceType: 'module' },
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { property: 'innerHTML', message: 'Insertion en texte seulement (textContent) — ADR-081.' },
+        { property: 'outerHTML', message: 'Insertion en texte seulement (textContent) — ADR-081.' },
+      ],
+    },
+  },
+  {
     // Frontend : environnement navigateur, pas de HTML brut injecté
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },

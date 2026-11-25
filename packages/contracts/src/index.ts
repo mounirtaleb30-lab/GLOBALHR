@@ -18,3 +18,6 @@ export * from './performance/index.js';
 export * from './talent/index.js';
 export * from './time/index.js';
 export * from './recruitment/index.js';
+export * from './update.js';
+export * from './analytics/index.js';
+export * from './reports/index.js';

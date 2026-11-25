@@ -1,14 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
+import { loadWorkspaceEnv } from '@ghr/server-kit';
 
-/** Charge le .env racine sans écraser les variables déjà définies (CI). */
+/** Charge le .env racine et le coffre de secrets sans écraser les variables définies (CI). */
 export function loadRootEnv(): void {
-  const file = resolve(import.meta.dirname, '../../../.env');
-  if (!existsSync(file)) return;
-  for (const [key, value] of Object.entries(parseEnv(readFileSync(file, 'utf8')))) {
-    process.env[key] ??= value;
-  }
+  loadWorkspaceEnv(import.meta.dirname);
 }
 
 export function requireEnv(name: string): string {

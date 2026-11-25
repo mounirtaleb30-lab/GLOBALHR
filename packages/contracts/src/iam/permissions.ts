@@ -263,6 +263,27 @@ export const PERMISSIONS = [
       ar: 'الاستيراد الجماعي (الموظفون، الهيكل، المراجع، التعيينات)',
     },
   },
+  // Attestations et documents RH (ADR-076) : le collaborateur obtient ou demande les siennes
+  // sans permission
+  {
+    code: 'employee.attestation:manage',
+    module: 'employee',
+    labels: {
+      fr: 'Paramétrer les modèles d’attestations et documents RH',
+      en: 'Configure certificate and HR document templates',
+      ar: 'إعداد نماذج الشهادات والوثائق الإدارية',
+    },
+  },
+  {
+    code: 'employee.attestation:issue',
+    module: 'employee',
+    labels: {
+      fr: 'Délivrer les attestations et traiter les demandes',
+      en: 'Issue certificates and handle requests',
+      ar: 'تسليم الشهادات ومعالجة الطلبات',
+    },
+    scoped: true,
+  },
   // ---- Congés et absences (module sous licence « leave », ADR-057) -------------------
   {
     code: 'leave.request:read',
@@ -440,6 +461,18 @@ export const PERMISSIONS = [
     sensitivity: 'C3',
     scoped: true,
   },
+  {
+    // Déclarations sociales et fiscales (ADR-076) : périmètre tenant, pays ou société
+    code: 'payroll.declaration:manage',
+    module: 'payroll',
+    labels: {
+      fr: 'Préparer, déposer et suivre les déclarations sociales et fiscales',
+      en: 'Prepare, file and track social and tax declarations',
+      ar: 'إعداد وإيداع وتتبع التصريحات الاجتماعية والضريبية',
+    },
+    sensitivity: 'C3',
+    scoped: true,
+  },
   // ---- Identité visuelle (ADR-061) --------------------------------------------------
   {
     code: 'tenant.branding:manage',
@@ -483,6 +516,16 @@ export const PERMISSIONS = [
       ar: 'إدارة دليل التكوين والهيئات والأسباب والاستبيانات',
     },
     scoped: true,
+  },
+  {
+    // Imports du catalogue et de l'historique (ADR-079) : chaque ligne avec les droits de l'auteur
+    code: 'training.import:manage',
+    module: 'training',
+    labels: {
+      fr: 'Importer en masse (catalogue, compétences, historique des formations)',
+      en: 'Bulk import (catalog, skills, training history)',
+      ar: 'الاستيراد الجماعي (الدليل، الكفاءات، سجل التكوين)',
+    },
   },
   {
     code: 'training.session:manage',
@@ -687,6 +730,28 @@ export const PERMISSIONS = [
     },
     scoped: true,
   },
+  // Heures supplémentaires (ADR-074) : le collaborateur consulte les siennes et demande une
+  // autorisation sans permission ; validation et compteurs sur le périmètre.
+  {
+    code: 'time.overtime:read',
+    module: 'time',
+    labels: {
+      fr: 'Consulter les heures supplémentaires et les compteurs',
+      en: 'View overtime and counters',
+      ar: 'الاطلاع على الساعات الإضافية والعدادات',
+    },
+    scoped: true,
+  },
+  {
+    code: 'time.overtime:manage',
+    module: 'time',
+    labels: {
+      fr: 'Autoriser et valider les heures supplémentaires, choisir paiement ou repos',
+      en: 'Authorise and approve overtime, choose pay or time off',
+      ar: 'الترخيص بالساعات الإضافية واعتمادها واختيار الأداء أو الراحة',
+    },
+    scoped: true,
+  },
   // ---- Recrutement (ADR-072) --------------------------------------------------------
   // Le demandeur suit ses demandes et les candidatures de ses offres ; un intervenant évalue
   // les entretiens auxquels il participe (aucune permission requise).
@@ -756,6 +821,54 @@ export const PERMISSIONS = [
       en: 'Customize the navigation menu',
       ar: 'تخصيص قائمة التنقل',
     },
+  },
+  // ---- Tableau de bord RH (ADR-077) ------------------------------------------------
+  // Ouvre le tableau de bord ; chaque indicateur exige EN PLUS la permission de son module,
+  // sur le périmètre de celle-ci (filtrée par périmètre : un manager y accède pour son équipe)
+  {
+    code: 'analytics.dashboard:read',
+    module: 'core',
+    labels: {
+      fr: 'Consulter le tableau de bord RH (indicateurs des modules accessibles)',
+      en: 'View the HR dashboard (indicators of accessible modules)',
+      ar: 'الاطلاع على لوحة قيادة الموارد البشرية (مؤشرات الوحدات المتاحة)',
+    },
+    sensitivity: 'C1',
+    scoped: true,
+  },
+  {
+    code: 'analytics.target:manage',
+    module: 'core',
+    labels: {
+      fr: 'Définir les objectifs, seuils et alertes du tableau de bord',
+      en: 'Set dashboard targets, thresholds and alerts',
+      ar: 'تحديد أهداف لوحة القيادة وعتباتها وإنذاراتها',
+    },
+  },
+  // ---- Rapports personnalisés (ADR-078) ------------------------------------------
+  // Les données d'un rapport sont toujours celles de la personne qui l'ouvre (permission de
+  // la source et périmètre) : ces permissions ne donnent accès à aucune donnée par elles-mêmes
+  {
+    code: 'report.shared:read',
+    module: 'core',
+    labels: {
+      fr: 'Consulter les rapports partagés avec soi',
+      en: 'View reports shared with you',
+      ar: 'الاطلاع على التقارير المشتركة معك',
+    },
+    sensitivity: 'C1',
+    scoped: true,
+  },
+  {
+    code: 'report.definition:manage',
+    module: 'core',
+    labels: {
+      fr: 'Concevoir, partager et programmer des rapports',
+      en: 'Design, share and schedule reports',
+      ar: 'تصميم التقارير ومشاركتها وبرمجتها',
+    },
+    sensitivity: 'C1',
+    scoped: true,
   },
   // ---- Workflows ------------------------------------------------------------------
   {
@@ -836,6 +949,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'employee.record:manage',
     'employee.movement:request',
     'employee.settings:manage',
+    'employee.attestation:manage',
+    'employee.attestation:issue',
     'iam.delegation:manage',
     'employee.import:manage',
     ...LEAVE_HR,
@@ -857,10 +972,16 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'time.planning:manage',
     'time.attendance:read',
     'time.attendance:manage',
+    'time.overtime:read',
+    'time.overtime:manage',
     'recruitment.requisition:create',
     'recruitment.requisition:read',
     'recruitment.process:manage',
     'recruitment.settings:manage',
+    'analytics.dashboard:read',
+    'analytics.target:manage',
+    'report.shared:read',
+    'report.definition:manage',
   ],
   HR_OFFICER: [
     'iam.user:read',
@@ -869,6 +990,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'employee.record:manage',
     'employee.movement:request',
     'employee.import:manage',
+    'employee.attestation:issue',
     ...LEAVE_HR,
     'training.catalog:read',
     'training.request:create',
@@ -881,9 +1003,14 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'time.planning:manage',
     'time.attendance:read',
     'time.attendance:manage',
+    'time.overtime:read',
+    'time.overtime:manage',
     'recruitment.requisition:create',
     'recruitment.requisition:read',
     'recruitment.process:manage',
+    'analytics.dashboard:read',
+    'report.shared:read',
+    'report.definition:manage',
   ],
   PAYROLL_MANAGER: [
     ...ORG_READ,
@@ -901,6 +1028,11 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'payroll.bank:validate',
     'payroll.export:manage',
     'payroll.export:run',
+    'payroll.declaration:manage',
+    'time.overtime:read',
+    'analytics.dashboard:read',
+    'report.shared:read',
+    'report.definition:manage',
   ],
   // Le gestionnaire de paie traite les montants (docs/05 §3.4 « R $ ») : lecture C3 incluse
   PAYROLL_OFFICER: [
@@ -913,12 +1045,18 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'payroll.period:manage',
     'payroll.payslip:read',
     'payroll.bank:manage',
+    'payroll.declaration:manage',
+    'time.overtime:read',
+    'analytics.dashboard:read',
+    'report.shared:read',
+    'report.definition:manage',
   ],
   TRAINING_MANAGER: [
     ...ORG_READ,
     ...EMPLOYEE_READ,
     'training.catalog:read',
     'training.catalog:manage',
+    'training.import:manage',
     'training.session:manage',
     'training.request:create',
     'training.request:read',
@@ -926,12 +1064,18 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'training.plan:manage',
     'skill.referential:manage',
     'skill.employee:assess',
+    'analytics.dashboard:read',
+    'report.shared:read',
+    'report.definition:manage',
   ],
   RECRUITER: [
     ...ORG_READ,
     'recruitment.requisition:create',
     'recruitment.requisition:read',
     'recruitment.process:manage',
+    'analytics.dashboard:read',
+    'report.shared:read',
+    'report.definition:manage',
   ],
   // Manager et collaborateur : à attribuer avec les périmètres « équipe » / « soi-même »
   MANAGER: [
@@ -949,7 +1093,11 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'time.planning:manage',
     'time.attendance:read',
     'time.attendance:manage',
+    'time.overtime:read',
+    'time.overtime:manage',
     'recruitment.requisition:create',
+    'analytics.dashboard:read',
+    'report.shared:read',
   ],
   // Ses propres bulletins (périmètre « soi-même » de l'attribution automatique)
   EMPLOYEE: [
@@ -980,6 +1128,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'workflow.definition:read',
     'workflow.instance:read',
     ...ORG_READ,
+    'analytics.dashboard:read',
+    'report.shared:read',
   ],
 };
 

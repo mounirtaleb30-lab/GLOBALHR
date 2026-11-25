@@ -2,8 +2,10 @@
 
 import {
   type FieldError,
-  IMPORT_COLUMNS,
-  IMPORT_KINDS,
+  IMPORT_COLUMN_GROUPS,
+  IMPORT_FAMILIES,
+  IMPORT_KIND_PERMISSIONS,
+  type ImportColumn,
   type ImportJobDto,
   type ImportKind,
 } from '@ghr/contracts';
@@ -18,7 +20,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { Field, Input, Select } from '@/components/ui/form-controls';
-import { PageHeader, useFormatDate } from '@/features/shared/ui';
+import { PageHeader, useFormatDate, useLabel } from '@/features/shared/ui';
+import { useCan } from '@/features/tenant/session';
+import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
 import { ApiError } from '@/lib/api-client';
 import { useApiErrorMessage } from '@/lib/use-api-error';
@@ -42,7 +46,34 @@ function NewImportCard() {
   const router = useRouter();
   const errorMessage = useApiErrorMessage();
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<ImportKind>('EMPLOYEES');
+  const can = useCan();
+  const label = useLabel();
+  // Types permis par les droits (famille RH, famille formation) ; ?kind= présélectionne
+  const families = IMPORT_FAMILIES.map((f) => ({
+    ...f,
+    kinds: f.kinds.filter((k) => can(IMPORT_KIND_PERMISSIONS[k])),
+  })).filter((f) => f.kinds.length);
+  const allowed = families.flatMap((f) => f.kinds);
+  const requested = useSearchParams().get('kind') as ImportKind | null;
+  const [kind, setKind] = useState<ImportKind>(
+    requested && allowed.includes(requested) ? requested : (allowed[0] ?? 'EMPLOYEES'),
+  );
+  const columns = useQuery({
+    queryKey: importKeys.columns(kind),
+    queryFn: () => importApi.columns(kind),
+    enabled: allowed.includes(kind),
+  });
+  const describe = (c: ImportColumn) =>
+    c.labels
+      ? label(c.labels)
+      : t.has(`columnsByKind.${kind}.${c.key}`)
+        ? t(`columnsByKind.${kind}.${c.key}`)
+        : t(`columns.${c.key}`);
+  const grouped = IMPORT_COLUMN_GROUPS.map((g) => ({
+    group: g,
+    columns: (columns.data ?? []).filter((c) => c.group === g),
+  })).filter((g) => g.columns.length);
+  const ungrouped = (columns.data ?? []).filter((c) => !c.group);
   const [file, setFile] = useState<File | null>(null);
   const [fileErrors, setFileErrors] = useState<FieldError[]>([]);
   const create = useMutation({
@@ -66,6 +97,11 @@ function NewImportCard() {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-xs">{t('newIntro')}</p>
+        {t.has(`kindHints.${kind}`) && (
+          <p className="rounded-lg border border-primary/20 bg-primary-soft px-3 py-2 text-xs">
+            {t(`kindHints.${kind}`)}
+          </p>
+        )}
         <form
           noValidate
           className="flex flex-wrap items-end gap-3"
@@ -81,17 +117,24 @@ function NewImportCard() {
               value={kind}
               onChange={(e) => setKind(e.target.value as ImportKind)}
             >
-              {IMPORT_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`kinds.${k}`)}
-                </option>
+              {families.map((f) => (
+                <optgroup key={f.code} label={t(`families.${f.code}`)}>
+                  {f.kinds.map((k) => (
+                    <option key={k} value={k}>
+                      {t(`kinds.${k}`)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </Select>
           </Field>
           <Button
             type="button"
             variant="outline"
-            onClick={() => saveAs(templateCsv(kind), `modele-${kind.toLowerCase()}.csv`)}
+            disabled={!columns.data}
+            onClick={() =>
+              columns.data && saveAs(templateCsv(columns.data), `modele-${kind.toLowerCase()}.csv`)
+            }
           >
             <Download aria-hidden />
             {t('template')}
@@ -127,26 +170,45 @@ function NewImportCard() {
           <summary className="cursor-pointer text-sm font-medium">
             {t('columnsGuide', { kind: t(`kinds.${kind}`) })}
           </summary>
-          <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
-            {IMPORT_COLUMNS[kind].map((c) => (
-              <li key={c.key}>
-                <code dir="ltr" className="font-mono text-foreground">
-                  {c.key}
-                </code>
-                {c.required && (
-                  <Badge tone="warning" className="ms-1">
-                    {t('required')}
-                  </Badge>
-                )}
-                {' — '}
-                {t(`columns.${c.key}`)}
-              </li>
-            ))}
-          </ul>
+          {ungrouped.length > 0 && <ColumnList columns={ungrouped} describe={describe} />}
+          {grouped.map((g) => (
+            <div key={g.group} className="mt-3">
+              <p className="text-xs font-semibold">{t(`groups.${g.group}`)}</p>
+              <ColumnList columns={g.columns} describe={describe} />
+            </div>
+          ))}
           <p className="mt-2 text-xs">{t('formats')}</p>
         </details>
       </CardContent>
     </Card>
+  );
+}
+
+function ColumnList({
+  columns,
+  describe,
+}: {
+  columns: ImportColumn[];
+  describe: (c: ImportColumn) => string;
+}) {
+  const t = useTranslations('imports');
+  return (
+    <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
+      {columns.map((c) => (
+        <li key={c.key}>
+          <code dir="ltr" className="font-mono text-foreground">
+            {c.key}
+          </code>
+          {c.required && (
+            <Badge tone="warning" className="ms-1">
+              {t('required')}
+            </Badge>
+          )}
+          {' — '}
+          {describe(c)}
+        </li>
+      ))}
+    </ul>
   );
 }
 

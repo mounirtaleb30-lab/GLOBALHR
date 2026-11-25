@@ -21,8 +21,14 @@ import { DomainError } from '../../core/errors/domain-error.js';
 import type { DocumentsService, EmployeesService, LifecycleService } from '../employee/index.js';
 import type { LeaveRequestsService } from '../leave/index.js';
 import type { OrgReferencesService, StructureService } from '../organization/index.js';
+import type { BankAccountsService, PayItemsService, PayProfilesService } from '../payroll/index.js';
+import type {
+  SkillsService,
+  TrainingCatalogService,
+  TrainingSessionsService,
+} from '../training/index.js';
 
-type Values = Record<string, string>;
+export type Values = Record<string, string>;
 
 /** Ligne refusée : anomalies rattachées à leurs colonnes */
 export class RowError extends Error {
@@ -32,14 +38,14 @@ export class RowError extends Error {
   }
 }
 
-const rowError = (column: string | null, code: string, message: string) =>
+export const rowError = (column: string | null, code: string, message: string) =>
   new RowError([{ column, code, message }]);
 
 // ---------------------------------------------------------------------------
 // Lecture des valeurs (formats tolérés : dates ISO ou JJ/MM/AAAA, oui/non, 0,8 / 80 %)
 // ---------------------------------------------------------------------------
-const text = (v: Values, k: string) => (v[k] ?? '').trim();
-const optional = (v: Values, k: string) => text(v, k) || undefined;
+export const text = (v: Values, k: string) => (v[k] ?? '').trim();
+export const optional = (v: Values, k: string) => text(v, k) || undefined;
 
 export function parseDate(raw: string, column: string): string {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
@@ -56,7 +62,7 @@ export function parseDate(raw: string, column: string): string {
   }
   return value;
 }
-const date = (v: Values, k: string) => (text(v, k) ? parseDate(text(v, k), k) : undefined);
+export const date = (v: Values, k: string) => (text(v, k) ? parseDate(text(v, k), k) : undefined);
 
 export function parseBoolean(raw: string, column: string): boolean {
   const value = raw.trim().toLowerCase();
@@ -89,7 +95,7 @@ export function parseNumber(raw: string, column: string): number {
   return value;
 }
 
-const choice = <T extends string>(
+export const choice = <T extends string>(
   raw: string | undefined,
   allowed: readonly T[],
   column: string,
@@ -102,14 +108,18 @@ const choice = <T extends string>(
   return value;
 };
 
-const labelsOf = (v: Values) => ({
+export const labelsOf = (v: Values) => ({
   fr: text(v, 'label_fr'),
   ...(text(v, 'label_en') ? { en: text(v, 'label_en') } : {}),
   ...(text(v, 'label_ar') ? { ar: text(v, 'label_ar') } : {}),
 });
 
 /** Validation par le schéma de l'API ; anomalies rattachées aux colonnes du fichier */
-function validate<S extends z.ZodType>(schema: S, input: unknown, columns: Record<string, string>) {
+export function validate<S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+  columns: Record<string, string>,
+) {
   const parsed = schema.safeParse(input);
   if (parsed.success) return parsed.data as z.infer<S>;
   throw new RowError(
@@ -134,7 +144,11 @@ export function toRowErrors(
 ): ImportRowError[] {
   if (error instanceof RowError) return error.errors;
   if (error instanceof DomainError) {
-    if (error.code === ErrorCode.ORG_STRUCTURE_VIOLATION && error.fieldErrors?.[0]) {
+    // Règle métier (structure, formation, paie…) : code de la règle, sans colonne
+    if (
+      error.fieldErrors?.[0] &&
+      (error.code === ErrorCode.ORG_STRUCTURE_VIOLATION || error.fieldErrors[0].path === '')
+    ) {
       return [
         { column: null, code: error.fieldErrors[0].code, message: error.detail ?? error.code },
       ];
@@ -155,7 +169,7 @@ export function toRowErrors(
 // ---------------------------------------------------------------------------
 // Résolution des références par code / matricule (dans la transaction de la ligne)
 // ---------------------------------------------------------------------------
-async function companyId(tx: TenantTransaction, v: Values) {
+export async function companyId(tx: TenantTransaction, v: Values) {
   const code = text(v, 'company_code');
   const company = await tx.company.findFirst({ where: { code }, select: { id: true } });
   if (!company) throw rowError('company_code', 'UNKNOWN_REFERENCE', `Unknown company "${code}".`);
@@ -196,7 +210,7 @@ const LOOKUPS: Record<string, Lookup> = {
 };
 
 /** Référence facultative : vide → non fournie ; « - » → retirée (changements datés) */
-async function ref(
+export async function ref(
   tx: TenantTransaction,
   company: string,
   v: Values,
@@ -224,12 +238,38 @@ export interface ImportServices {
   references: OrgReferencesService;
   structure: StructureService;
   leave: LeaveRequestsService;
+  payProfiles: PayProfilesService;
+  payItems: PayItemsService;
+  bankAccounts: BankAccountsService;
+  catalog: TrainingCatalogService;
+  skills: SkillsService;
+  sessions: TrainingSessionsService;
   /** Modules activés pour le tenant de l'import (licence) */
   modules: () => Promise<ReadonlySet<string>>;
 }
 
 /** Module soumis à licence exigé par un type d'import */
-export const IMPORT_KIND_MODULES: Partial<Record<ImportKind, string>> = { LEAVE_BALANCES: 'leave' };
+export const IMPORT_KIND_MODULES: Partial<Record<ImportKind, string>> = {
+  LEAVE_BALANCES: 'leave',
+  TRAINING_DOMAINS: 'training',
+  TRAINING_PROVIDERS: 'training',
+  TRAINING_REASONS: 'training',
+  SKILL_CATEGORIES: 'training',
+  SKILLS: 'training',
+  TRAINING_COURSES: 'training',
+  TRAINING_HISTORY: 'training',
+};
+
+/** Types d'import du socle (ADR-056) ; les autres sont déclarés à côté (ADR-079) */
+export type BaseImportKind =
+  | 'EMPLOYEES'
+  | 'ASSIGNMENT_CHANGES'
+  | 'ORG_UNITS'
+  | 'JOBS'
+  | 'CONTRACT_TYPES'
+  | 'TERMINATION_REASONS'
+  | 'DOCUMENT_TYPES'
+  | 'LEAVE_BALANCES';
 
 export interface ImportHandler {
   /** Libellé d'identification de la ligne (rapport) — jamais de donnée confidentielle */
@@ -240,7 +280,7 @@ export interface ImportHandler {
   columns: Record<string, string>;
 }
 
-const LABEL_COLUMNS = {
+export const LABEL_COLUMNS = {
   code: 'code',
   'labels.fr': 'label_fr',
   'labels.en': 'label_en',
@@ -248,10 +288,10 @@ const LABEL_COLUMNS = {
   labels: 'label_fr',
 };
 
-const codeLabel = (v: Values) => `${text(v, 'code')} — ${text(v, 'label_fr')}`.slice(0, 200);
+export const codeLabel = (v: Values) => `${text(v, 'code')} — ${text(v, 'label_fr')}`.slice(0, 200);
 
 /** Libellé d'identification de chaque ligne (rapport) : codes et noms, rien de confidentiel */
-export const IMPORT_LABELS: Record<ImportKind, (v: Values) => string> = {
+export const BASE_IMPORT_LABELS: Record<BaseImportKind, (v: Values) => string> = {
   JOBS: codeLabel,
   CONTRACT_TYPES: codeLabel,
   TERMINATION_REASONS: codeLabel,
@@ -292,10 +332,10 @@ const LEAVE_BALANCE_COLUMNS = {
   comment: 'comment',
 };
 
-export function importHandlers(s: ImportServices): Record<ImportKind, ImportHandler> {
+export function importHandlers(s: ImportServices): Record<BaseImportKind, ImportHandler> {
   return {
     JOBS: {
-      label: IMPORT_LABELS.JOBS,
+      label: BASE_IMPORT_LABELS.JOBS,
       columns: LABEL_COLUMNS,
       apply: async (_tx, v) => {
         const input = validate(
@@ -355,7 +395,7 @@ export function importHandlers(s: ImportServices): Record<ImportKind, ImportHand
       },
     },
     ORG_UNITS: {
-      label: IMPORT_LABELS.ORG_UNITS,
+      label: BASE_IMPORT_LABELS.ORG_UNITS,
       columns: {
         ...LABEL_COLUMNS,
         validFrom: 'valid_from',
@@ -384,7 +424,7 @@ export function importHandlers(s: ImportServices): Record<ImportKind, ImportHand
       },
     },
     EMPLOYEES: {
-      label: IMPORT_LABELS.EMPLOYEES,
+      label: BASE_IMPORT_LABELS.EMPLOYEES,
       columns: EMPLOYEE_COLUMNS,
       apply: async (tx, v) => {
         const company = await companyId(tx, v);
@@ -441,7 +481,7 @@ export function importHandlers(s: ImportServices): Record<ImportKind, ImportHand
       },
     },
     ASSIGNMENT_CHANGES: {
-      label: IMPORT_LABELS.ASSIGNMENT_CHANGES,
+      label: BASE_IMPORT_LABELS.ASSIGNMENT_CHANGES,
       columns: { effectiveDate: 'effective_date', ...ASSIGNMENT_COLUMNS },
       apply: async (tx, v) => {
         const company = await companyId(tx, v);
@@ -472,7 +512,7 @@ export function importHandlers(s: ImportServices): Record<ImportKind, ImportHand
     },
     /** Reprise des soldes : même règle qu'une écriture manuelle (droits, SoD, audit) */
     LEAVE_BALANCES: {
-      label: IMPORT_LABELS.LEAVE_BALANCES,
+      label: BASE_IMPORT_LABELS.LEAVE_BALANCES,
       columns: LEAVE_BALANCE_COLUMNS,
       apply: async (tx, v) => {
         if (!(await s.modules()).has('leave')) {
@@ -506,7 +546,7 @@ export function importHandlers(s: ImportServices): Record<ImportKind, ImportHand
   };
 }
 
-const ASSIGNMENT_COLUMNS = {
+export const ASSIGNMENT_COLUMNS = {
   orgUnitId: 'unit_code',
   establishmentId: 'establishment_code',
   managerEmploymentId: 'manager_employee_number',
@@ -515,7 +555,7 @@ const ASSIGNMENT_COLUMNS = {
   fte: 'fte',
 };
 
-const EMPLOYEE_COLUMNS: Record<string, string> = {
+export const EMPLOYEE_COLUMNS: Record<string, string> = {
   companyId: 'company_code',
   employeeNumber: 'employee_number',
   firstName: 'first_name',

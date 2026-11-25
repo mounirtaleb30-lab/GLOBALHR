@@ -296,6 +296,8 @@ model TrainingSession {
   currencyCode       String                @map("currency_code") @db.Char(3)
   notes              String?
   status             TrainingSessionStatus @default(PLANNED)
+  /// Session passée reprise par import (ADR-079) : créée clôturée, participants ajoutés seulement
+  imported           Boolean               @default(false)
   cancellationReason String?               @map("cancellation_reason")
   completedAt        DateTime?             @map("completed_at") @db.Timestamptz(6)
   completedBy        String?               @map("completed_by") @db.Uuid

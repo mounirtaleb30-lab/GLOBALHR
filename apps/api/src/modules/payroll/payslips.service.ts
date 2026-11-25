@@ -10,7 +10,8 @@ import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { ResourceNotFoundError } from '../../core/errors/domain-error.js';
 import { accessibleAmong } from '../employee/index.js';
-import { PayrollCalculator, cumulativeContext } from './payroll-calculator.js';
+import { PayrollCalculator, type ResultPayload, cumulativeContext } from './payroll-calculator.js';
+import { PayrollCorrectionsService } from './payroll-corrections.service.js';
 import { completedYears, monthBounds } from './payroll-definition.js';
 import { type PayslipDocument, renderPayslipPdf } from './payslip-pdf.js';
 import {
@@ -38,6 +39,7 @@ export class PayslipsService {
     private readonly db: TenantDatabase,
     private readonly calculator: PayrollCalculator,
     private readonly templates: PayslipTemplatesService,
+    private readonly corrections: PayrollCorrectionsService,
   ) {}
 
   /** Modèle d'une période : figé à la clôture, sinon celui qui s'appliquerait aujourd'hui */
@@ -61,13 +63,33 @@ export class PayslipsService {
     watermark?: string,
   ): Promise<PayslipDocument> {
     if (!result.payloadEnc) throw new ResourceNotFoundError();
-    const period = result.run.period;
+    const payload = await this.calculator.readPayload(tx, result.id, result.payloadEnc);
+    return this.documentFrom(
+      tx,
+      { period: result.run.period, employmentId: result.employmentId, payload },
+      settings,
+      watermark,
+    );
+  }
+
+  /** Document à partir d'un bulletin déchiffré (bulletin de la paie ou rectificatif) */
+  async documentFrom(
+    tx: TenantTransaction,
+    source: {
+      period: ResultRow['run']['period'];
+      employmentId: string;
+      payload: ResultPayload;
+      corrected?: { issuedAt: Date };
+    },
+    settings: PayslipTemplateSettings,
+    watermark?: string,
+  ): Promise<PayslipDocument> {
+    const { period, payload } = source;
     const company = period.company;
     const { end } = monthBounds(period.period);
     const lang = settings.language;
-    const payload = await this.calculator.readPayload(tx, result.id, result.payloadEnc);
     const employment = await tx.employment.findUniqueOrThrow({
-      where: { id: result.employmentId },
+      where: { id: source.employmentId },
       include: {
         employee: {
           include: {
@@ -165,7 +187,8 @@ export class PayslipsService {
       lines: payload.lines,
       totals: payload.totals,
       cumulatives,
-      issuedAt: period.closedAt ?? new Date(),
+      issuedAt: source.corrected?.issuedAt ?? period.closedAt ?? new Date(),
+      ...(source.corrected && { corrected: true }),
     };
   }
 
@@ -208,27 +231,103 @@ export class PayslipsService {
     });
   }
 
+  /** Corrections approuvées des bulletins (ADR-075), de la plus récente à la plus ancienne */
+  private ownCorrections(tx: TenantTransaction, rows: ResultRow[]) {
+    return tx.payrollCorrection.findMany({
+      where: {
+        status: { in: ['APPROVED', 'SETTLED'] },
+        OR: rows.map((r) => ({ employmentId: r.employmentId, originPeriodId: r.run.periodId })),
+      },
+      orderBy: { decidedAt: 'desc' },
+    });
+  }
+
   async mine(): Promise<MyPayslip[]> {
     return this.db.run(async (tx) => {
-      const rows = await this.ownResults(tx);
+      // Seul le calcul retenu à la clôture fait foi
+      const rows = (await this.ownResults(tx)).filter(
+        (row) => row.run.period.closedRunId === row.runId && row.payloadEnc,
+      );
+      const corrections = rows.length ? await this.ownCorrections(tx, rows) : [];
       const out: MyPayslip[] = [];
       for (const row of rows) {
-        // Seul le calcul retenu à la clôture fait foi
-        if (row.run.period.closedRunId !== row.runId || !row.payloadEnc) continue;
-        const payload = await this.calculator.readPayload(tx, row.id, row.payloadEnc);
+        const payload = await this.calculator.readPayload(tx, row.id, row.payloadEnc!);
+        const own = corrections.filter(
+          (c) => c.employmentId === row.employmentId && c.originPeriodId === row.run.periodId,
+        );
+        const company = {
+          code: row.run.period.company.code,
+          legalName: row.run.period.company.legalName,
+        };
         out.push({
           resultId: row.id,
           period: row.run.period.period,
-          company: {
-            code: row.run.period.company.code,
-            legalName: row.run.period.company.legalName,
-          },
+          company,
           currency: payload.currency,
           netPay: payload.totals.NET_PAY ?? '0',
           closedAt: row.run.period.closedAt?.toISOString() ?? '',
+          kind: 'PAYSLIP',
+          status: own[0] ? (own[0].kind === 'CANCEL' ? 'CANCELLED' : 'REPLACED') : 'VALID',
         });
+        // Bulletins rectificatifs : le plus récent fait foi, les précédents sont remplacés
+        for (const [index, c] of own.entries()) {
+          if (c.kind !== 'RECTIFY') continue;
+          const corrected = await this.corrections.correctedPayload(tx, c.id, true);
+          out.push({
+            resultId: c.id,
+            period: row.run.period.period,
+            company,
+            currency: corrected.payload.currency,
+            netPay: corrected.payload.totals.NET_PAY ?? '0',
+            closedAt: c.decidedAt?.toISOString() ?? '',
+            kind: 'CORRECTED',
+            status:
+              index === 0 ? 'VALID' : own[index - 1]!.kind === 'CANCEL' ? 'CANCELLED' : 'REPLACED',
+          });
+        }
       }
-      return out.sort((a, b) => (a.period < b.period ? 1 : -1));
+      return out.sort((a, b) =>
+        a.period === b.period ? (a.closedAt < b.closedAt ? 1 : -1) : a.period < b.period ? 1 : -1,
+      );
+    });
+  }
+
+  /** Bulletin rectificatif (gestionnaires de paie, ou le collaborateur pour lui-même) */
+  async correctedPdf(id: string, own: boolean): Promise<{ pdf: Buffer; filename: string }> {
+    return this.db.run(async (tx) => {
+      const { correction, payload } = await this.corrections.correctedPayload(tx, id, own);
+      if (own) {
+        const mine = await this.ownResults(tx);
+        if (!mine.some((r) => r.employmentId === correction.employmentId))
+          throw new ResourceNotFoundError();
+      }
+      const period = await tx.payrollPeriod.findUniqueOrThrow({
+        where: { id: correction.originPeriodId },
+        include: { company: true },
+      });
+      const { settings } = await this.settingsFor(tx, period, period.company.countryCode);
+      const document = await this.documentFrom(
+        tx,
+        {
+          period,
+          employmentId: correction.employmentId,
+          payload,
+          corrected: { issuedAt: correction.decidedAt ?? correction.requestedAt },
+        },
+        settings,
+        ['APPROVED', 'SETTLED'].includes(correction.status) ? undefined : 'PROVISOIRE',
+      );
+      await recordUserAudit(tx, currentTenantActor().tenantId, {
+        module: 'payroll',
+        action: 'payroll.payslip_downloaded',
+        entityType: 'payroll_correction',
+        entityId: correction.id,
+        after: { period: period.period, own, corrected: true },
+      });
+      return {
+        pdf: await this.render(document),
+        filename: `bulletin-rectificatif-${period.period}.pdf`,
+      };
     });
   }
 
@@ -237,7 +336,7 @@ export class PayslipsService {
       const row = (await this.ownResults(tx)).find(
         (r) => r.id === resultId && r.run.period.closedRunId === r.runId,
       );
-      if (!row) throw new ResourceNotFoundError();
+      if (!row) return this.correctedPdf(resultId, true);
       const period = row.run.period;
       const { settings } = await this.settingsFor(tx, period, period.company.countryCode);
       const pdf = await this.render(await this.document(tx, row, settings));

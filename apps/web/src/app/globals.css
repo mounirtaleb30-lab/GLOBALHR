@@ -339,3 +339,37 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- Tableau de bord RH (ADR-077) : identité colorée des domaines ---------------------
+ * Palette catégorielle validée (daltonisme, contraste) dans l'ordre d'affichage ; chaque
+ * couleur accompagne toujours un nom et une icône. Thème sombre : mêmes teintes, pas
+ * ajustés pour le fond sombre. */
+:root {
+  --viz-people: #2a78d6;
+  --viz-absence: #eb6834;
+  --viz-payroll: #1baf7a;
+  --viz-time: #eda100;
+  --viz-training: #008300;
+  --viz-recruitment: #e87ba4;
+  --viz-growth: #6250d6;
+}
+:root[data-theme='dark'] {
+  --viz-people: #3987e5;
+  --viz-absence: #d95926;
+  --viz-payroll: #199e70;
+  --viz-time: #c98500;
+  --viz-training: #008300;
+  --viz-recruitment: #d55181;
+  --viz-growth: #9085e9;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --viz-people: #3987e5;
+    --viz-absence: #d95926;
+    --viz-payroll: #199e70;
+    --viz-time: #c98500;
+    --viz-training: #008300;
+    --viz-recruitment: #d55181;
+    --viz-growth: #9085e9;
+  }
+}

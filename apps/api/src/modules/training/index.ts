@@ -751,8 +751,17 @@ export class TrainingEvaluationsScheduler implements OnApplicationBootstrap, OnA
     TrainingPlansService,
     TrainingEvaluationsScheduler,
   ],
-  exports: [TrainingSessionsService, TrainingEvaluationsScheduler, TrainingRequestsService],
+  exports: [
+    TrainingSessionsService,
+    TrainingEvaluationsScheduler,
+    TrainingRequestsService,
+    TrainingCatalogService,
+    SkillsService,
+  ],
 })
 export class TrainingModule {}
 
 export { TrainingRequestsService } from './training-requests.service.js';
+export { TrainingCatalogService } from './training-catalog.service.js';
+export { SkillsService } from './skills.service.js';
+export { TrainingSessionsService } from './training-sessions.service.js';

@@ -1,16 +1,15 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
+import { loadWorkspaceEnv } from '@ghr/server-kit';
 
 export const ROOT = resolve(import.meta.dirname, '../..');
 
-/** Variables du .env racine (sans écraser l'environnement : la CI reste prioritaire) */
+/**
+ * Variables du .env racine et du coffre de secrets (ADR-080), sans écraser l'environnement :
+ * la CI reste prioritaire
+ */
 export function rootEnv(): Record<string, string> {
-  const file = resolve(ROOT, '.env');
-  const parsed = existsSync(file)
-    ? (parseEnv(readFileSync(file, 'utf8')) as Record<string, string>)
-    : {};
-  return { ...parsed, ...(process.env as Record<string, string>) };
+  loadWorkspaceEnv(ROOT);
+  return { ...(process.env as Record<string, string>) };
 }
 
 export const E2E_API_PORT = 4400;

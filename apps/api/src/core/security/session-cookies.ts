@@ -53,10 +53,10 @@ export class SessionCookies {
   }
 
   private base(): CookieOptions {
-    // En développement local (HTTP), les cookies Secure ne sont pas envoyés par le
-    // navigateur. On les autorise en clair uniquement hors production.
-    const secure = this.config.NODE_ENV === 'production' ? this.config.AUTH_COOKIE_SECURE : false;
-    return { secure, sameSite: 'strict' };
+    // Secure par défaut (AUTH_COOKIE_SECURE, imposé en production) : les navigateurs
+    // acceptent les cookies Secure sur http://localhost ; le développement en HTTPS passe
+    // par Caddy (audit GHR-08). Désactivable explicitement hors production seulement.
+    return { secure: this.config.AUTH_COOKIE_SECURE, sameSite: 'strict' };
   }
 
   setSession(res: Response, realm: SessionRealm, params: SessionCookieParams): void {

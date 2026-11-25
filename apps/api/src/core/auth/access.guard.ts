@@ -168,6 +168,8 @@ export class AccessGuard implements CanActivate {
       this.prisma.client,
       { tenantId: claims.tid, userId: claims.sub },
       async (tx) => {
+        // Une seule requête (relations jointes, ADR-082) : session, compte et statut du client.
+        // Sous RLS, la session n'est visible que dans le tenant du jeton : son client est celui-ci.
         const session = await tx.userSession.findUnique({
           where: { id: claims.sid },
           select: {
@@ -175,13 +177,10 @@ export class AccessGuard implements CanActivate {
             expiresAt: true,
             reauthenticatedAt: true,
             user: { select: { id: true, email: true, status: true } },
+            tenant: { select: { status: true } },
           },
         });
-        const tenant = await tx.tenant.findUnique({
-          where: { id: claims.tid },
-          select: { status: true },
-        });
-        return { session, tenant };
+        return { session, tenant: session?.tenant ?? null };
       },
     );
     const { session, tenant } = state;

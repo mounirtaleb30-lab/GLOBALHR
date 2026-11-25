@@ -8,6 +8,7 @@ import { useCan } from '@/features/tenant/session';
 import { AttendancePanel, TimesheetsPanel } from './attendance';
 import { ConnectorsPanel } from './connectors';
 import { MePanel } from './me';
+import { OvertimePanel } from './overtime';
 import { PlanningPanel } from './planning';
 import { SettingsPanel } from './settings';
 
@@ -25,6 +26,7 @@ export function TimePage() {
     },
     { key: 'attendance', show: can('time.attendance:read'), node: <AttendancePanel /> },
     { key: 'timesheets', show: can('time.attendance:manage'), node: <TimesheetsPanel /> },
+    { key: 'overtime', show: can('time.overtime:read'), node: <OvertimePanel /> },
     { key: 'connectors', show: can('time.connector:manage'), node: <ConnectorsPanel /> },
     { key: 'settings', show: can('time.settings:manage'), node: <SettingsPanel /> },
   ].filter((x) => x.show);

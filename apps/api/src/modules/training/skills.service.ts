@@ -238,7 +238,13 @@ export class SkillsService {
   /** Compétences acquises à la clôture d'une session réussie (niveau visé ; jamais abaissé) */
   async acquireFromTraining(
     tx: TenantTransaction,
-    p: { employeeId: string; participantId: string; skills: { skillId: string; level: number }[] },
+    p: {
+      employeeId: string;
+      participantId: string;
+      skills: { skillId: string; level: number }[];
+      /** Date d’acquisition (reprise de l’historique : fin de la session) */
+      assessedOn?: Date;
+    },
   ) {
     const actor = currentTenantActor();
     for (const s of p.skills) {
@@ -249,7 +255,7 @@ export class SkillsService {
       if (existing && existing.level >= s.level) continue;
       const data = {
         level: s.level,
-        assessedOn: utcToday(),
+        assessedOn: p.assessedOn ?? utcToday(),
         assessedBy: actor.userId,
         comment: null,
         participantId: p.participantId,

@@ -1,97 +1,196 @@
 # =============================================================================
-# GLOBAL HR PLATFORM — Docker Compose (environnement local complet)
+# GLOBAL HR PLATFORM — pile complète « prête pour la production », testée en local (ADR-080)
 #
-#   docker compose -f infra/compose/docker-compose.yml --env-file .env up --build
-#   + PostgreSQL conteneurisé :  ... --profile db up --build
+#   node infra/scripts/compose-secrets.mjs          # secrets propres à cette pile (une fois)
+#   docker compose -f infra/compose/docker-compose.yml up -d --build
 #
-# Par défaut, les conteneurs utilisent le PostgreSQL INSTALLÉ sur l'hôte
-# (host.docker.internal). Avec le profil `db`, un PostgreSQL 18 conteneurisé est utilisé :
-# définir alors COMPOSE_PG_HOST=postgres.
+#   Application      https://hr.localhost            (Caddy, certificat de la CA locale)
+#   Grafana          http://127.0.0.1:3001           (admin / infra/secrets/grafana_admin_password)
+#   Prometheus       http://127.0.0.1:9090
+#   Alertmanager     http://127.0.0.1:9093
+#   Alertes (e-mail) http://127.0.0.1:8025           (Mailpit : boîte de réception locale)
 #
-# Seuls les services réellement utilisés sont déclarés : MinIO (documents) et ClamAV
-# (antivirus) depuis la Phase 6.4 ; Redis (files) et Mailpit (e-mails) seront ajoutés avec
-# les fonctionnalités qui les exploitent (docs/09-roadmap-backlog.md).
+# Base PostgreSQL CONTENEURISÉE et dédiée (jamais la base de développement ; audit GHR-03).
+# Secrets : fichiers Docker (/run/secrets), lus par les variables NOM_FILE — aucun secret dans
+# l'environnement ni dans ce fichier (audit GHR-01 / GHR-02). Plusieurs API possibles :
+# `--scale api=2` (limites de débit partagées par Redis, audit GHR-06).
+# Seuls Caddy (443/80) et les consoles d'exploitation (127.0.0.1) sont publiés.
 # =============================================================================
 name: global-hr-platform
-
-x-db-urls: &db-urls
-  DATABASE_URL: postgresql://ghr_app:${GHR_APP_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
-  WORKER_DATABASE_URL: postgresql://ghr_worker:${GHR_WORKER_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
-  DATABASE_MIGRATION_URL: postgresql://ghr_owner:${GHR_OWNER_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
-  PLATFORM_DATABASE_URL: postgresql://ghr_platform:${GHR_PLATFORM_PASSWORD}@${COMPOSE_PG_HOST:-host.docker.internal}:5432/ghr_dev
 
 x-hardening: &hardening
   read_only: true
   tmpfs: [/tmp]
   security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
-  extra_hosts: ['host.docker.internal:host-gateway']
   restart: unless-stopped
   networks: [internal]
 
+x-otel: &otel
+  OTEL_ENABLED: 'true'
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+  OTEL_METRICS_PORT: '9464'
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
+
+x-app-secrets: &app-secrets
+  - database_url
+  - platform_database_url
+  - auth_jwt_private_key
+  - platform_encryption_key
+  - s3_access_key
+  - s3_secret_key
+  - redis_url
+
 services:
   postgres:
-    profiles: [db]
     image: postgres:18-alpine
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?définir POSTGRES_SUPERUSER_PASSWORD pour le profil db}
-      GHR_OWNER_PASSWORD: ${GHR_OWNER_PASSWORD}
-      GHR_APP_PASSWORD: ${GHR_APP_PASSWORD}
-      GHR_WORKER_PASSWORD: ${GHR_WORKER_PASSWORD}
-      GHR_BACKUP_PASSWORD: ${GHR_BACKUP_PASSWORD}
-      GHR_PLATFORM_PASSWORD: ${GHR_PLATFORM_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      GHR_OWNER_PASSWORD_FILE: /run/secrets/ghr_owner_password
+      GHR_APP_PASSWORD_FILE: /run/secrets/ghr_app_password
+      GHR_WORKER_PASSWORD_FILE: /run/secrets/ghr_worker_password
+      GHR_BACKUP_PASSWORD_FILE: /run/secrets/ghr_backup_password
+      GHR_PLATFORM_PASSWORD_FILE: /run/secrets/ghr_platform_password
+    secrets:
+      [
+        postgres_password,
+        ghr_owner_password,
+        ghr_app_password,
+        ghr_worker_password,
+        ghr_backup_password,
+        ghr_platform_password,
+      ]
     volumes:
       - pgdata:/var/lib/postgresql
       - ../postgres/setup-roles.sql:/docker-entrypoint-initdb.d/setup-roles.sql.inc:ro
       - ../postgres/docker-init.sh:/docker-entrypoint-initdb.d/10-ghr-init.sh:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d ghr_dev']
       interval: 5s
-      retries: 10
+      retries: 20
     networks: [internal]
     restart: unless-stopped
 
+  # Migrations + référentiels (permissions, rôles système) : tâche ponctuelle, rôle ghr_owner
   migrate:
     build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: migrate }
-    environment: *db-urls
-    extra_hosts: ['host.docker.internal:host-gateway']
+    image: ghr/migrate:${GHR_VERSION:-local}
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_MIGRATION_URL_FILE: /run/secrets/database_migration_url
+      GHR_VAULT_DISABLED: 'true'
+    secrets: [database_migration_url]
     networks: [internal]
     restart: 'no'
 
   api:
     <<: *hardening
     build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: api }
+    image: ghr/api:${GHR_VERSION:-local}
     depends_on:
       migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     environment:
-      <<: *db-urls
+      <<: *otel
       NODE_ENV: production
+      OTEL_SERVICE_NAME: ghr-api
       API_PORT: '4000'
       TRUST_PROXY: 'uniquelocal'
       WEB_ORIGIN: https://${GHR_PUBLIC_HOST:-hr.localhost}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
-      AUTH_JWT_PRIVATE_KEY: ${AUTH_JWT_PRIVATE_KEY:?générer avec infra/scripts/generate-secrets.mjs}
-      AUTH_JWT_PREVIOUS_PUBLIC_KEYS: ${AUTH_JWT_PREVIOUS_PUBLIC_KEYS:-}
-      PLATFORM_ENCRYPTION_KEY: ${PLATFORM_ENCRYPTION_KEY:?générer avec infra/scripts/generate-secrets.mjs}
-      AUTH_COOKIE_SECURE: 'true'
-      # Documents (ADR-055) : stockage S3 et antivirus internes au réseau Docker
+      # Limites de débit (relevables le temps d'un test de charge : infra/perf)
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-600}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
+      TENANT_RATE_LIMIT_MAX: ${TENANT_RATE_LIMIT_MAX:-3000}
+      DATABASE_URL_FILE: /run/secrets/database_url
+      PLATFORM_DATABASE_URL_FILE: /run/secrets/platform_database_url
+      AUTH_JWT_PRIVATE_KEY_FILE: /run/secrets/auth_jwt_private_key
+      PLATFORM_ENCRYPTION_KEY_FILE: /run/secrets/platform_encryption_key
+      REDIS_URL_FILE: /run/secrets/redis_url
       STORAGE_S3_ENDPOINT: http://minio:9000
       STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-ghr-files}
-      STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY:?définir STORAGE_S3_ACCESS_KEY (compte MinIO)}
-      STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY:?définir STORAGE_S3_SECRET_KEY (compte MinIO)}
+      STORAGE_S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
+      STORAGE_S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
       ANTIVIRUS_MODE: clamav
       CLAMAV_HOST: clamav
       CLAMAV_PORT: '3310'
+      MAIL_TRANSPORT: smtp
+      MAIL_SMTP_HOST: mailpit
+      MAIL_SMTP_PORT: '1025'
+      MAIL_SMTP_REQUIRE_TLS: 'false'
+      GHR_VAULT_DISABLED: 'true'
+    secrets: *app-secrets
 
-  # Stockage objet des documents (ADR-016 / ADR-055) — jamais exposé hors du réseau interne.
-  # Le contenu y est déjà chiffré par l'application. Épingler une version RELEASE en production.
+  worker:
+    <<: *hardening
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: worker }
+    image: ghr/worker:${GHR_VERSION:-local}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *otel
+      NODE_ENV: production
+      OTEL_SERVICE_NAME: ghr-worker
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WORKER_DATABASE_URL_FILE: /run/secrets/worker_database_url
+      GHR_VAULT_DISABLED: 'true'
+    secrets: [worker_database_url]
+
+  web:
+    <<: *hardening
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: web }
+    image: ghr/web:${GHR_VERSION:-local}
+    depends_on: [api]
+    environment:
+      API_INTERNAL_URL: http://api:4000
+
+  caddy:
+    image: caddy:2.10-alpine
+    depends_on: [web, api]
+    # 127.0.0.1 par défaut (poste) ; serveur : GHR_BIND_ADDRESS=0.0.0.0
+    ports:
+      - '${GHR_BIND_ADDRESS:-127.0.0.1}:443:443'
+      - '${GHR_BIND_ADDRESS:-127.0.0.1}:80:80'
+    environment:
+      GHR_PUBLIC_HOST: ${GHR_PUBLIC_HOST:-hr.localhost}
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks: [internal]
+    restart: unless-stopped
+
+  # Limites de débit partagées par les instances de l'API (audit GHR-06) — mot de passe exigé
+  redis:
+    image: redis:7.4-alpine
+    command:
+      [
+        'sh',
+        '-c',
+        'exec redis-server --requirepass "$$(cat /run/secrets/redis_password)" --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru',
+      ]
+    secrets: [redis_password]
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'redis-cli -a "$$(cat /run/secrets/redis_password)" --no-auth-warning ping | grep -q PONG',
+        ]
+      interval: 5s
+      retries: 10
+    security_opt: ['no-new-privileges:true']
+    networks: [internal]
+    restart: unless-stopped
+
+  # Stockage objet des documents (ADR-055) — interne ; contenus déjà chiffrés par l'application
   minio:
-    image: quay.io/minio/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:e9cf6b99c226e9539ed0f14b6f00e37b07da153c7ba1f4f8709c807574b471ec
     command: ['server', '/data']
     environment:
-      MINIO_ROOT_USER: ${STORAGE_S3_ACCESS_KEY:?définir STORAGE_S3_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${STORAGE_S3_SECRET_KEY:?définir STORAGE_S3_SECRET_KEY}
+      MINIO_ROOT_USER_FILE: s3_access_key
+      MINIO_ROOT_PASSWORD_FILE: s3_secret_key
+    secrets: [s3_access_key, s3_secret_key]
     volumes:
       - miniodata:/data
     security_opt: ['no-new-privileges:true']
@@ -100,41 +199,166 @@ services:
 
   # Antivirus des fichiers déposés (clamd sur 3310, signatures mises à jour par freshclam)
   clamav:
-    image: clamav/clamav:stable
+    image: clamav/clamav:1.4
     volumes:
       - clamavdata:/var/lib/clamav
     security_opt: ['no-new-privileges:true']
     networks: [internal]
     restart: unless-stopped
 
-  worker:
-    <<: *hardening
-    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: worker }
+  # Sauvegardes automatiques chiffrées + test de restauration (infra/backup, runbook)
+  backup:
+    image: postgres:18-alpine
+    entrypoint: ['/bin/sh', '/opt/ghr/backup-loop.sh']
+    # Après les migrations : la première sauvegarde (immédiate) porte sur une base complète
     depends_on:
+      postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     environment:
-      <<: *db-urls
-      NODE_ENV: production
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-
-  web:
-    <<: *hardening
-    build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: web }
-    depends_on: [api]
-    environment:
-      API_INTERNAL_URL: http://api:4000
-
-  caddy:
-    image: caddy:2-alpine
-    depends_on: [web, api]
-    ports: ['443:443', '80:80']
-    environment:
-      GHR_PUBLIC_HOST: ${GHR_PUBLIC_HOST:-hr.localhost}
+      BACKUP_DATABASE_URL_FILE: /run/secrets/backup_database_url
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      BACKUP_ENCRYPTION_KEY_FILE: /run/secrets/backup_encryption_key
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      PUSHGATEWAY_URL: http://pushgateway:9091
+    secrets: [backup_database_url, postgres_password, backup_encryption_key]
     volumes:
-      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+      - ../backup/backup-loop.sh:/opt/ghr/backup-loop.sh:ro
+      - backups:/backups
+    security_opt: ['no-new-privileges:true']
     networks: [internal]
     restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Observabilité (open source, locale) : métriques, journaux, traces, alertes
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ../observability/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    ports: ['127.0.0.1:9090:9090']
+    networks: [internal]
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ['--config.file=/etc/alertmanager/alertmanager.yml']
+    volumes:
+      - ../observability/alertmanager:/etc/alertmanager:ro
+    ports: ['127.0.0.1:9093:9093']
+    networks: [internal]
+    restart: unless-stopped
+
+  # Dernière sauvegarde réussie (métrique poussée par le service de sauvegarde)
+  pushgateway:
+    image: prom/pushgateway:v1.11.1
+    networks: [internal]
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATA_SOURCE_URI: postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: postgres
+      DATA_SOURCE_PASS_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    networks: [internal]
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      # Format attendu par l'exportateur : {"redis://hôte:port": "mot de passe"}
+      REDIS_PASSWORD_FILE: /run/secrets/redis_exporter_passwords
+    secrets: [redis_exporter_passwords]
+    networks: [internal]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.5.1
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ../observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - lokidata:/loki
+    networks: [internal]
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.8.1
+    command: ['-config.file=/etc/tempo/tempo.yml']
+    volumes:
+      - ../observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempodata:/var/tempo
+    networks: [internal]
+    restart: unless-stopped
+
+  # Collecte des journaux des conteneurs (JSON pino) vers Loki
+  alloy:
+    image: grafana/alloy:v1.10.0
+    command: ['run', '/etc/alloy/config.alloy', '--storage.path=/var/lib/alloy']
+    volumes:
+      - ../observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloydata:/var/lib/alloy
+    networks: [internal]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_DEFAULT_LOCALE: fr-FR
+    secrets: [grafana_admin_password]
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports: ['127.0.0.1:3001:3000']
+    networks: [internal]
+    restart: unless-stopped
+
+  # Boîte de réception locale : e-mails de l'application et alertes d'exploitation
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ['127.0.0.1:8025:8025']
+    networks: [internal]
+    restart: unless-stopped
+
+secrets:
+  postgres_password: { file: ../secrets/postgres_password }
+  ghr_owner_password: { file: ../secrets/ghr_owner_password }
+  ghr_app_password: { file: ../secrets/ghr_app_password }
+  ghr_worker_password: { file: ../secrets/ghr_worker_password }
+  ghr_platform_password: { file: ../secrets/ghr_platform_password }
+  ghr_backup_password: { file: ../secrets/ghr_backup_password }
+  database_url: { file: ../secrets/database_url }
+  worker_database_url: { file: ../secrets/worker_database_url }
+  database_migration_url: { file: ../secrets/database_migration_url }
+  platform_database_url: { file: ../secrets/platform_database_url }
+  backup_database_url: { file: ../secrets/backup_database_url }
+  auth_jwt_private_key: { file: ../secrets/auth_jwt_private_key }
+  platform_encryption_key: { file: ../secrets/platform_encryption_key }
+  s3_access_key: { file: ../secrets/s3_access_key }
+  s3_secret_key: { file: ../secrets/s3_secret_key }
+  redis_password: { file: ../secrets/redis_password }
+  redis_url: { file: ../secrets/redis_url }
+  redis_exporter_passwords: { file: ../secrets/redis_exporter_passwords }
+  grafana_admin_password: { file: ../secrets/grafana_admin_password }
+  backup_encryption_key: { file: ../secrets/backup_encryption_key }
 
 networks:
   internal: {}
@@ -144,3 +368,9 @@ volumes:
   caddy_data: {}
   miniodata: {}
   clamavdata: {}
+  backups: {}
+  promdata: {}
+  lokidata: {}
+  tempodata: {}
+  alloydata: {}
+  grafanadata: {}

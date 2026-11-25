@@ -5,6 +5,8 @@ import {
   payrollPeriodSchema,
   payrollResultDetailSchema,
   payrollResultSchema,
+  payrollOvertimeImportSchema,
+  payrollOvertimeSchema,
   payrollRunSchema,
   setPayrollVariablesSchema,
 } from '@ghr/contracts';
@@ -20,6 +22,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { RecentAuth, RequiresModule, TenantAccess } from '../../core/auth/access.decorators.js';
 import { openApiSchema } from '../../core/openapi/zod-openapi.js';
+import { PayrollOvertimeService } from './payroll-overtime.service.js';
 import { PayrollPeriodsService } from './payroll-periods.service.js';
 import { sendPdf } from './payslips.controller.js';
 
@@ -34,7 +37,10 @@ const uuid = { schema: z.uuid() };
 @RequiresModule('payroll')
 @Controller({ path: 'payroll/periods' })
 export class PayrollPeriodsController {
-  constructor(private readonly periods: PayrollPeriodsService) {}
+  constructor(
+    private readonly periods: PayrollPeriodsService,
+    private readonly overtime: PayrollOvertimeService,
+  ) {}
 
   @Get()
   @TenantAccess()
@@ -144,5 +150,26 @@ export class PayrollPeriodsController {
     @Body({ schema: closePayrollPeriodSchema }) body: z.infer<typeof closePayrollPeriodSchema>,
   ) {
     return this.periods.close(id, body.runId);
+  }
+
+  @Get(':id/overtime')
+  @TenantAccess('payroll.period:manage')
+  @ApiOperation({
+    summary: 'Heures supplémentaires validées en paiement rattachées au mois (ADR-074)',
+  })
+  @ApiOkResponse({ schema: openApiSchema(payrollOvertimeSchema) })
+  overtimeSummary(@Param('id', uuid) id: string) {
+    return this.overtime.summary(id);
+  }
+
+  @Post(':id/overtime')
+  @HttpCode(200)
+  @TenantAccess('payroll.period:manage')
+  @ApiOperation({
+    summary: 'Envoyer les heures supplémentaires validées dans les variables de la période',
+  })
+  @ApiOkResponse({ schema: openApiSchema(payrollOvertimeImportSchema) })
+  transferOvertime(@Param('id', uuid) id: string) {
+    return this.overtime.transfer(id);
   }
 }

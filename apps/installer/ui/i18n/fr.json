@@ -1,0 +1,365 @@
+{
+  "title": "GLOBAL HR PLATFORM — Installation",
+  "subtitle": "Assistant d'installation et d'exploitation · {version}",
+  "targets": {
+    "prod": "Serveur de production",
+    "local": "Poste Windows",
+    "dev": "Poste de développeur"
+  },
+  "login": {
+    "title": "Accès à l'assistant",
+    "lead": "Saisissez le code affiché dans le terminal où l'assistant a été lancé. Il ne sert qu'une fois.",
+    "code": "Code d'accès",
+    "help": "Code perdu ou bloqué après 5 essais : appuyez sur Entrée dans le terminal pour en obtenir un nouveau.",
+    "submit": "Ouvrir l'assistant"
+  },
+  "wizard": {
+    "steps": "Étapes de l'installation",
+    "checks": {
+      "title": "Vérifications",
+      "hint": "Docker, mémoire, réseau",
+      "lead_prod": "L'assistant vérifie que ce serveur peut héberger la plateforme.",
+      "lead_local": "L'assistant vérifie que ce poste peut faire tourner la plateforme.",
+      "running": "Vérification en cours…",
+      "dnsLater": "Le certificat HTTPS est demandé à Let's Encrypt dès le démarrage : le domaine doit déjà pointer vers ce serveur et les ports 80 et 443 être ouverts.",
+      "blocking": "Corrigez les points en erreur, puis relancez les vérifications."
+    },
+    "config": {
+      "title": "Configuration",
+      "hint": "Site, e-mails, sauvegardes",
+      "lead_prod": "Ces réglages restent modifiables après l'installation, depuis l'onglet Paramètres.",
+      "lead_local": "Les valeurs proposées conviennent à un poste ; seule l'adresse de l'administrateur est à saisir.",
+      "site": "Site",
+      "mail": "E-mails",
+      "backups": "Sauvegardes",
+      "images": "Images de l'application",
+      "recovery": "Reprendre une installation perdue (kit de récupération)",
+      "recoveryLoaded": "Clés de l'ancienne installation chargées depuis {name}."
+    },
+    "admin": {
+      "title": "Compte SuperAdmin",
+      "hint": "Premier accès à la plateforme",
+      "lead": "Ce compte administre la plateforme (sociétés clientes, abonnements, support). Un mot de passe temporaire est généré ; il sera affiché une seule fois."
+    },
+    "review": {
+      "title": "Récapitulatif",
+      "hint": "Vérifiez avant d'installer",
+      "lead": "Les secrets (mots de passe des bases, clés de chiffrement) sont générés pour cette installation et ne sont jamais affichés."
+    },
+    "install": { "title": "Installation", "hint": "Suivi en direct" }
+  },
+  "fields": {
+    "domain": "Adresse du site",
+    "adminEmail": "E-mail de l'administrateur technique",
+    "acmeEmail": "E-mail pour Let's Encrypt",
+    "smtpHost": "Serveur SMTP",
+    "smtpPort": "Port",
+    "smtpUser": "Utilisateur",
+    "smtpPassword": "Mot de passe",
+    "smtpPasswordKeep": "Mot de passe (vide : inchangé)",
+    "smtpFrom": "Adresse d'expédition",
+    "smtpSecure": "TLS dès la connexion (port 465)",
+    "backupIntervalHours": "Fréquence (heures)",
+    "backupRetentionDays": "Conservation (jours)",
+    "registry": "Registre",
+    "version": "Version",
+    "registryUser": "Utilisateur du registre",
+    "registryToken": "Jeton de lecture",
+    "saEmail": "E-mail du SuperAdmin",
+    "saName": "Nom complet",
+    "recoveryKit": "Fichier du kit de récupération",
+    "body": "requête",
+    "smtp": "SMTP",
+    "superAdminEmail": "E-mail du SuperAdmin",
+    "superAdminName": "Nom du SuperAdmin",
+    "confirm": "confirmation",
+    "backup": "sauvegarde",
+    "email": "e-mail",
+    "name": "nom",
+    "step": "étape",
+    "tool": "outil"
+  },
+  "help": {
+    "domainProd": "Nom de domaine public, par exemple rh.votre-societe.ma, déjà dirigé vers ce serveur.",
+    "domainLocal": "hr.localhost fonctionne sans configuration sur ce poste.",
+    "adminEmail": "Reçoit les alertes d'exploitation (service arrêté, sauvegarde en échec, disque plein).",
+    "acmeEmail": "Prévenue par Let's Encrypt en cas de problème de certificat. Par défaut : l'e-mail de l'administrateur.",
+    "smtp": "Serveur d'envoi de votre organisation, pour les e-mails de la plateforme et les alertes. Facultatif : sans lui, aucun e-mail n'est envoyé.",
+    "mailLocal": "Sur un poste, tous les e-mails sont reçus par la boîte de test Mailpit (https://mail.hr.localhost) : rien ne sort de la machine.",
+    "images": "Fournies avec votre licence. Ne modifiez ces champs que sur indication du support.",
+    "registryToken": "Jeton en lecture seule fourni avec la licence. Conservé sur cette machine uniquement.",
+    "recoveryKit": "Uniquement pour réinstaller après la perte d'une machine : les clés de l'ancienne installation permettent de restaurer ses sauvegardes et de relire ses données chiffrées. Le fichier est lu dans le navigateur ; seules les deux clés sont transmises."
+  },
+  "status": { "ok": "Conforme", "warning": "Avertissement", "error": "Erreur" },
+  "checks": {
+    "DOCKER": {
+      "label": "Docker",
+      "ok": "Moteur {version} joignable.",
+      "error": "Docker est introuvable ou arrêté. Démarrez Docker, puis relancez."
+    },
+    "COMPOSE": {
+      "label": "Docker Compose",
+      "ok": "Version {version}.",
+      "error": "Le module Docker Compose v2 est requis."
+    },
+    "MEMORY": {
+      "label": "Mémoire de Docker : {gib} Go",
+      "ok": "Suffisante (recommandé : {recommended} Go).",
+      "warning": "La plateforme démarre mais sera lente sous charge. Recommandé : {recommended} Go.",
+      "error": "Insuffisante : au moins 4 Go sont nécessaires."
+    },
+    "CPUS": {
+      "label": "Processeurs : {cpus}",
+      "ok": "Suffisant.",
+      "warning": "2 processeurs au moins sont recommandés."
+    },
+    "DISK": {
+      "label": "Espace disque de Docker",
+      "ok": "Accessible. Prévoyez 20 Go libres au minimum.",
+      "warning": "Impossible de lire l'espace disque de Docker."
+    },
+    "PORT": {
+      "label": "Port {port}",
+      "ok": "Libre.",
+      "error": "Déjà utilisé par un autre programme : libérez-le avant d'installer."
+    },
+    "DNS": {
+      "label": "Domaine {domain}",
+      "ok": "Pointe vers ce serveur ({resolved}).",
+      "warning": "Pointe vers {resolved}, alors que ce serveur sort par {server}. Vérifiez l'enregistrement DNS.",
+      "error": "Le domaine ne résout vers aucune adresse : créez l'enregistrement DNS A."
+    },
+    "HOST_MEMORY": {
+      "label": "Mémoire libre : {freeGiB} Go sur {totalGiB} Go",
+      "ok": "Suffisante.",
+      "warning": "Peu de mémoire libre : fermez des applications avant d'installer."
+    }
+  },
+  "actions": {
+    "recheck": "Relancer les vérifications",
+    "next": "Continuer",
+    "back": "Retour",
+    "install": "Installer",
+    "copy": "Copier",
+    "copied": "Copié",
+    "noted": "J'ai noté le mot de passe",
+    "diagnostic": "Télécharger le rapport de diagnostic",
+    "finish": "Terminer et fermer l'assistant",
+    "finishConfirm": "Fermer l'assistant ? La plateforme continue de fonctionner ; relancez l'assistant pour l'exploiter."
+  },
+  "review": {
+    "mailpit": "Boîte de test Mailpit (local)",
+    "noMail": "Aucun (à configurer plus tard)",
+    "backups": "Toutes les {h} h, conservées {d} jours, chiffrées et testées",
+    "localImages": "Images construites sur cette machine",
+    "recovery": "Clés reprises du kit de récupération"
+  },
+  "result": {
+    "superadmin": "Compte SuperAdmin : {email}",
+    "passwordOnce": "Mot de passe temporaire, affiché une seule fois. Notez-le maintenant : il ne pourra plus être consulté.",
+    "mfa": "À la première connexion, le mot de passe doit être changé et la double authentification (application TOTP) activée."
+  },
+  "install": {
+    "title": "Installation en cours",
+    "done": "Installation terminée",
+    "failed": "L'installation n'a pas abouti",
+    "lead": "Vous pouvez laisser cette page ouverte : le téléchargement des images prend plusieurs minutes la première fois.",
+    "failedLead": "Le journal ci-dessous indique l'étape en cause. Corrigez la configuration puis relancez, ou téléchargez le rapport de diagnostic pour le support.",
+    "s1": "Configuration et secrets",
+    "s2": "Connexion au registre",
+    "s3": "Téléchargement des images",
+    "s4": "Démarrage de la pile",
+    "s5": "Migrations et santé",
+    "s6": "Compte SuperAdmin",
+    "open": "Ouvrir la plateforme",
+    "console": "Aller à la console"
+  },
+  "log": {
+    "title": "Journal de l'opération",
+    "running": "en cours",
+    "success": "terminée",
+    "failure": "en échec"
+  },
+  "jobs": {
+    "install": "Installation",
+    "update": "Mise à jour",
+    "rollback": "Retour arrière",
+    "backup": "Sauvegarde",
+    "restore": "Restauration",
+    "superadmin": "Compte SuperAdmin",
+    "reconfigure": "Paramètres",
+    "uninstall": "Désinstallation",
+    "recovery-kit": "Kit de récupération remis",
+    "dev": "Poste de développeur"
+  },
+  "state": {
+    "running": "En marche",
+    "healthy": "Sain",
+    "unhealthy": "En défaut",
+    "starting": "Démarrage",
+    "exited": "Arrêté",
+    "created": "Créé",
+    "restarting": "Redémarrage",
+    "done": "Terminé"
+  },
+  "units": { "kb": "{n} Ko", "mb": "{n} Mo", "gb": "{n} Go" },
+  "console": {
+    "menu": "Exploitation",
+    "loading": "Chargement…",
+    "services": "Services",
+    "service": "Service",
+    "state": "État",
+    "links": "Accès",
+    "site": "Plateforme",
+    "tunnel": "Réservé au serveur : tunnel SSH vers le port {port}",
+    "mailbox": "Boîte de test",
+    "superadmin": "SuperAdmin",
+    "history": "Historique",
+    "tabs": {
+      "status": "État",
+      "update": "Mise à jour",
+      "backups": "Sauvegardes",
+      "accounts": "Comptes SuperAdmin",
+      "settings": "Paramètres",
+      "diagnostic": "Diagnostic",
+      "uninstall": "Désinstaller"
+    },
+    "status": {
+      "title": "État de la plateforme",
+      "lead": "Version {version}, installée le {date}."
+    },
+    "localCa": {
+      "title": "Certificat du poste",
+      "lead": "Le site local utilise un certificat de la plateforme. Pour que le navigateur l'accepte sans avertissement, téléchargez le certificat racine puis exécutez dans PowerShell, depuis le dossier de téléchargement :",
+      "download": "Télécharger le certificat racine"
+    },
+    "recovery": {
+      "title": "Kit de récupération",
+      "lead": "Clés de chiffrement des données et des sauvegardes. Sans elles, une sauvegarde est illisible si cette machine est perdue : conservez ce fichier hors de la machine, dans un coffre-fort.",
+      "confirm": "Ce fichier contient des clés qui donnent accès aux données. Le télécharger maintenant ?",
+      "download": "Télécharger le kit"
+    },
+    "update": {
+      "title": "Mise à jour",
+      "lead": "Une sauvegarde vérifiée est faite avant la mise à jour. En cas d'échec, la version précédente et ses données sont rétablies automatiquement.",
+      "current": "Version installée",
+      "offered": "Version de cet assistant",
+      "target": "Version cible",
+      "run": "Mettre à jour"
+    },
+    "backups": {
+      "title": "Sauvegardes",
+      "lead": "Sauvegarde automatique toutes les {h} h, conservée {d} jours. Chaque sauvegarde est chiffrée et rechargée dans une base de contrôle.",
+      "now": "Sauvegarder maintenant",
+      "available": "Sauvegardes disponibles",
+      "date": "Date",
+      "size": "Taille",
+      "restore": "Restaurer",
+      "confirm": "La restauration remplace TOUTES les données actuelles par celles de la sauvegarde. Pour confirmer, saisissez son nom :\n{name}",
+      "none": "Aucune sauvegarde pour l'instant."
+    },
+    "accounts": {
+      "title": "Comptes SuperAdmin",
+      "lead": "Chaque compte reçoit un mot de passe temporaire, affiché une seule fois, et doit activer la double authentification.",
+      "create": "Nouveau compte",
+      "createRun": "Créer le compte",
+      "reset": "Mot de passe perdu",
+      "resetLead": "Génère un nouveau mot de passe temporaire, déverrouille le compte et ferme ses sessions.",
+      "resetRun": "Réinitialiser le mot de passe"
+    },
+    "settings": {
+      "title": "Paramètres",
+      "lead": "Les services concernés redémarrent pour appliquer les changements (une à deux minutes).",
+      "apply": "Appliquer"
+    },
+    "diagnostic": {
+      "title": "Diagnostic",
+      "lead": "Rapport à transmettre au support : versions, état des services, vérifications, historique et journaux des services en défaut. Il ne contient aucun secret ni aucune donnée des collaborateurs."
+    },
+    "uninstall": {
+      "title": "Désinstaller",
+      "lead": "Arrête et supprime les conteneurs de la plateforme.",
+      "keep": "Conserver les données, les sauvegardes et les secrets (réinstallation possible)",
+      "warning": "Sans conservation, la base de données, les fichiers et les sauvegardes sont détruits définitivement. Téléchargez d'abord le kit de récupération et une sauvegarde si nécessaire.",
+      "confirm": "Pour confirmer, saisissez ghr",
+      "run": "Désinstaller"
+    }
+  },
+  "finished": {
+    "title": "Assistant fermé",
+    "lead": "La plateforme continue de fonctionner. Pour une mise à jour ou une sauvegarde, relancez l'assistant depuis le terminal."
+  },
+  "dev": {
+    "title": "Poste de développeur",
+    "lead": "Chaque étape vérifie d'abord l'existant : une configuration déjà en place (.env, coffre, base) n'est jamais remplacée.",
+    "done": "Fait",
+    "todo": "À faire",
+    "run": "Lancer",
+    "rerun": "Relancer",
+    "installGit": "Installer Git (winget)",
+    "installDocker": "Installer Docker Desktop (winget)",
+    "localDatabase": "Utiliser un PostgreSQL dans Docker (port 5433)",
+    "localDatabaseHelp": "Pour un poste sans PostgreSQL. Les rôles et les bases ghr_dev, ghr_test et ghr_shadow sont créés automatiquement.",
+    "tools": { "title": "Outils", "lead": "Git, Node.js 24, pnpm 12 et Docker." },
+    "packages": {
+      "title": "Dépendances",
+      "lead": "pnpm install, puis construction du coffre de secrets."
+    },
+    "env": {
+      "title": "Configuration et secrets",
+      "lead": "Crée le .env à partir de .env.example si absent, génère les clés et range les secrets dans le coffre chiffré."
+    },
+    "deps": {
+      "title": "Services locaux",
+      "lead": "MinIO, ClamAV, Redis et Mailpit dans Docker, branchés sur l'application."
+    },
+    "database": {
+      "title": "Base de données",
+      "lead": "Migrations et référentiels (pnpm db:sync)."
+    },
+    "hooks": { "title": "Crochets Git", "lead": "Contrôle des secrets avant chaque commit." },
+    "verify": {
+      "title": "Vérification",
+      "lead": "Contrôle des types et recherche de secrets. Ensuite : pnpm dev."
+    }
+  },
+  "errors": {
+    "INVALID": "Valeur invalide : {field}.",
+    "ERROR": "Erreur inattendue ({code}). Téléchargez le rapport de diagnostic.",
+    "domain": "Saisissez un nom de domaine valide, par exemple rh.votre-societe.ma.",
+    "email": "Saisissez une adresse e-mail valide.",
+    "required": "Champ obligatoire.",
+    "recoveryKit": "Ce fichier n'est pas un kit de récupération de la plateforme.",
+    "RECOVERY_KIT_CONFLICT": "Cette machine conserve déjà les clés d'une installation, différentes de celles du kit.",
+    "BAD_CODE": "Code incorrect ou déjà utilisé. Après 5 essais, un nouveau code s'affiche dans le terminal.",
+    "UNAUTHENTICATED": "Session expirée : saisissez un nouveau code (Entrée dans le terminal).",
+    "CSRF": "Requête refusée.",
+    "ORIGIN": "Requête refusée : origine inconnue.",
+    "ALREADY_INSTALLED": "La plateforme est déjà installée sur cette machine.",
+    "NOT_INSTALLED": "La plateforme n'est pas installée.",
+    "REGISTRY_LOGIN": "Connexion au registre refusée : vérifiez l'utilisateur et le jeton de lecture.",
+    "PULL": "Téléchargement des images impossible : vérifiez la connexion Internet, la version et le jeton.",
+    "UP": "Docker n'a pas pu démarrer la pile (port occupé ?). Le journal précise la cause.",
+    "SERVICE_FAILED": "Un service ne démarre pas. Ses dernières lignes de journal sont affichées.",
+    "TIMEOUT": "Les services ne sont pas prêts dans le délai prévu.",
+    "CONFIG": "La configuration générée est invalide.",
+    "SUPERADMIN": "Le compte SuperAdmin n'a pas pu être créé.",
+    "SUPERADMIN_EXISTS": "Ce compte existe déjà : utilisez « Mot de passe perdu ».",
+    "INVALID_EMAIL": "Adresse e-mail invalide.",
+    "BACKUP": "La sauvegarde ou son test de restauration a échoué.",
+    "INVALID_BACKUP": "Nom de sauvegarde invalide.",
+    "UNKNOWN_BACKUP": "Sauvegarde introuvable.",
+    "STOP": "Arrêt de l'application impossible.",
+    "RESTORE": "La restauration a échoué ; l'application a été redémarrée.",
+    "INVALID_VERSION": "Version invalide (format attendu : 1.2.3).",
+    "UPDATE_ROLLED_BACK": "La mise à jour a échoué : la version précédente et ses données ont été rétablies.",
+    "DOWN": "Arrêt de la pile impossible.",
+    "JOB_RUNNING": "Une opération est déjà en cours.",
+    "WRONG_MODE": "Action indisponible pour cette cible.",
+    "TOOLS_MISSING": "Des outils manquent ou sont trop anciens.",
+    "TOOL_INSTALL": "L'installation de l'outil a échoué (winget).",
+    "INTERNAL": "Erreur interne de l'assistant.",
+    "NOT_FOUND": "Introuvable.",
+    "GONE": "Résultat déjà remis."
+  }
+}

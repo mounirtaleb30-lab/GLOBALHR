@@ -2,6 +2,8 @@ import {
   FILE_NAME_HEADER,
   IMPORT_MAX_FILE_MB,
   createImportQuerySchema,
+  importColumnSchema,
+  importColumnsQuerySchema,
   importJobSchema,
   importRowSchema,
   importRowsQuerySchema,
@@ -39,20 +41,25 @@ import { ErrorCode } from '@ghr/contracts';
 import { EmployeeModule } from '../employee/index.js';
 import { LeaveModule } from '../leave/index.js';
 import { OrganizationModule } from '../organization/index.js';
+import { PayrollModule } from '../payroll/index.js';
+import { TrainingModule } from '../training/index.js';
 import { ImportRunner } from './import-runner.js';
 import { ImportsService } from './imports.service.js';
 
 const uuid = { schema: z.uuid() };
 const job = { schema: openApiSchema(importJobSchema) };
 
-/** Imports de masse CSV / Excel (T5-05, ADR-056) */
+/**
+ * Imports de masse CSV / Excel (T5-05, ADR-056 ; ADR-079). Le droit dépend du TYPE d'import
+ * (`employee.import:manage` ou `training.import:manage`) : contrôlé par le service.
+ */
 @ApiTags('imports')
 @Controller({ path: 'imports' })
 export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
 
   @Post()
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOperation({
     summary:
       'Dépose un fichier CSV ou XLSX (corps binaire, nom dans X-File-Name) ; la simulation démarre aussitôt',
@@ -78,22 +85,34 @@ export class ImportsController {
     );
   }
 
+  @Get('columns')
+  @TenantAccess()
+  @ApiOperation({
+    summary: 'Colonnes du modèle d’un type d’import (avec les colonnes propres au client)',
+  })
+  @ApiOkResponse({ schema: openApiSchema(z.array(importColumnSchema)) })
+  columns(
+    @Query({ schema: importColumnsQuerySchema }) query: z.infer<typeof importColumnsQuerySchema>,
+  ) {
+    return this.imports.columns(query.kind);
+  }
+
   @Get()
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOkResponse({ schema: openApiSchema(pageOf(importJobSchema)) })
   list(@Query({ schema: pageQuerySchema }) query: z.infer<typeof pageQuerySchema>) {
     return this.imports.list(query);
   }
 
   @Get(':id')
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOkResponse(job)
   get(@Param('id', uuid) id: string) {
     return this.imports.get(id);
   }
 
   @Get(':id/rows')
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOperation({ summary: 'Lignes et anomalies (libellé d’identification, sans les valeurs)' })
   @ApiOkResponse({ schema: openApiSchema(pageOf(importRowSchema)) })
   rows(
@@ -104,7 +123,7 @@ export class ImportsController {
   }
 
   @Get(':id/report')
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOperation({ summary: 'Rapport d’anomalies (CSV)' })
   @ApiProduces('text/csv')
   async report(@Param('id', uuid) id: string, @Res({ passthrough: true }) res: Response) {
@@ -121,7 +140,7 @@ export class ImportsController {
 
   @Post(':id/run')
   @HttpCode(200)
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOperation({ summary: 'Exécute les lignes valides de l’import simulé' })
   @ApiOkResponse(job)
   run(@Param('id', uuid) id: string) {
@@ -130,7 +149,7 @@ export class ImportsController {
 
   @Post(':id/retry')
   @HttpCode(200)
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOperation({ summary: 'Relance les lignes en échec (après correction des références)' })
   @ApiOkResponse(job)
   retry(@Param('id', uuid) id: string) {
@@ -139,7 +158,7 @@ export class ImportsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  @TenantAccess('employee.import:manage')
+  @TenantAccess()
   @ApiOkResponse(job)
   cancel(@Param('id', uuid) id: string) {
     return this.imports.cancel(id);
@@ -147,9 +166,8 @@ export class ImportsController {
 }
 
 @Module({
-  imports: [EmployeeModule, OrganizationModule, LeaveModule],
+  imports: [EmployeeModule, OrganizationModule, LeaveModule, PayrollModule, TrainingModule],
   controllers: [ImportsController],
   providers: [ImportsService, ImportRunner],
 })
 export class ImportsModule {}
-export { normalizeHeader, readTable } from './import-file.js';

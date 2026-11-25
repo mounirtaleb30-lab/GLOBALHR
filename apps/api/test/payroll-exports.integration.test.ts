@@ -255,6 +255,8 @@ describe('Exports de paie : modèles, contrôle, production (période clôturée
       'SEPA_PAIN_001',
       'CNSS_MA_BDS',
       'ACCOUNTING_MA_JOURNAL',
+      'IR_MA_MONTHLY_STATEMENT',
+      'IR_MA_9421',
     ]);
     const install = (
       libraryCode: string,

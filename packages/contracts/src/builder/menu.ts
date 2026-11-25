@@ -22,8 +22,26 @@ export interface SystemPage {
 export const SYSTEM_PAGES = {
   home: { href: '/app', permissions: [], pinned: 'start' },
   tasks: { href: '/app/tasks', permissions: [] },
+  /** Tableau de bord RH (ADR-077) : sections selon les permissions des modules */
+  analytics: {
+    href: '/app/analytics',
+    permissions: ['analytics.dashboard:read'],
+    group: 'hr',
+  },
+  /** Rapports personnalisés (ADR-078) */
+  reports: {
+    href: '/app/reports',
+    permissions: ['report.shared:read', 'report.definition:manage'],
+    group: 'hr',
+  },
   employees: { href: '/app/employees', permissions: ['employee.record:read'], group: 'hr' },
-  imports: { href: '/app/imports', permissions: ['employee.import:manage'], group: 'hr' },
+  imports: {
+    href: '/app/imports',
+    permissions: ['employee.import:manage', 'training.import:manage'],
+    group: 'hr',
+  },
+  /** Attestations (ADR-076) : chacun obtient ou demande les siennes */
+  attestations: { href: '/app/attestations', permissions: [], group: 'hr' },
   leave: {
     href: '/app/leave',
     permissions: ['leave.request:create', 'leave.request:read', 'leave.settings:manage'],
@@ -32,7 +50,12 @@ export const SYSTEM_PAGES = {
   },
   payroll: {
     href: '/app/payroll',
-    permissions: ['payroll.rules:read', 'payroll.simulation:run', 'payroll.period:manage'],
+    permissions: [
+      'payroll.rules:read',
+      'payroll.simulation:run',
+      'payroll.period:manage',
+      'payroll.declaration:manage',
+    ],
     module: 'payroll',
     group: 'hr',
   },

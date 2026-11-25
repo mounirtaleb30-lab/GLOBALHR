@@ -543,6 +543,129 @@ export class TrainingSessionsService {
     return this.get(id);
   }
 
+  /**
+   * Reprise d'une formation passée (import, ADR-079) : la session importée de la formation,
+   * de la société et des dates est créée CLÔTURÉE au premier participant, les suivants y sont
+   * ajoutés (autorisé par la base pour une session importée seulement). Présence, heures,
+   * résultat et compétences acquises (sauf échec) ; ni demande, ni évaluation, ni notification.
+   */
+  async recordHistory(input: {
+    companyId: string;
+    employmentId: string;
+    courseId: string;
+    startDate: string;
+    endDate: string;
+    hoursAttended: number | null;
+    result: 'PASSED' | 'FAILED' | null;
+    sessionCost: number | null;
+    trainerName: string | null;
+    location: string | null;
+  }): Promise<string> {
+    const actor = currentTenantActor();
+    return this.db.run(async (tx) => {
+      const company = await tx.company.findUnique({ where: { id: input.companyId } });
+      if (!company || !companyAllowed(MANAGE, company)) throw new ResourceNotFoundError();
+      if (input.endDate < input.startDate) {
+        throw trainingViolation('INVALID_DATES', 'The end date precedes the start date.', 400);
+      }
+      if (toDay(input.endDate) > utcToday()) {
+        throw trainingViolation('INVALID_DATES', 'A past training must be over.', 400);
+      }
+      const employment = await tx.employment.findUnique({
+        where: { id: input.employmentId },
+        select: { id: true, companyId: true, employeeId: true, hireDate: true },
+      });
+      if (!employment) throw new ResourceNotFoundError();
+      if (employment.companyId !== company.id) {
+        throw trainingViolation('COMPANY_MISMATCH', 'The employee belongs to another company.');
+      }
+      if (toDay(input.endDate) < employment.hireDate) {
+        throw trainingViolation('EMPLOYMENT_INACTIVE', 'The training ends before the hire date.');
+      }
+      const course = await tx.trainingCourse.findUnique({
+        where: { id: input.courseId },
+        include: { skills: true },
+      });
+      if (!course) throw new ResourceNotFoundError();
+      // Session importée commune aux participants (verrou : deux lignes, une seule session)
+      const lockKey = `training-history:${course.id}:${company.id}:${input.startDate}:${input.endDate}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      let session = await tx.trainingSession.findFirst({
+        where: {
+          courseId: course.id,
+          companyId: company.id,
+          startDate: toDay(input.startDate),
+          endDate: toDay(input.endDate),
+          imported: true,
+        },
+      });
+      if (!session) {
+        const base = `HIST-${course.code}-${input.startDate.replace(/-/g, '')}`;
+        const taken = await tx.trainingSession.count({
+          where: { reference: { startsWith: base } },
+        });
+        session = await tx.trainingSession.create({
+          data: {
+            tenantId: actor.tenantId,
+            reference: taken ? `${base}-${taken + 1}` : base,
+            courseId: course.id,
+            companyId: company.id,
+            startDate: toDay(input.startDate),
+            endDate: toDay(input.endDate),
+            hours: course.durationHours,
+            location: input.location,
+            trainerName: input.trainerName,
+            cost: input.sessionCost ?? 0,
+            currencyCode: company.currencyCode,
+            status: 'COMPLETED',
+            imported: true,
+            completedAt: new Date(),
+            completedBy: actor.userId,
+            createdBy: actor.userId,
+            updatedBy: actor.userId,
+          },
+        });
+      }
+      const hours = input.hoursAttended ?? Number(session.hours);
+      if (hours <= 0 || hours > Number(session.hours)) {
+        throw trainingViolation('INVALID_DATES', 'Hours attended exceed the course duration.', 400);
+      }
+      const existing = await tx.trainingParticipant.findFirst({
+        where: { sessionId: session.id, employmentId: employment.id, status: { not: 'CANCELLED' } },
+        select: { id: true },
+      });
+      if (existing) {
+        throw trainingViolation('ALREADY_ENROLLED', 'This training is already recorded.', 409);
+      }
+      const participant = await tx.trainingParticipant.create({
+        data: {
+          tenantId: actor.tenantId,
+          sessionId: session.id,
+          employmentId: employment.id,
+          status: 'ATTENDED',
+          hoursAttended: hours,
+          result: input.result,
+          enrolledBy: actor.userId,
+        },
+      });
+      if (input.result !== 'FAILED' && course.skills.length) {
+        await this.skills.acquireFromTraining(tx, {
+          employeeId: employment.employeeId,
+          participantId: participant.id,
+          skills: course.skills,
+          assessedOn: toDay(input.endDate),
+        });
+      }
+      await audit(
+        tx,
+        'training.history_recorded',
+        { type: 'training_session', id: session.id },
+        { reference: session.reference, employmentId: employment.id },
+      );
+      return participant.id;
+    });
+  }
+
   private notifyEvaluation(
     tx: TenantTransaction,
     e: {

@@ -2,6 +2,11 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
 import type { TenantTransaction } from '@ghr/database';
 import { deriveKey } from './crypto.js';
 
+const wrap = (kek: Buffer, dek: Buffer, tenantId: string, version: number) => {
+  const box = seal(kek, dek, `dek:${tenantId}:${version}`);
+  return [b64(box.iv), b64(box.tag), b64(box.data)].join('.');
+};
+
 interface Aead {
   iv: Buffer;
   tag: Buffer;
@@ -39,21 +44,49 @@ const unb64 = (s: string) => Buffer.from(s, 'base64url');
  */
 export class TenantDataCipher {
   private readonly kek: Buffer;
+  /** KEK des clés maîtres PRÉCÉDENTES : déballage seul pendant une rotation (ADR-080) */
+  private readonly previousKeks: Buffer[];
   /** DEK déchiffrées en mémoire du processus (jamais journalisées) */
   private readonly keys = new Map<string, Buffer>();
 
-  constructor(masterKey: Buffer) {
+  constructor(masterKey: Buffer, previousMasterKeys: Buffer[] = []) {
     this.kek = deriveKey(masterKey, 'tenant-data-kek');
+    this.previousKeks = previousMasterKeys.map((k) => deriveKey(k, 'tenant-data-kek'));
   }
 
-  private unwrap(tenantId: string, version: number, wrapped: string): Buffer {
+  private unwrapWith(kek: Buffer, tenantId: string, version: number, wrapped: string): Buffer {
     const [iv, tag, data] = wrapped.split('.');
     if (!iv || !tag || !data) throw new Error('Malformed wrapped key');
     return open(
-      this.kek,
+      kek,
       { iv: unb64(iv), tag: unb64(tag), data: unb64(data) },
       `dek:${tenantId}:${version}`,
     );
+  }
+
+  private unwrap(tenantId: string, version: number, wrapped: string): Buffer {
+    const keks = [this.kek, ...this.previousKeks];
+    for (const [i, kek] of keks.entries()) {
+      try {
+        return this.unwrapWith(kek, tenantId, version, wrapped);
+      } catch (error) {
+        if (i === keks.length - 1) throw error;
+      }
+    }
+    throw new Error('Malformed wrapped key');
+  }
+
+  /**
+   * Rotation de la clé maître : clé de données re-scellée par la KEK COURANTE (la DEK, donc
+   * les données chiffrées, ne changent pas). `null` : déjà scellée par la clé courante.
+   */
+  rewrap(tenantId: string, version: number, wrapped: string): string | null {
+    try {
+      this.unwrapWith(this.kek, tenantId, version, wrapped);
+      return null;
+    } catch {
+      return wrap(this.kek, this.unwrap(tenantId, version, wrapped), tenantId, version);
+    }
   }
 
   private async key(tx: TenantTransaction, tenantId: string, version: number): Promise<Buffer> {

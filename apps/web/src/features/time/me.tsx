@@ -13,6 +13,7 @@ import { Field, Input, Textarea } from '@/components/ui/form-controls';
 import { useFormatDate, useLabel } from '@/features/shared/ui';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { formatMinutes, isoToday, shift, timeApi, timeKeys } from './api';
+import { MyOvertimeCard } from './overtime';
 import { AnomalyBadges, DayStatusBadge } from './shared';
 
 /** Libellé d'un jour planifié : poste, plage, repos, congé */
@@ -334,6 +335,7 @@ export function MePanel() {
       <MyWeekCard />
       <MyAttendanceCard />
       {today.data?.captureMode === 'TIMESHEET' && <TimesheetCard />}
+      <MyOvertimeCard />
     </div>
   );
 }

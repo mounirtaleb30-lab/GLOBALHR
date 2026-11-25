@@ -6,7 +6,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-get_env() { [[ -f "$ROOT/.env" ]] && grep -E "^\s*$1\s*=" "$ROOT/.env" | head -n1 | cut -d= -f2- | tr -d '[:space:]' || true; }
+# Valeur du .env, sinon du coffre local chiffré (ADR-080) ; jamais affichée
+get_env() { local v=""; [[ -f "$ROOT/.env" ]] && v=$(grep -E "^\s*$1\s*=" "$ROOT/.env" | head -n1 | cut -d= -f2- | tr -d '[:space:]'); if [[ -z "$v" && -f "$ROOT/.secrets/vault.json" ]]; then v=$(node "$ROOT/infra/scripts/secrets.mjs" get "$1" 2>/dev/null || true); fi; printf '%s' "$v"; }
 
 URL="${BACKUP_DATABASE_URL:-$(get_env BACKUP_DATABASE_URL)}"
 : "${URL:?BACKUP_DATABASE_URL non défini}"

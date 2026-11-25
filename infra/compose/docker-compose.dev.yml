@@ -1,0 +1,71 @@
+# =============================================================================
+# Dépendances du poste de développement (ADR-080) — `pnpm dev` reste lancé sur l'hôte.
+#
+#   pnpm dev:deps          (docker compose -f infra/compose/docker-compose.dev.yml up -d)
+#
+#   MinIO   http://127.0.0.1:9000 (API S3), console http://127.0.0.1:9001
+#   ClamAV  127.0.0.1:3310        (antivirus : ANTIVIRUS_MODE=clamav en développement, GHR-04)
+#   Redis   127.0.0.1:6379        (limites de débit partagées, comme en production)
+#   Mailpit http://127.0.0.1:8025 (e-mails de l'application : MAIL_TRANSPORT=smtp, port 1025)
+#
+# Ports publiés sur 127.0.0.1 seulement. Identifiants : coffre local (pnpm secrets) —
+# STORAGE_S3_ACCESS_KEY / STORAGE_S3_SECRET_KEY, REDIS_PASSWORD (pnpm dev:deps les fournit).
+# =============================================================================
+name: ghr-dev
+
+services:
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:e9cf6b99c226e9539ed0f14b6f00e37b07da153c7ba1f4f8709c807574b471ec
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_S3_ACCESS_KEY:?pnpm dev:deps}
+      MINIO_ROOT_PASSWORD: ${STORAGE_S3_SECRET_KEY:?pnpm dev:deps}
+    ports: ['127.0.0.1:9000:9000', '127.0.0.1:9001:9001']
+    volumes: [miniodata:/data]
+    restart: unless-stopped
+
+  clamav:
+    image: clamav/clamav:1.4
+    ports: ['127.0.0.1:3310:3310']
+    volumes: [clamavdata:/var/lib/clamav]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD:?pnpm dev:deps}', '--save', '']
+    ports: ['127.0.0.1:6379:6379']
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ['127.0.0.1:8025:8025', '127.0.0.1:1025:1025']
+    restart: unless-stopped
+
+  # PostgreSQL du poste (profil `db`, ADR-081) : `pnpm dev:deps --db` — pour un poste sans
+  # PostgreSQL installé. Port 5433 (5432 reste libre pour une installation existante).
+  # Rôles et bases (ghr_dev, ghr_test, ghr_shadow) créés à l'initialisation du volume.
+  postgres:
+    profiles: [db]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?pnpm dev:deps --db}
+      GHR_OWNER_PASSWORD: ${GHR_OWNER_PASSWORD:?pnpm dev:deps --db}
+      GHR_APP_PASSWORD: ${GHR_APP_PASSWORD:?pnpm dev:deps --db}
+      GHR_WORKER_PASSWORD: ${GHR_WORKER_PASSWORD:?pnpm dev:deps --db}
+      GHR_BACKUP_PASSWORD: ${GHR_BACKUP_PASSWORD:?pnpm dev:deps --db}
+      GHR_PLATFORM_PASSWORD: ${GHR_PLATFORM_PASSWORD:?pnpm dev:deps --db}
+    ports: ['127.0.0.1:${GHR_DEV_PG_PORT:-5433}:5432']
+    volumes:
+      - pgdevdata:/var/lib/postgresql
+      - ../postgres/setup-roles.sql:/docker-entrypoint-initdb.d/setup-roles.sql.inc:ro
+      - ../postgres/docker-init.sh:/docker-entrypoint-initdb.d/10-ghr-init.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d ghr_dev']
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  miniodata: {}
+  clamavdata: {}
+  pgdevdata: {}

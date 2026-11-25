@@ -133,10 +133,12 @@ model LeaveType {
   createdBy             String?            @map("created_by") @db.Uuid
   updatedBy             String?            @map("updated_by") @db.Uuid
 
-  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  documentType DocumentType?  @relation(fields: [tenantId, documentTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_types_document_type")
-  balances     LeaveBalance[]
-  requests     LeaveRequest[]
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  documentType     DocumentType?      @relation(fields: [tenantId, documentTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_types_document_type")
+  balances         LeaveBalance[]
+  requests         LeaveRequest[]
+  /// Type crédité en repos compensateur des heures supplémentaires (ADR-074)
+  overtimeSettings OvertimeSettings[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -194,10 +196,13 @@ model LeaveLedgerEntry {
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy      String?         @map("created_by") @db.Uuid
 
-  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  balance LeaveBalance  @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_balance")
-  request LeaveRequest? @relation(fields: [tenantId, leaveRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_request")
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  balance       LeaveBalance   @relation(fields: [tenantId, balanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_balance")
+  request       LeaveRequest?  @relation(fields: [tenantId, leaveRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_leave_ledger_request")
+  /// Repos compensateur d'heures supplémentaires (ADR-074)
+  overtimeWeeks OvertimeWeek[]
 
+  @@unique([tenantId, id])
   /// Une seule acquisition automatique par solde et par période (idempotence du calcul)
   @@unique([tenantId, balanceId, accrualPeriod], map: "ux_leave_ledger_accrual", where: raw("entry_type = 'ACCRUAL' AND accrual_period IS NOT NULL"))
   @@index([tenantId, balanceId])

@@ -1,0 +1,115 @@
+# Alertes d'exploitation (ADR-080) — chaque alerte renvoie à sa procédure (docs/runbooks)
+groups:
+  - name: disponibilite
+    rules:
+      - alert: ApiIndisponible
+        expr: up{job="api"} == 0 or absent(up{job="api"})
+        for: 2m
+        labels: { severity: critique }
+        annotations:
+          summary: "L'API ne répond plus aux sondes de métriques"
+          runbook: docs/runbooks/README.md#api-indisponible
+      - alert: WorkerIndisponible
+        expr: up{job="worker"} == 0 or absent(up{job="worker"})
+        for: 5m
+        labels: { severity: majeure }
+        annotations:
+          summary: "Le worker (relais d'événements, scellement de l'audit) est arrêté"
+          runbook: docs/runbooks/README.md#worker-indisponible
+      - alert: BaseIndisponible
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critique }
+        annotations:
+          summary: 'PostgreSQL ne répond plus'
+          runbook: docs/runbooks/README.md#base-indisponible
+      - alert: RedisIndisponible
+        expr: redis_up == 0
+        for: 2m
+        labels: { severity: majeure }
+        annotations:
+          summary: 'Redis indisponible : les limites de débit ne sont plus partagées (requêtes acceptées)'
+          runbook: docs/runbooks/README.md#redis-indisponible
+
+  - name: qualite-de-service
+    rules:
+      - alert: TauxErreursServeur
+        expr: |
+          sum(rate(http_server_request_duration_count{job="api",http_response_status_code=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_request_duration_count{job="api"}[5m])), 1e-9) > 0.05
+        for: 5m
+        labels: { severity: critique }
+        annotations:
+          summary: "Plus de 5 % des requêtes de l'API échouent (erreurs serveur)"
+          runbook: docs/runbooks/README.md#erreurs-serveur
+      - alert: LatenceElevee
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_bucket{job="api"}[5m]))) > 1
+        for: 10m
+        labels: { severity: majeure }
+        annotations:
+          summary: "Le 95e centile du temps de réponse de l'API dépasse 1 s"
+          runbook: docs/runbooks/README.md#latence-elevee
+      - alert: ConnexionsBaseSaturees
+        expr: |
+          sum(pg_stat_activity_count) / scalar(pg_settings_max_connections) > 0.8
+        for: 10m
+        labels: { severity: majeure }
+        annotations:
+          summary: 'Plus de 80 % des connexions PostgreSQL sont utilisées'
+          runbook: docs/runbooks/README.md#connexions-saturees
+
+  - name: securite
+    rules:
+      - alert: EchecsDeConnexion
+        expr: sum(increase(ghr_http_errors_total{code="INVALID_CREDENTIALS"}[5m])) > 30
+        for: 1m
+        labels: { severity: majeure }
+        annotations:
+          summary: 'Plus de 30 échecs de connexion en 5 minutes (attaque par mots de passe ?)'
+          runbook: docs/runbooks/README.md#echecs-de-connexion
+      - alert: LimitesDeDebitAtteintes
+        expr: sum(increase(ghr_http_errors_total{code="RATE_LIMITED"}[10m])) > 200
+        for: 5m
+        labels: { severity: mineure }
+        annotations:
+          summary: 'Nombreuses requêtes refusées par les limites de débit'
+          runbook: docs/runbooks/README.md#limites-de-debit
+      - alert: StockageLimitesIndisponible
+        expr: increase(ghr_rate_limit_store_errors_total[5m]) > 0
+        labels: { severity: majeure }
+        annotations:
+          summary: 'Le stockage partagé des limites de débit (Redis) échoue'
+          runbook: docs/runbooks/README.md#redis-indisponible
+
+  - name: traitements
+    rules:
+      - alert: FileEnRetard
+        expr: max by (queue) (ghr_queue_pending_jobs) > 20
+        for: 15m
+        labels: { severity: majeure }
+        annotations:
+          summary: 'Travaux en attente dans la file {{ $labels.queue }} depuis 15 minutes'
+          runbook: docs/runbooks/README.md#file-en-retard
+      - alert: TravauxEnEchec
+        expr: sum by (queue) (increase(ghr_queue_jobs_total{outcome="FAILED"}[30m])) > 0
+        labels: { severity: majeure }
+        annotations:
+          summary: 'Travaux en échec dans la file {{ $labels.queue }}'
+          runbook: docs/runbooks/README.md#travaux-en-echec
+
+  - name: sauvegardes
+    rules:
+      - alert: SauvegardeAbsente
+        expr: time() - ghr_backup_last_success_timestamp_seconds > 26 * 3600 or absent(ghr_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: critique }
+        annotations:
+          summary: 'Aucune sauvegarde réussie depuis plus de 26 heures'
+          runbook: docs/runbooks/README.md#sauvegarde-absente
+      - alert: RestaurationEchouee
+        expr: ghr_backup_restore_check_success == 0
+        labels: { severity: critique }
+        annotations:
+          summary: 'La dernière sauvegarde ne se restaure pas'
+          runbook: docs/runbooks/README.md#restauration-echouee

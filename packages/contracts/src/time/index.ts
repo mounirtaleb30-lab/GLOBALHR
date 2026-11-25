@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { labelsSchema } from '../i18n.js';
+import { HHMM, timePersonSchema, toMinutes } from './common.js';
+
+export * from './common.js';
 
 /**
  * Temps et présences (T5-18, ADR-071).
@@ -70,19 +73,20 @@ export const TIME_RULES = [
   'PULL_FAILED',
   'DAY_NOT_ANOMALY',
   'RANGE_TOO_LONG',
+  // Heures supplémentaires (6.19, ADR-074)
+  'WEEK_IN_PROGRESS',
+  'OVERTIME_NOT_PENDING',
+  'OVERTIME_LOCKED',
+  'OVERTIME_ADJUSTMENT',
+  'REST_TYPE_REQUIRED',
+  'REQUEST_NOT_PENDING',
+  'REQUEST_DATE',
 ] as const;
 export type TimeRule = (typeof TIME_RULES)[number];
 
 // ---------------------------------------------------------------------------
 // Heures (HH:MM) et calcul d'une journée (partagé navigateur / serveur, testé)
 // ---------------------------------------------------------------------------
-export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const toMinutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h! * 60 + m!;
-};
-export const fromMinutes = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 export interface PlannedSlot {
   kind: 'WORK' | 'REST';
@@ -197,14 +201,6 @@ const optionalText = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => (v ? v : null));
-const person = z.object({
-  employeeId: z.uuid(),
-  employmentId: z.uuid(),
-  displayName: z.string(),
-  employeeNumber: z.string(),
-  companyCode: z.string(),
-});
-export type TimePerson = z.infer<typeof person>;
 const ref = z.object({ id: z.uuid(), code: z.string(), labels: z.record(z.string(), z.string()) });
 
 const slotSchema = z
@@ -250,6 +246,8 @@ export const scheduleInputSchema = z.strictObject({
   /** Lundi … dimanche ; null = repos */
   days: z.array(slotSchema.nullable()).length(7),
   isActive: z.boolean().default(true),
+  /** Seuil hebdomadaire des heures supplémentaires propre à l’horaire (minutes ; null : celui du client) */
+  overtimeThresholdMinutes: z.number().int().min(60).max(4800).nullable().optional(),
 });
 export const updateScheduleSchema = z.strictObject({
   labels: labelsSchema.optional(),
@@ -257,6 +255,8 @@ export const updateScheduleSchema = z.strictObject({
   toleranceMinutes: z.number().int().min(0).max(120).optional(),
   days: z.array(slotSchema.nullable()).length(7).optional(),
   isActive: z.boolean().optional(),
+  /** Seuil hebdomadaire des heures supplémentaires propre à l’horaire (minutes ; null : celui du client) */
+  overtimeThresholdMinutes: z.number().int().min(60).max(4800).nullable().optional(),
 });
 export const scheduleSchema = z.object({
   id: z.uuid(),
@@ -268,6 +268,7 @@ export const scheduleSchema = z.object({
     z.object({ start: z.string(), end: z.string(), breakMinutes: z.number() }).nullable(),
   ),
   weeklyMinutes: z.number(),
+  overtimeThresholdMinutes: z.number().nullable(),
   isActive: z.boolean(),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
@@ -307,7 +308,7 @@ export const scheduleAssignmentInputSchema = z.strictObject({
 });
 export const scheduleAssignmentSchema = z.object({
   id: z.uuid(),
-  person,
+  person: timePersonSchema,
   schedule: ref,
   validFrom: day,
   validTo: day.nullable(),
@@ -357,7 +358,7 @@ export const planningSchema = z.object({
   to: day,
   people: z.array(
     z.object({
-      person,
+      person: timePersonSchema,
       schedule: ref.extend({ captureMode: z.enum(CAPTURE_MODES) }).nullable(),
       days: z.array(planningDaySchema),
       canEdit: z.boolean(),
@@ -396,7 +397,7 @@ export const cancelPunchSchema = z.strictObject({ reason: z.string().trim().min(
 
 export const attendanceDaySchema = z.object({
   date: day,
-  person,
+  person: timePersonSchema,
   planned: planningDaySchema,
   plannedMinutes: z.number(),
   workedMinutes: z.number(),
@@ -428,7 +429,7 @@ export const computeDaysSchema = z.strictObject({ from: day, to: day });
 
 /** Ma présence : pointages du jour, planning du jour, mode de saisie */
 export const myTodaySchema = z.object({
-  person: person.nullable(),
+  person: timePersonSchema.nullable(),
   date: day,
   planned: planningDaySchema.nullable(),
   captureMode: z.enum(CAPTURE_MODES).nullable(),
@@ -443,7 +444,7 @@ export type MyToday = z.infer<typeof myTodaySchema>;
 // ---------------------------------------------------------------------------
 export const timesheetSchema = z.object({
   id: z.uuid().nullable(),
-  person,
+  person: timePersonSchema,
   weekStart: day,
   /** Minutes déclarées par date */
   days: z.record(z.string(), z.number()),
@@ -674,9 +675,11 @@ export const badgeInputSchema = z.strictObject({
 });
 export const badgeSchema = z.object({
   id: z.uuid(),
-  person,
+  person: timePersonSchema,
   code: z.string(),
   isActive: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type Badge = z.infer<typeof badgeSchema>;
+
+export * from './overtime.js';

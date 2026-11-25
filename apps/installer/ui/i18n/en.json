@@ -1,0 +1,356 @@
+{
+  "title": "GLOBAL HR PLATFORM — Installation",
+  "subtitle": "Installation and operations assistant · {version}",
+  "targets": {
+    "prod": "Production server",
+    "local": "Windows workstation",
+    "dev": "Developer workstation"
+  },
+  "login": {
+    "title": "Open the assistant",
+    "lead": "Enter the code shown in the terminal where the assistant was started. It works only once.",
+    "code": "Access code",
+    "help": "Lost the code, or locked after 5 attempts? Press Enter in the terminal to get a new one.",
+    "submit": "Open the assistant"
+  },
+  "wizard": {
+    "steps": "Installation steps",
+    "checks": {
+      "title": "Checks",
+      "hint": "Docker, memory, network",
+      "lead_prod": "The assistant checks that this server can host the platform.",
+      "lead_local": "The assistant checks that this workstation can run the platform.",
+      "running": "Checking…",
+      "dnsLater": "The HTTPS certificate is requested from Let's Encrypt at startup: the domain must already point to this server, with ports 80 and 443 open.",
+      "blocking": "Fix the items in error, then run the checks again."
+    },
+    "config": {
+      "title": "Configuration",
+      "hint": "Site, e-mail, backups",
+      "lead_prod": "You can change these settings after installation, from the Settings tab.",
+      "lead_local": "The suggested values suit a workstation; only the administrator's address is needed.",
+      "site": "Site",
+      "mail": "E-mail",
+      "backups": "Backups",
+      "images": "Application images",
+      "recovery": "Restore a lost installation (recovery kit)",
+      "recoveryLoaded": "Keys of the previous installation loaded from {name}."
+    },
+    "admin": {
+      "title": "SuperAdmin account",
+      "hint": "First access to the platform",
+      "lead": "This account runs the platform (client companies, subscriptions, support). A temporary password is generated and shown only once."
+    },
+    "review": {
+      "title": "Summary",
+      "hint": "Check before installing",
+      "lead": "Secrets (database passwords, encryption keys) are generated for this installation and never displayed."
+    },
+    "install": { "title": "Installation", "hint": "Live progress" }
+  },
+  "fields": {
+    "domain": "Site address",
+    "adminEmail": "Technical administrator e-mail",
+    "acmeEmail": "E-mail for Let's Encrypt",
+    "smtpHost": "SMTP server",
+    "smtpPort": "Port",
+    "smtpUser": "User",
+    "smtpPassword": "Password",
+    "smtpPasswordKeep": "Password (empty: unchanged)",
+    "smtpFrom": "Sender address",
+    "smtpSecure": "TLS from the start (port 465)",
+    "backupIntervalHours": "Frequency (hours)",
+    "backupRetentionDays": "Retention (days)",
+    "registry": "Registry",
+    "version": "Version",
+    "registryUser": "Registry user",
+    "registryToken": "Read token",
+    "saEmail": "SuperAdmin e-mail",
+    "saName": "Full name",
+    "recoveryKit": "Recovery kit file",
+    "body": "request",
+    "smtp": "SMTP",
+    "superAdminEmail": "SuperAdmin e-mail",
+    "superAdminName": "SuperAdmin name",
+    "confirm": "confirmation",
+    "backup": "backup",
+    "email": "e-mail",
+    "name": "name",
+    "step": "step",
+    "tool": "tool"
+  },
+  "help": {
+    "domainProd": "Public domain name, for example hr.your-company.com, already pointing to this server.",
+    "domainLocal": "hr.localhost works on this workstation without any setup.",
+    "adminEmail": "Receives operations alerts (service down, failed backup, disk full).",
+    "acmeEmail": "Notified by Let's Encrypt about certificate problems. Defaults to the administrator's e-mail.",
+    "smtp": "Your organisation's outgoing mail server, for platform e-mails and alerts. Optional: without it, no e-mail is sent.",
+    "mailLocal": "On a workstation, every e-mail goes to the Mailpit test inbox (https://mail.hr.localhost): nothing leaves the machine.",
+    "images": "Supplied with your licence. Change these fields only when support asks you to.",
+    "registryToken": "Read-only token supplied with the licence. Stored on this machine only.",
+    "recoveryKit": "Only to reinstall after losing a machine: the previous installation's keys let you restore its backups and read its encrypted data. The file is read in the browser; only the two keys are sent."
+  },
+  "status": { "ok": "Passed", "warning": "Warning", "error": "Error" },
+  "checks": {
+    "DOCKER": {
+      "label": "Docker",
+      "ok": "Engine {version} reachable.",
+      "error": "Docker is missing or stopped. Start Docker, then check again."
+    },
+    "COMPOSE": {
+      "label": "Docker Compose",
+      "ok": "Version {version}.",
+      "error": "The Docker Compose v2 plugin is required."
+    },
+    "MEMORY": {
+      "label": "Docker memory: {gib} GB",
+      "ok": "Enough (recommended: {recommended} GB).",
+      "warning": "The platform starts but will be slow under load. Recommended: {recommended} GB.",
+      "error": "Not enough: at least 4 GB is required."
+    },
+    "CPUS": {
+      "label": "Processors: {cpus}",
+      "ok": "Enough.",
+      "warning": "At least 2 processors are recommended."
+    },
+    "DISK": {
+      "label": "Docker disk space",
+      "ok": "Readable. Keep at least 20 GB free.",
+      "warning": "Could not read Docker's disk space."
+    },
+    "PORT": {
+      "label": "Port {port}",
+      "ok": "Free.",
+      "error": "Already used by another program: free it before installing."
+    },
+    "DNS": {
+      "label": "Domain {domain}",
+      "ok": "Points to this server ({resolved}).",
+      "warning": "Points to {resolved}, but this server's outgoing address is {server}. Check the DNS record.",
+      "error": "The domain does not resolve: create the DNS A record."
+    },
+    "HOST_MEMORY": {
+      "label": "Free memory: {freeGiB} GB of {totalGiB} GB",
+      "ok": "Enough.",
+      "warning": "Low free memory: close applications before installing."
+    }
+  },
+  "actions": {
+    "recheck": "Run the checks again",
+    "next": "Continue",
+    "back": "Back",
+    "install": "Install",
+    "copy": "Copy",
+    "copied": "Copied",
+    "noted": "I've saved the password",
+    "diagnostic": "Download the diagnostic report",
+    "finish": "Finish and close the assistant",
+    "finishConfirm": "Close the assistant? The platform keeps running; start the assistant again to operate it."
+  },
+  "review": {
+    "mailpit": "Mailpit test inbox (local)",
+    "noMail": "None (configure later)",
+    "backups": "Every {h} h, kept {d} days, encrypted and tested",
+    "localImages": "Images built on this machine",
+    "recovery": "Keys taken from the recovery kit"
+  },
+  "result": {
+    "superadmin": "SuperAdmin account: {email}",
+    "passwordOnce": "Temporary password, shown only once. Save it now: it can't be viewed again.",
+    "mfa": "At first sign-in, the password must be changed and two-factor authentication (TOTP app) turned on."
+  },
+  "install": {
+    "title": "Installing",
+    "done": "Installation complete",
+    "failed": "The installation did not complete",
+    "lead": "You can leave this page open: downloading the images takes several minutes the first time.",
+    "failedLead": "The log below shows which step failed. Fix the configuration and try again, or download the diagnostic report for support.",
+    "s1": "Configuration and secrets",
+    "s2": "Registry sign-in",
+    "s3": "Image download",
+    "s4": "Stack start",
+    "s5": "Migrations and health",
+    "s6": "SuperAdmin account",
+    "open": "Open the platform",
+    "console": "Go to the console"
+  },
+  "log": {
+    "title": "Operation log",
+    "running": "running",
+    "success": "finished",
+    "failure": "failed"
+  },
+  "jobs": {
+    "install": "Installation",
+    "update": "Update",
+    "rollback": "Rollback",
+    "backup": "Backup",
+    "restore": "Restore",
+    "superadmin": "SuperAdmin account",
+    "reconfigure": "Settings",
+    "uninstall": "Uninstall",
+    "recovery-kit": "Recovery kit downloaded",
+    "dev": "Developer workstation"
+  },
+  "state": {
+    "running": "Running",
+    "healthy": "Healthy",
+    "unhealthy": "Unhealthy",
+    "starting": "Starting",
+    "exited": "Stopped",
+    "created": "Created",
+    "restarting": "Restarting",
+    "done": "Completed"
+  },
+  "units": { "kb": "{n} KB", "mb": "{n} MB", "gb": "{n} GB" },
+  "console": {
+    "menu": "Operations",
+    "loading": "Loading…",
+    "services": "Services",
+    "service": "Service",
+    "state": "State",
+    "links": "Access",
+    "site": "Platform",
+    "tunnel": "Server only: SSH tunnel to port {port}",
+    "mailbox": "Test inbox",
+    "superadmin": "SuperAdmin",
+    "history": "History",
+    "tabs": {
+      "status": "Status",
+      "update": "Update",
+      "backups": "Backups",
+      "accounts": "SuperAdmin accounts",
+      "settings": "Settings",
+      "diagnostic": "Diagnostics",
+      "uninstall": "Uninstall"
+    },
+    "status": { "title": "Platform status", "lead": "Version {version}, installed on {date}." },
+    "localCa": {
+      "title": "Workstation certificate",
+      "lead": "The local site uses a certificate issued by the platform. For the browser to accept it without a warning, download the root certificate, then run in PowerShell from the download folder:",
+      "download": "Download the root certificate"
+    },
+    "recovery": {
+      "title": "Recovery kit",
+      "lead": "Encryption keys for the data and the backups. Without them, a backup can't be read if this machine is lost: keep this file off the machine, in a safe.",
+      "confirm": "This file contains keys that give access to the data. Download it now?",
+      "download": "Download the kit"
+    },
+    "update": {
+      "title": "Update",
+      "lead": "A verified backup is taken before updating. If the update fails, the previous version and its data are restored automatically.",
+      "current": "Installed version",
+      "offered": "This assistant's version",
+      "target": "Target version",
+      "run": "Update"
+    },
+    "backups": {
+      "title": "Backups",
+      "lead": "Automatic backup every {h} h, kept {d} days. Each backup is encrypted and reloaded into a check database.",
+      "now": "Back up now",
+      "available": "Available backups",
+      "date": "Date",
+      "size": "Size",
+      "restore": "Restore",
+      "confirm": "Restoring replaces ALL current data with the backup's. To confirm, type its name:\n{name}",
+      "none": "No backup yet."
+    },
+    "accounts": {
+      "title": "SuperAdmin accounts",
+      "lead": "Each account gets a temporary password, shown only once, and must turn on two-factor authentication.",
+      "create": "New account",
+      "createRun": "Create the account",
+      "reset": "Lost password",
+      "resetLead": "Generates a new temporary password, unlocks the account and ends its sessions.",
+      "resetRun": "Reset the password"
+    },
+    "settings": {
+      "title": "Settings",
+      "lead": "The affected services restart to apply the changes (one to two minutes).",
+      "apply": "Apply"
+    },
+    "diagnostic": {
+      "title": "Diagnostics",
+      "lead": "Report for support: versions, service status, checks, history and logs of failing services. It contains no secrets and no employee data."
+    },
+    "uninstall": {
+      "title": "Uninstall",
+      "lead": "Stops and removes the platform's containers.",
+      "keep": "Keep data, backups and secrets (reinstall possible)",
+      "warning": "Without keeping them, the database, files and backups are destroyed permanently. Download the recovery kit and a backup first if needed.",
+      "confirm": "To confirm, type ghr",
+      "run": "Uninstall"
+    }
+  },
+  "finished": {
+    "title": "Assistant closed",
+    "lead": "The platform keeps running. To update or back up, start the assistant again from the terminal."
+  },
+  "dev": {
+    "title": "Developer workstation",
+    "lead": "Each step checks what exists first: an existing setup (.env, vault, database) is never replaced.",
+    "done": "Done",
+    "todo": "To do",
+    "run": "Run",
+    "rerun": "Run again",
+    "installGit": "Install Git (winget)",
+    "installDocker": "Install Docker Desktop (winget)",
+    "localDatabase": "Use PostgreSQL in Docker (port 5433)",
+    "localDatabaseHelp": "For a workstation without PostgreSQL. The roles and the ghr_dev, ghr_test and ghr_shadow databases are created automatically.",
+    "tools": { "title": "Tools", "lead": "Git, Node.js 24, pnpm 12 and Docker." },
+    "packages": {
+      "title": "Dependencies",
+      "lead": "pnpm install, then build of the secrets vault."
+    },
+    "env": {
+      "title": "Configuration and secrets",
+      "lead": "Creates .env from .env.example if missing, generates keys and stores secrets in the encrypted vault."
+    },
+    "deps": {
+      "title": "Local services",
+      "lead": "MinIO, ClamAV, Redis and Mailpit in Docker, wired to the application."
+    },
+    "database": { "title": "Database", "lead": "Migrations and reference data (pnpm db:sync)." },
+    "hooks": { "title": "Git hooks", "lead": "Secret scan before each commit." },
+    "verify": { "title": "Verification", "lead": "Type check and secret scan. Then: pnpm dev." }
+  },
+  "errors": {
+    "INVALID": "Invalid value: {field}.",
+    "ERROR": "Unexpected error ({code}). Download the diagnostic report.",
+    "domain": "Enter a valid domain name, for example hr.your-company.com.",
+    "email": "Enter a valid e-mail address.",
+    "required": "Required field.",
+    "recoveryKit": "This file isn't a platform recovery kit.",
+    "RECOVERY_KIT_CONFLICT": "This machine already holds an installation's keys, different from the kit's.",
+    "BAD_CODE": "Wrong or already used code. After 5 attempts, a new code appears in the terminal.",
+    "UNAUTHENTICATED": "Session expired: enter a new code (press Enter in the terminal).",
+    "CSRF": "Request refused.",
+    "ORIGIN": "Request refused: unknown origin.",
+    "ALREADY_INSTALLED": "The platform is already installed on this machine.",
+    "NOT_INSTALLED": "The platform isn't installed.",
+    "REGISTRY_LOGIN": "Registry sign-in refused: check the user and the read token.",
+    "PULL": "Couldn't download the images: check the Internet connection, the version and the token.",
+    "UP": "Docker couldn't start the stack (port in use?). The log gives the cause.",
+    "SERVICE_FAILED": "A service won't start. Its last log lines are shown.",
+    "TIMEOUT": "The services weren't ready in time.",
+    "CONFIG": "The generated configuration is invalid.",
+    "SUPERADMIN": "The SuperAdmin account couldn't be created.",
+    "SUPERADMIN_EXISTS": "This account already exists: use \"Lost password\".",
+    "INVALID_EMAIL": "Invalid e-mail address.",
+    "BACKUP": "The backup or its restore test failed.",
+    "INVALID_BACKUP": "Invalid backup name.",
+    "UNKNOWN_BACKUP": "Backup not found.",
+    "STOP": "Couldn't stop the application.",
+    "RESTORE": "The restore failed; the application was restarted.",
+    "INVALID_VERSION": "Invalid version (expected format: 1.2.3).",
+    "UPDATE_ROLLED_BACK": "The update failed: the previous version and its data were restored.",
+    "DOWN": "Couldn't stop the stack.",
+    "JOB_RUNNING": "An operation is already running.",
+    "WRONG_MODE": "Not available for this target.",
+    "TOOLS_MISSING": "Some tools are missing or too old.",
+    "TOOL_INSTALL": "The tool installation failed (winget).",
+    "INTERNAL": "Internal assistant error.",
+    "NOT_FOUND": "Not found.",
+    "GONE": "Result already delivered."
+  }
+}

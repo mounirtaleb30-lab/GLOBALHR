@@ -28,6 +28,15 @@ export function deriveKey(masterKey: Buffer, purpose: string, length = 32): Buff
   return Buffer.from(hkdfSync('sha256', masterKey, Buffer.alloc(0), `ghr:${purpose}`, length));
 }
 
+/** Clés maîtres précédentes (rotation) : liste de clés base64 séparées par des virgules */
+export function decodePreviousKeys(list: string): Buffer[] {
+  return list
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean)
+    .map(decodeMasterKey);
+}
+
 export function decodeMasterKey(base64: string): Buffer {
   const key = Buffer.from(base64, 'base64');
   if (key.length !== 32) {
@@ -46,9 +55,12 @@ const VERSION = 'v1';
  */
 export class SecretBox {
   private readonly key: Buffer;
+  /** Clés des clés maîtres PRÉCÉDENTES : lecture seule pendant une rotation (ADR-080) */
+  private readonly previous: Buffer[];
 
-  constructor(masterKey: Buffer) {
+  constructor(masterKey: Buffer, previousMasterKeys: Buffer[] = []) {
     this.key = deriveKey(masterKey, 'secret-box');
+    this.previous = previousMasterKeys.map((k) => deriveKey(k, 'secret-box'));
   }
 
   encrypt(plaintext: string, context: string): string {
@@ -65,12 +77,34 @@ export class SecretBox {
     ].join('.');
   }
 
+  /** Chiffré avec la clé COURANTE ? (rotation : reste-t-il à rechiffrer ?) */
+  isCurrent(payload: string, context: string): boolean {
+    try {
+      this.open(this.key, payload, context);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   decrypt(payload: string, context: string): string {
+    const keys = [this.key, ...this.previous];
+    for (const [i, key] of keys.entries()) {
+      try {
+        return this.open(key, payload, context);
+      } catch (error) {
+        if (i === keys.length - 1) throw error;
+      }
+    }
+    throw new Error('Unsupported encrypted payload');
+  }
+
+  private open(key: Buffer, payload: string, context: string): string {
     const [version, iv, tag, data] = payload.split('.');
     if (version !== VERSION || !iv || !tag || !data) {
       throw new Error('Unsupported encrypted payload');
     }
-    const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64url'));
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
     decipher.setAAD(Buffer.from(context));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
     return Buffer.concat([

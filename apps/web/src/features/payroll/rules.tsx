@@ -70,7 +70,7 @@ export function StatusBadges({ version }: { version: PayrollVersionSummary }) {
   );
 }
 
-function LabelsFields({
+export function LabelsFields({
   idPrefix,
   value,
   onChange,

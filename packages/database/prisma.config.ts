@@ -10,11 +10,19 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { defineConfig } from 'prisma/config';
 
-// Charge ../../.env SANS écraser les variables déjà définies (ex. tests qui ciblent ghr_test)
-const rootEnv = resolve(import.meta.dirname, '../../.env');
-if (existsSync(rootEnv)) {
-  for (const [key, value] of Object.entries(parseEnv(readFileSync(rootEnv, 'utf8')))) {
-    process.env[key] ??= value;
+// Environnement, puis secrets (fichiers `_FILE`, .env, coffre local chiffré — ADR-080), SANS
+// écraser les variables déjà définies (ex. tests qui ciblent ghr_test). @ghr/server-kit peut ne
+// pas être encore compilé (installation neuve : `prisma generate` passe avant les builds) : le
+// .env seul suffit alors (la génération du client n'utilise aucune connexion).
+try {
+  const { loadWorkspaceEnv } = await import('@ghr/server-kit');
+  loadWorkspaceEnv(import.meta.dirname);
+} catch {
+  const rootEnv = resolve(import.meta.dirname, '../../.env');
+  if (existsSync(rootEnv)) {
+    for (const [key, value] of Object.entries(parseEnv(readFileSync(rootEnv, 'utf8')))) {
+      process.env[key] ??= value;
+    }
   }
 }
 

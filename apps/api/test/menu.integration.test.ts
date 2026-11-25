@@ -81,8 +81,11 @@ describe('Menu personnalisé', () => {
     expect(initial.body.custom).toBe(false);
     expect(initial.body.items.map((e: { page: string }) => e.page)).toEqual([
       'tasks',
+      'analytics',
+      'reports',
       'employees',
       'imports',
+      'attestations',
       'leave',
       'payroll',
       'payslips',

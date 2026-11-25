@@ -407,9 +407,120 @@ const ACCOUNTING_MA: LibraryTemplate = {
   },
 };
 
+/** État mensuel des retenues d'IR (ADR-076) — à adapter au besoin de votre déclarant */
+const IR_MONTHLY_MA: LibraryTemplate = {
+  code: 'IR_MA_MONTHLY_STATEMENT',
+  version: '1',
+  labels: {
+    fr: 'IR Maroc — état mensuel des retenues (CSV)',
+    en: 'Morocco income tax — monthly withholding statement (CSV)',
+    ar: 'الضريبة على الدخل بالمغرب — بيان الاقتطاعات الشهري (CSV)',
+  },
+  description: {
+    fr: 'Une ligne par salarié : matricule, nom, CIN, brut imposable, net imposable, IR retenu.',
+    en: 'One line per employee: number, name, national ID, gross taxable, net taxable, tax withheld.',
+    ar: 'سطر لكل أجير: الرقم، الاسم، البطاقة الوطنية، الإجمالي الخاضع، الصافي الخاضع، الضريبة المقتطعة.',
+  },
+  kind: 'DECLARATION',
+  format: 'CSV',
+  countryCode: 'MA',
+  toVerify: {
+    fr: 'Document de travail : le versement de l’IR se fait sur SIMPL-IR. Rubriques NET_TAXABLE et INCOME_TAX du pack Maroc.',
+    en: 'Working document: income tax is paid on SIMPL-IR. NET_TAXABLE and INCOME_TAX components of the Morocco pack.',
+    ar: 'وثيقة عمل: يتم أداء الضريبة عبر SIMPL-IR. بنود NET_TAXABLE وINCOME_TAX من حزمة المغرب.',
+  },
+  definition: {
+    format: 'CSV',
+    rows: 'EMPLOYEES',
+    encoding: 'UTF8_BOM',
+    lineEnding: 'CRLF',
+    fileName: 'concat("ir-", COMPANY_CODE, "-", PERIOD, ".csv")',
+    csv: { separator: ';', quoteAll: false, headerRow: true },
+    headers: [],
+    rowRecords: [
+      {
+        name: 'Salarié',
+        fields: [
+          text('Matricule', 'EMPLOYEE_NUMBER'),
+          text('Nom et prénom', 'FULL_NAME'),
+          text('CIN', 'coalesce(NATIONAL_ID, "")'),
+          amount('Brut imposable', 'GROSS_TAXABLE', { decimalSeparator: ',' }),
+          amount('Net imposable', 'C_NET_TAXABLE', { decimalSeparator: ',' }),
+          amount('IR retenu', 'C_INCOME_TAX', { decimalSeparator: ',' }),
+        ],
+      },
+    ],
+    footers: [],
+    parameters: [],
+  },
+};
+
+const IR_9421_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<TraitementEtSalaire>
+  <identifiantFiscal>{{ COMPANY_TAX_ID }}</identifiantFiscal>
+  <annee>{{ PERIOD }}</annee>
+  <nbrPersoPermanent>{{ ROW_COUNT }}</nbrPersoPermanent>
+  <totalMtRevenuBrutImposablePP>{{ TOTAL_GROSS_TAXABLE }}</totalMtRevenuBrutImposablePP>
+  <totalIrPrelevePP>{{ TOTAL_TAXES }}</totalIrPrelevePP>
+  <listPersonnelPermanent>
+{{#rows}}    <PersonnelPermanent>
+      <nom>{{ LAST_NAME }}</nom>
+      <prenom>{{ FIRST_NAME }}</prenom>
+      <numCNI>{{ coalesce(NATIONAL_ID, "") }}</numCNI>
+      <numCNSS>{{ coalesce(SOCIAL_SECURITY_NUMBER, "") }}</numCNSS>
+      <dateEntree>{{ HIRE_DATE }}</dateEntree>
+      <mtBrutTraitementSalaire>{{ GROSS }}</mtBrutTraitementSalaire>
+      <mtRevenuBrutImposable>{{ GROSS_TAXABLE }}</mtRevenuBrutImposable>
+      <mtFraisProfess>{{ C_PROFESSIONAL_EXPENSES }}</mtFraisProfess>
+      <mtCotisationAssur>{{ C_CNSS + C_AMO + C_CIMR }}</mtCotisationAssur>
+      <mtRevenuNetImposable>{{ C_NET_TAXABLE }}</mtRevenuNetImposable>
+      <irPreleve>{{ TAXES }}</irPreleve>
+    </PersonnelPermanent>
+{{/rows}}  </listPersonnelPermanent>
+</TraitementEtSalaire>
+`;
+
+/** État annuel des traitements et salaires 9421 (SIMPL-IR) — STRUCTURE INDICATIVE, À VÉRIFIER */
+const IR_9421_MA: LibraryTemplate = {
+  code: 'IR_MA_9421',
+  version: '1',
+  labels: {
+    fr: 'IR Maroc — état 9421 des traitements et salaires (XML, indicatif)',
+    en: 'Morocco income tax — 9421 salary statement (XML, indicative)',
+    ar: 'الضريبة على الدخل بالمغرب — بيان الأجور 9421 (XML، إرشادي)',
+  },
+  description: {
+    fr: 'Déclaration annuelle à partir des cumuls de l’année : une entrée par salarié (identité, brut, net imposable, IR retenu).',
+    en: 'Annual declaration from the year totals: one entry per employee (identity, gross, net taxable, tax withheld).',
+    ar: 'تصريح سنوي انطلاقًا من مجاميع السنة: مدخل لكل أجير (الهوية، الإجمالي، الصافي الخاضع، الضريبة المقتطعة).',
+  },
+  kind: 'DECLARATION',
+  format: 'XML',
+  countryCode: 'MA',
+  toVerify: {
+    fr: 'STRUCTURE INDICATIVE : noms et ordre des balises, rubriques et totaux à comparer au schéma XSD officiel de la DGI (SIMPL-IR, version en vigueur) avant tout dépôt ; personnel occasionnel, stagiaires et rémunérations exonérées non couverts.',
+    en: 'INDICATIVE STRUCTURE: tag names and order, components and totals must be checked against the official DGI XSD (SIMPL-IR, current version) before filing; casual staff, trainees and exempt pay are not covered.',
+    ar: 'بنية إرشادية: يجب مقارنة أسماء الوسوم وترتيبها والبنود والمجاميع بمخطط XSD الرسمي للمديرية العامة للضرائب قبل أي إيداع.',
+  },
+  definition: {
+    format: 'XML',
+    rows: 'EMPLOYEES',
+    encoding: 'UTF8',
+    lineEnding: 'LF',
+    fileName: 'concat("9421-", COMPANY_CODE, "-", PERIOD, ".xml")',
+    headers: [],
+    rowRecords: [],
+    footers: [],
+    xml: IR_9421_XML,
+    parameters: [],
+  },
+};
+
 export const EXPORT_LIBRARY: readonly LibraryTemplate[] = [
   GENERIC_TRANSFER,
   SEPA_TRANSFER,
   CNSS_MA,
   ACCOUNTING_MA,
+  IR_MONTHLY_MA,
+  IR_9421_MA,
 ];

@@ -14,8 +14,30 @@ export const IMPORT_KINDS = [
   'TERMINATION_REASONS',
   'DOCUMENT_TYPES',
   'LEAVE_BALANCES',
+  /** Dossier complet (ADR-079) : création OU mise à jour par matricule, paie, banque, pièces… */
+  'EMPLOYEE_RECORDS',
+  'TRAINING_DOMAINS',
+  'TRAINING_PROVIDERS',
+  'TRAINING_REASONS',
+  'SKILL_CATEGORIES',
+  'SKILLS',
+  'TRAINING_COURSES',
+  /** Reprise des formations suivies (sessions passées, résultats, compétences acquises) */
+  'TRAINING_HISTORY',
 ] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
+
+export const IMPORT_COLUMN_GROUPS = [
+  'IDENTITY',
+  'EMPLOYMENT',
+  'CONTRACT',
+  'PAY',
+  'FIXED_ELEMENTS',
+  'BANK',
+  'IDENTITY_DOCUMENT',
+  'CUSTOM',
+] as const;
+export type ImportColumnGroup = (typeof IMPORT_COLUMN_GROUPS)[number];
 
 export interface ImportColumn {
   /** En-tête attendu (insensible à la casse et aux espaces) */
@@ -23,17 +45,68 @@ export interface ImportColumn {
   required: boolean;
   /** Valeur d'exemple du modèle */
   example: string;
+  /** Rubrique du guide (dossier complet) */
+  group?: ImportColumnGroup | undefined;
+  /** Colonne propre au client (élément fixe, champ personnalisé) : libellés affichés */
+  labels?: Record<string, string> | undefined;
 }
 
-const col = (key: string, required: boolean, example: string): ImportColumn => ({
-  key,
-  required,
-  example,
-});
+const col = (
+  key: string,
+  required: boolean,
+  example: string,
+  group?: ImportColumnGroup,
+): ImportColumn => ({ key, required, example, ...(group ? { group } : {}) });
 const labelColumns = (fr: string, en: string, ar: string) => [
   col('label_fr', true, fr),
   col('label_en', false, en),
   col('label_ar', false, ar),
+];
+
+/**
+ * Dossier complet : une ligne par personne. Matricule connu dans la société → mise à jour
+ * (seules les colonnes renseignées changent, à la date d'effet) ; sinon → embauche. Colonnes
+ * propres au client ajoutées par l'API : `item_<code>` (éléments fixes de paie) et
+ * `custom_<clé>` (champs personnalisés du dossier).
+ */
+const recordColumns: ImportColumn[] = [
+  col('company_code', true, 'MA01', 'EMPLOYMENT'),
+  col('employee_number', false, '000123', 'EMPLOYMENT'),
+  col('effective_date', false, '2026-01-01', 'EMPLOYMENT'),
+  col('first_name', false, 'Salma', 'IDENTITY'),
+  col('last_name', false, 'Bennani', 'IDENTITY'),
+  col('preferred_name', false, '', 'IDENTITY'),
+  col('birth_last_name', false, '', 'IDENTITY'),
+  col('nationality_code', false, 'MA', 'IDENTITY'),
+  col('birth_date', false, '1990-04-12', 'IDENTITY'),
+  col('gender', false, 'FEMALE', 'IDENTITY'),
+  col('marital_status', false, 'MARRIED', 'IDENTITY'),
+  col('personal_email', false, 'salma@example.com', 'IDENTITY'),
+  col('personal_phone', false, '+212600000000', 'IDENTITY'),
+  col('hire_date', false, '2024-01-15', 'EMPLOYMENT'),
+  col('seniority_date', false, '', 'EMPLOYMENT'),
+  col('unit_code', false, 'RH', 'EMPLOYMENT'),
+  col('establishment_code', false, 'CASA', 'EMPLOYMENT'),
+  col('manager_employee_number', false, '000045', 'EMPLOYMENT'),
+  col('cost_center_code', false, '', 'EMPLOYMENT'),
+  col('job_code', false, 'CHARGE_RH', 'EMPLOYMENT'),
+  col('fte', false, '1', 'EMPLOYMENT'),
+  col('contract_type_code', false, 'CDI', 'CONTRACT'),
+  col('contract_end_date', false, '', 'CONTRACT'),
+  col('probation_end_date', false, '2024-04-15', 'CONTRACT'),
+  col('base_salary', false, '9500.00', 'PAY'),
+  col('currency', false, 'MAD', 'PAY'),
+  col('dependents', false, '2', 'PAY'),
+  col('pension_rate', false, '0.06', 'PAY'),
+  col('bank_scheme', false, 'IBAN', 'BANK'),
+  col('bank_account', false, 'MA64011519000001205000534921', 'BANK'),
+  col('bank_bic', false, 'BCMAMAMC', 'BANK'),
+  col('bank_holder_name', false, 'Salma Bennani', 'BANK'),
+  col('bank_name', false, 'Banque exemple', 'BANK'),
+  col('id_type', false, 'NATIONAL_ID', 'IDENTITY_DOCUMENT'),
+  col('id_number', false, 'AB123456', 'IDENTITY_DOCUMENT'),
+  col('id_country', false, 'MA', 'IDENTITY_DOCUMENT'),
+  col('id_expiry_date', false, '2030-05-31', 'IDENTITY_DOCUMENT'),
 ];
 
 /**
@@ -118,7 +191,134 @@ export const IMPORT_COLUMNS: Record<ImportKind, ImportColumn[]> = {
     col('effective_date', true, '2026-01-01'),
     col('comment', true, 'Reprise du solde au 31/12/2025'),
   ],
+  EMPLOYEE_RECORDS: recordColumns,
+  TRAINING_DOMAINS: [
+    col('code', true, 'INFORMATIQUE'),
+    ...labelColumns('Informatique', 'IT', 'المعلوميات'),
+  ],
+  TRAINING_PROVIDERS: [
+    col('name', true, 'Institut Atlas'),
+    col('type', true, 'EXTERNAL'),
+    col('email', false, 'contact@atlas.example'),
+    col('phone', false, '+212522000000'),
+    col('registration_number', false, 'OF-2024-118'),
+    col('notes', false, ''),
+  ],
+  TRAINING_REASONS: [
+    col('code', true, 'REGLEMENTAIRE'),
+    ...labelColumns('Obligation réglementaire', 'Regulatory requirement', 'التزام تنظيمي'),
+    col('requires_details', false, 'non'),
+  ],
+  SKILL_CATEGORIES: [
+    col('code', true, 'BUREAUTIQUE'),
+    ...labelColumns('Bureautique', 'Office tools', 'المكتبيات'),
+    col('kind', true, 'TECHNICAL'),
+  ],
+  SKILLS: [
+    col('code', true, 'EXCEL'),
+    ...labelColumns('Excel', 'Excel', 'إكسل'),
+    col('category_code', true, 'BUREAUTIQUE'),
+    col('description', false, ''),
+  ],
+  /** Compétences visées : « CODE:niveau » séparés par « ; » (niveau 1 à 4) */
+  TRAINING_COURSES: [
+    col('code', true, 'EXCEL_AVANCE'),
+    col('title', true, 'Excel avancé'),
+    col('description', false, ''),
+    col('objectives', false, 'Tableaux croisés, formules'),
+    col('domain_code', false, 'INFORMATIQUE'),
+    col('provider_name', false, 'Institut Atlas'),
+    col('modality', true, 'IN_PERSON'),
+    col('duration_hours', true, '14'),
+    col('indicative_cost', false, '3500'),
+    col('currency_code', false, 'MAD'),
+    col('skills', false, 'EXCEL:3'),
+  ],
+  /** Une ligne par participant ; les lignes d'une même session (formation, société, dates) sont regroupées */
+  TRAINING_HISTORY: [
+    col('company_code', true, 'MA01'),
+    col('employee_number', true, '000123'),
+    col('course_code', true, 'EXCEL_AVANCE'),
+    col('start_date', true, '2025-03-10'),
+    col('end_date', true, '2025-03-11'),
+    col('hours_attended', false, '14'),
+    col('result', false, 'PASSED'),
+    col('cost', false, '3500'),
+    col('trainer_name', false, ''),
+    col('location', false, 'Casablanca'),
+  ],
 };
+
+/** Colonnes propres au client du dossier complet */
+export const IMPORT_ITEM_PREFIX = 'item_';
+export const IMPORT_CUSTOM_PREFIX = 'custom_';
+
+/**
+ * Types dont les lignes stockées contiennent des données restreintes (salaire, banque, pièce
+ * d'identité) : valeurs CHIFFRÉES au repos dans la file d'import
+ */
+export const IMPORT_ENCRYPTED_KINDS: readonly ImportKind[] = ['EMPLOYEE_RECORDS'];
+
+export type ImportPermission = 'employee.import:manage' | 'training.import:manage';
+
+/** Permission exigée pour déposer, suivre et exécuter chaque type d'import */
+export const IMPORT_KIND_PERMISSIONS: Record<ImportKind, ImportPermission> = {
+  EMPLOYEES: 'employee.import:manage',
+  ASSIGNMENT_CHANGES: 'employee.import:manage',
+  ORG_UNITS: 'employee.import:manage',
+  JOBS: 'employee.import:manage',
+  CONTRACT_TYPES: 'employee.import:manage',
+  TERMINATION_REASONS: 'employee.import:manage',
+  DOCUMENT_TYPES: 'employee.import:manage',
+  LEAVE_BALANCES: 'employee.import:manage',
+  EMPLOYEE_RECORDS: 'employee.import:manage',
+  TRAINING_DOMAINS: 'training.import:manage',
+  TRAINING_PROVIDERS: 'training.import:manage',
+  TRAINING_REASONS: 'training.import:manage',
+  SKILL_CATEGORIES: 'training.import:manage',
+  SKILLS: 'training.import:manage',
+  TRAINING_COURSES: 'training.import:manage',
+  TRAINING_HISTORY: 'training.import:manage',
+};
+
+/** Familles d'imports (sélecteur), dans l'ordre d'affichage */
+export const IMPORT_FAMILIES: { code: 'HR' | 'TRAINING'; kinds: ImportKind[] }[] = [
+  {
+    code: 'HR',
+    kinds: [
+      'EMPLOYEE_RECORDS',
+      'EMPLOYEES',
+      'ASSIGNMENT_CHANGES',
+      'ORG_UNITS',
+      'JOBS',
+      'CONTRACT_TYPES',
+      'TERMINATION_REASONS',
+      'DOCUMENT_TYPES',
+      'LEAVE_BALANCES',
+    ],
+  },
+  {
+    code: 'TRAINING',
+    kinds: [
+      'TRAINING_DOMAINS',
+      'TRAINING_PROVIDERS',
+      'TRAINING_REASONS',
+      'SKILL_CATEGORIES',
+      'SKILLS',
+      'TRAINING_COURSES',
+      'TRAINING_HISTORY',
+    ],
+  },
+];
+
+export const importColumnSchema = z.object({
+  key: z.string(),
+  required: z.boolean(),
+  example: z.string(),
+  group: z.enum(IMPORT_COLUMN_GROUPS).optional(),
+  labels: z.record(z.string(), z.string()).optional(),
+});
+export const importColumnsQuerySchema = z.strictObject({ kind: z.enum(IMPORT_KINDS) });
 
 /** Dans une colonne d'affectation (changements datés) : retire la valeur */
 export const IMPORT_CLEAR_VALUE = '-';

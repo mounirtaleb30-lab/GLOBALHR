@@ -15,6 +15,7 @@ import { useLabel } from '@/features/shared/ui';
 import { LabelsFields, emptyLabels, labelsBody } from '@/features/training/shared';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { formatMinutes, timeApi, timeKeys } from './api';
+import { OvertimeSettingsCard } from './overtime';
 
 type Slot = { start: string; end: string; breakMinutes: number } | null;
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -104,6 +105,9 @@ function ScheduleDialog({ schedule, onClose }: { schedule: Schedule | null; onCl
   const [labels, setLabels] = useState(emptyLabels(schedule?.labels));
   const [captureMode, setCaptureMode] = useState(schedule?.captureMode ?? 'PUNCH');
   const [tolerance, setTolerance] = useState(schedule?.toleranceMinutes ?? 5);
+  const [threshold, setThreshold] = useState(
+    schedule?.overtimeThresholdMinutes ? String(schedule.overtimeThresholdMinutes / 60) : '',
+  );
   const [isActive, setIsActive] = useState(schedule?.isActive ?? true);
   const [days, setDays] = useState<Slot[]>(
     schedule?.days ??
@@ -117,6 +121,7 @@ function ScheduleDialog({ schedule, onClose }: { schedule: Schedule | null; onCl
         labels: labelsBody(labels),
         captureMode,
         toleranceMinutes: tolerance,
+        overtimeThresholdMinutes: threshold.trim() ? Math.round(Number(threshold) * 60) : null,
         days,
         isActive,
       }),
@@ -172,6 +177,21 @@ function ScheduleDialog({ schedule, onClose }: { schedule: Schedule | null; onCl
                 max={120}
                 value={tolerance}
                 onChange={(e) => setTolerance(Number(e.target.value))}
+              />
+            </Field>
+            <Field
+              id="sc-threshold"
+              label={t('settings.overtimeThreshold')}
+              hint={t('settings.overtimeThresholdHint')}
+            >
+              <Input
+                id="sc-threshold"
+                type="number"
+                min={1}
+                max={80}
+                step={0.5}
+                value={threshold}
+                onChange={(e) => setThreshold(e.target.value)}
               />
             </Field>
           </div>
@@ -449,6 +469,7 @@ export function SettingsPanel() {
         </CardContent>
       </Card>
       <ClockingCard />
+      <OvertimeSettingsCard />
       {schedule && (
         <ScheduleDialog
           schedule={schedule === 'new' ? null : schedule}

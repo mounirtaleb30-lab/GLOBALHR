@@ -51,6 +51,9 @@ export default defineConfig({
         WEB_ORIGIN: E2E_WEB_URL,
         LOG_LEVEL: 'warn',
         AUTH_RATE_LIMIT_MAX: '1000',
+        // Limites en mémoire (jamais le Redis du poste) et assez hautes pour le parcours complet
+        REDIS_URL: '',
+        TENANT_RATE_LIMIT_MAX: '100000',
         // Fichiers : doublures S3 / clamd de global-setup (jamais le stockage de développement)
         STORAGE_S3_ENDPOINT: `http://127.0.0.1:${E2E_S3_PORT}`,
         STORAGE_S3_ACCESS_KEY: 'e2e-access',

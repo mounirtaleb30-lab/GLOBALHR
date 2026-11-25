@@ -6,7 +6,7 @@ import { FilesModule } from './core/files/files.module.js';
 import { ProblemDetailsFilter } from './core/errors/problem-details.filter.js';
 import { LoggingModule } from './core/logging/logging.module.js';
 import { SecurityModule } from './core/security/security.module.js';
-import { ThrottlingModule } from './core/security/throttling.module.js';
+import { TenantThrottlingModule, ThrottlingModule } from './core/security/throttling.module.js';
 import { BuilderModule } from './modules/builder/index.js';
 import { EmployeeModule } from './modules/employee/index.js';
 import { HealthModule } from './modules/health/health.module.js';
@@ -17,6 +17,9 @@ import { LeaveModule } from './modules/leave/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
 import { PayrollModule } from './modules/payroll/index.js';
 import { PerformanceModule } from './modules/performance/index.js';
+import { AnalyticsModule } from './modules/analytics/index.js';
+import { ReportsModule } from './modules/reports/index.js';
+import { AttestationsModule } from './modules/attestations/index.js';
 import { RecruitmentModule } from './modules/recruitment/index.js';
 import { TalentModule } from './modules/talent/index.js';
 import { TimeModule } from './modules/time/index.js';
@@ -55,6 +58,8 @@ export class AppModule {
         ThrottlingModule,
         DatabaseModule,
         SecurityModule,
+        // Limite par client : après l'authentification (ordre des gardes globaux)
+        TenantThrottlingModule,
         FilesModule,
         HealthModule,
         NotificationsModule,
@@ -73,6 +78,9 @@ export class AppModule {
         TalentModule,
         TimeModule,
         RecruitmentModule,
+        AttestationsModule,
+        AnalyticsModule,
+        ReportsModule,
         ...extraModules,
       ],
       providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],

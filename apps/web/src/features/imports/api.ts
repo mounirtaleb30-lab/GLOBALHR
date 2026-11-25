@@ -1,6 +1,6 @@
 import {
   FILE_NAME_HEADER,
-  IMPORT_COLUMNS,
+  type ImportColumn,
   type ImportJobDto,
   type ImportKind,
   type ImportRowDto,
@@ -18,6 +18,7 @@ export interface Page<T> {
 export const importKeys = {
   list: (cursor?: string) => ['tenant', 'imports', 'list', cursor ?? ''] as const,
   job: (id: string) => ['tenant', 'imports', 'job', id] as const,
+  columns: (kind: ImportKind) => ['tenant', 'imports', 'columns', kind] as const,
   rows: (id: string, status: string, cursor?: string) =>
     ['tenant', 'imports', 'rows', id, status, cursor ?? ''] as const,
 };
@@ -28,6 +29,8 @@ export const ACTIVE_STATUSES = ['SIMULATING', 'QUEUED', 'RUNNING'] as const;
 export const importApi = {
   list: (cursor?: string) => api<Page<ImportJobDto>>(`${I}${query({ limit: 25, cursor })}`),
   job: (id: string) => api<ImportJobDto>(`${I}/${id}`),
+  /** Colonnes du modèle, avec celles propres au client (éléments fixes, champs personnalisés) */
+  columns: (kind: ImportKind) => api<ImportColumn[]>(`${I}/columns${query({ kind })}`),
   rows: (id: string, status: ImportRowStatus | '', cursor?: string) =>
     api<Page<ImportRowDto>>(
       `${I}/${id}/rows${query({ limit: 50, status: status || undefined, cursor })}`,
@@ -45,8 +48,7 @@ export const importApi = {
 };
 
 /** Modèle CSV d'un import : en-têtes + une ligne d'exemple (« ; », BOM pour Excel) */
-export function templateCsv(kind: ImportKind): Blob {
-  const columns = IMPORT_COLUMNS[kind];
+export function templateCsv(columns: readonly ImportColumn[]): Blob {
   const cell = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const content = [
     columns.map((c) => c.key).join(';'),

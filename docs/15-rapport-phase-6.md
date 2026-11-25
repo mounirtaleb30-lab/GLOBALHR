@@ -1838,7 +1838,7 @@ Validez-vous les temps et présences (6.17) ? Je proposerai ensuite le **recrute
 
 ## Incrément 6.18 — Recrutement (demandes, offres et page carrière, candidats, entretiens, propositions, embauche)
 
-> Date : 2026-11-16 — Statut : **soumis à validation**. Choix : **demande + validation** ; **page carrière publique + saisie RH** ; **pipeline + entretiens évalués** ; compléments : **proposition et promesse d'embauche, conversion en collaborateur, protection des données candidats, indicateurs** (ADR-072).
+> Date : 2026-11-16 — Statut : **validé** (2026-11-18). Choix : **demande + validation** ; **page carrière publique + saisie RH** ; **pipeline + entretiens évalués** ; compléments : **proposition et promesse d'embauche, conversion en collaborateur, protection des données candidats, indicateurs** (ADR-072).
 
 ### 1. Synthèse
 
@@ -1943,7 +1943,7 @@ Validez-vous le recrutement (6.18) ? Je proposerai ensuite les **heures supplém
 
 ## Refonte visuelle — style moderne inspiré d'Eldora UI et de Spectrum UI
 
-> Date : 2026-11-16 — Statut : **soumis à validation**. Choix : couleur du client **dominante** ; effets **riches** (bibliothèque Motion) ; police **Inter** conservée ; **toute l'application** (ADR-073).
+> Date : 2026-11-16 — Statut : **validé** (2026-11-18). Choix : couleur du client **dominante** ; effets **riches** (bibliothèque Motion) ; police **Inter** conservée ; **toute l'application** (ADR-073).
 
 ### 1. Synthèse
 
@@ -2001,3 +2001,887 @@ Le style des deux sites de référence a été analysé dans leurs dépôts publ
 ### 5. Décision attendue
 
 Validez-vous la refonte visuelle ? Dites-moi les écrans que vous souhaitez voir retravaillés en priorité, ou les effets à atténuer.
+
+## Incrément 6.19 — Heures supplémentaires (détection, autorisation, validation, paie ou repos, contingent)
+
+> Date : 2026-11-18 — Statut : **validé** (2026-11-18). Choix : origine **les deux** (demande préalable facultative, heures détectées validées par le manager) ; seuil **à la semaine** ; compensation **les deux** (paie ou repos compensateur) ; contrôles **contingent annuel et alertes, compteurs et tableau de bord, repos quotidien et durée maximale** (ADR-074).
+
+### 1. Synthèse
+
+Les heures supplémentaires sont calculées à partir des présences (6.17), sans saisie.
+
+- **Détection, semaine par semaine** :
+  - au-delà du **seuil hebdomadaire** (44 h par défaut ; un horaire peut avoir le sien, par exemple pour un temps partiel), les heures sont supplémentaires à partir du jour où le seuil est franchi ;
+  - tout le travail d'un **jour de repos** ou d'un **jour férié** est supplémentaire ;
+  - quatre catégories, chacune avec son taux et sa variable de paie : **jour**, **nuit** (21 h – 6 h par défaut), **repos / férié**, **repos / férié de nuit** ;
+  - recalcul automatique à chaque pointage, correction ou feuille de temps, et chaque nuit ; une semaine est « terminée » le lundi suivant.
+- **Contrôles** signalés sur la semaine : durée maximale du jour (10 h), de la semaine (facultative), repos minimal entre deux journées (11 h).
+- **Demande préalable** (facultative) :
+  - le collaborateur demande une autorisation depuis « Ma présence » ; son manager est prévenu et l'autorise ou la refuse avec un motif ;
+  - le manager peut aussi autoriser d'avance des heures pour un membre de son équipe ;
+  - une semaine entièrement couverte par des autorisations est **validée d'office** ; sinon, le manager est prévenu et la valide.
+- **Validation par le manager** (jamais pour soi) : il peut retenir moins d'heures que détecté, choisir **paiement** ou **repos compensateur**, ou refuser avec un motif ; il peut rouvrir sa décision tant que rien n'est envoyé en paie ni crédité en repos.
+- **Repos compensateur** : crédité au compteur de congés choisi (type « récupération »), par **demi-journées entières** (règle du compteur de congés) ; le reliquat est gardé en réserve pour les semaines suivantes. Option : repos majoré (heures × taux).
+- **Paie** : sur la période de paie, une carte « Heures supplémentaires » montre, par personne, les heures par variable (`OVERTIME_HOURS_25 / 50 / 100` des règles marocaines par défaut) et les semaines encore à valider ; un clic les **envoie dans les variables du mois**. L'envoi peut être refait tant que la période est ouverte ; les semaines envoyées ne changent plus.
+- **Contingent annuel** (80 h par défaut) : alerte « bientôt atteint » (80 %) puis « dépassé », une fois chacune, au manager et aux RH.
+- **Compteurs** (onglet « Heures supplémentaires ») : à valider, demandes, historique, tableau de bord de l'année (heures validées par catégorie, en attente, heures majorées, payées, jours de repos crédités, consommation du contingent, alertes, graphique par mois, export CSV) ; chacun voit son propre compteur dans « Ma présence ».
+
+**798 tests automatisés** sont verts sur 800 (776 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Les deux origines** | Demande préalable du collaborateur ou autorisation du manager ; heures détectées au-delà validées par le manager ; validation d'office des semaines couvertes | Intégration + E2E |
+| **Seuil à la semaine** | Seuil du client ou de l'horaire, jours de repos et fériés, nuit, dernières heures du jour de franchissement | Unitaires (12) + intégration |
+| **Paie ou repos** | Choix à la validation (défaut paramétrable) ; variables de la période de paie ; repos par demi-journées avec réserve | Intégration + base |
+| **Contingent et alertes** | Contingent annuel, seuil d'alerte, deux niveaux, destinataires manager et RH | Intégration |
+| **Compteurs et tableau de bord** | Par personne, par mois, totaux, export CSV, espace personnel | Intégration + E2E |
+| **Repos quotidien / durée maximale** | Alertes jour, semaine, repos entre deux journées | Unitaires + intégration |
+| **Droits** | `time.overtime:read` / `time.overtime:manage` sur le périmètre : DRH, gestionnaire RH, manager ; gestion de la paie : lecture ; envoi en paie : préparateur de paie | Intégration (rôles système) |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Séparation des tâches | Personne ne valide ses propres heures ; un manager ne s'autorise pas lui-même (sa demande suit la voie ordinaire) ; le préparateur de paie n'envoie pas ses propres heures |
+| Cohérence (base) | Semaine commençant un lundi, mois de paie valide, minutes positives et total exact, heures retenues au plus égales aux heures détectées, décision datée, refus motivé, demande de 15 min à 12 h |
+| Verrous (base) | Semaine envoyée en paie ou validée en repos : décision, minutes, compensation et crédit définitifs (trigger) ; personne et semaine jamais modifiées ; repos crédité par demi-journées entières |
+| Paie | Variables chiffrées comme les autres ; codes contrôlés contre les règles de paie du mois ; personnes sans accès restreint ou propre paie écartées et listées ; heures non journalisées par personne |
+| Isolation | Aucune donnée d'un autre client ; aucune suppression ; alertes de contingent en ajout seul ; le worker n'a aucun accès ; module sous licence `time` |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 146 | 232 (+7 : paramètres, détection à la semaine avec nuit, repos et contrôles, validation ajustée et réouverture, jour férié, demande préalable et validation d’office avec repos crédité, envoi en paie et verrous, compteurs, isolation et licence) — **2 échecs hors heures supplémentaires, déjà signalés en 6.18** | — |
+| `@ghr/contracts` | 77 (+13 : calcul de la semaine, nuit, repos, contrôles, mois de paie, heures majorées, demi-journées de repos, variables, contingent, schémas) | — | — |
+| `@ghr/database` | 29 | 137 (+1 : contrôles, demi-journées, suppressions interdites, accès du worker) | — |
+| Autres packages | 128 | 8 | — |
+| `@ghr/e2e` | — | — | 43 (+1 : paramètres, autorisation pour une collaboratrice, compteurs) |
+| **Total** | **380** | **377 (dont 2 en échec)** | **43** |
+
+Lint, typecheck, contrôle des dépendances et build passent. L’OpenAPI est régénéré : 398 chemins (+10). Les deux migrations sont appliquées sur Aiven (40 migrations).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Repos compensateur fractionnaire | Le compteur de congés n'accepte que des demi-journées (contrainte de la base) : créditer 0,25 jour échouait | Repos tenu en minutes avec une réserve ; seules les demi-journées entières sont créditées ; semaine en repos rendue définitive (seconde migration) |
+| Notification « à valider » | Elle n'était envoyée qu'au premier passage d'une semaine à « terminée » : une semaine terminée sans heures, puis complétée, n'était jamais signalée | Envoi dès qu'une semaine terminée attend une validation, une seule fois (clé de dédoublonnage) |
+| Alertes de contingent | Une alerte « bientôt atteint » pouvait suivre un « dépassé » | Plus de « bientôt atteint » après un dépassement |
+| Règle d'architecture (6.18) | Deux imports du recrutement contournaient l'API publique du module IAM (contrôle des dépendances en échec) | Point d'entrée `iam/index.ts` créé ; plus aucune violation |
+| Lecture en base dans les tests | Le compte propriétaire est soumis à la sécurité par ligne : sans contexte client, il ne voit rien | Lectures de contrôle faites dans le contexte du client |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Coût en montant dans le tableau de bord | Non : le salaire est confidentiel ; le tableau donne les heures majorées, le montant exact vient du calcul de paie |
+| Seuil journalier ou mixte | Non retenu (votre choix : semaine) |
+| Pause déduite un jour férié travaillé | Comme pour toute journée planifiée (règle des présences 6.17) |
+| Postes de nuit à cheval sur deux jours | Toujours une limite des présences : une plage tient dans la journée |
+| Semaine à cheval sur deux mois | Rattachée au mois de son dimanche (pas de coupure du seuil) |
+
+### 7. À faire de votre côté
+
+1. Les deux migrations sont **appliquées sur Aiven**. **Redémarrez** votre `pnpm dev`.
+2. **Temps et présences → Paramètres → Heures supplémentaires** : vérifiez le seuil, la plage de nuit, les taux et les variables de paie, le contingent ; pour le repos compensateur, créez d'abord un type de congé « récupération » décompté, puis choisissez-le.
+3. Les rôles DRH, gestionnaire RH et manager reçoivent les nouveaux droits ; pour un rôle personnalisé, ajoutez `time.overtime:read` / `time.overtime:manage`.
+4. **Paie** : sur une période ouverte, carte « Heures supplémentaires » → « Envoyer dans les variables », puis lancez le calcul.
+
+### 8. Décision attendue
+
+Validez-vous les heures supplémentaires (6.19) ? Je proposerai ensuite la suite de la paie (déclarations sociales et fiscales, ou autre priorité de votre choix).
+
+## Incrément 6.20 — Paie : rappels et corrections (rappels différentiels, bulletins rectificatifs, annulations, réouverture)
+
+> Date : 2026-11-18 — Statut : **validé** (2026-11-18). Choix : rappels **différentiels automatiques** ; déclenchement **détection + choix** ; corrections **bulletin rectificatif, réouverture de période, annulation d'un bulletin** ; profondeur **paramétrable, 12 mois** (ADR-075).
+
+### 1. Synthèse
+
+Une paie clôturée n'est jamais modifiée en place : chaque correction est recalculée, tracée et validée par une seconde personne.
+
+- **Rappels** (période ouverte, carte « Rappels des mois clôturés ») :
+  - « Rechercher les rappels » repère les salariés dont un mois clôturé a changé depuis : salaire ou situation, éléments de paie, absences, contrat, nouvelle version des règles, embauche antidatée ;
+  - le mois est **recalculé** avec les règles de ce mois ; l'écart s'affiche rubrique par rubrique (brut, net) ;
+  - le gestionnaire **inclut** le rappel ou l'**écarte** avec un motif ; la clôture est refusée tant qu'un rappel attend une décision ;
+  - au calcul, les rappels inclus s'ajoutent au bulletin du mois en lignes « Rappel 09/2026 — Salaire de base », avec les cotisations et l'impôt du mois d'origine ;
+  - à la clôture, le rappel est payé et devient la nouvelle référence : jamais de double rappel.
+- **Bulletin rectificatif** : le mois est recalculé avec les données corrigées ; un **valideur** (autre personne) l'approuve ; les cumuls de l'année sont corrigés ; l'écart de net est **régularisé** sur la paie suivante (ligne « Régularisation bulletin rectificatif 08/2026 ») ; le collaborateur voit son bulletin d'origine « remplacé » et télécharge le **BULLETIN RECTIFICATIF**.
+- **Annulation d'un bulletin** (versé à tort) : même circuit ; le net versé est à récupérer sur la paie suivante.
+- **Réouverture d'une période** : demandée avec un motif, approuvée par une autre personne ; impossible si des fichiers (virements, déclarations) ont été produits, si un mois suivant est clôturé ou si des corrections portent sur ce mois ; les cumuls de la période sont retirés, puis remis à la nouvelle clôture.
+- **Profondeur des rappels** : paramétrable de 1 à 36 mois (12 par défaut), sur la page Paie.
+- **À valider** : la page Paie liste les corrections et réouvertures en attente de décision.
+
+**812 tests automatisés** sont verts sur 814 (798 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Différentiel automatique** | Recalcul du mois d'origine, écart rubrique par rubrique en décimal exact, lignes de rappel, référence mise à jour à la clôture | Unitaires (7) + intégration |
+| **Détection + choix** | Changements postérieurs à la référence, décision inclure / écarter (motif), clôture bloquée tant qu'une décision manque | Intégration |
+| **Bulletin rectificatif** | Demande, double validation, cumuls corrigés, régularisation du net, PDF rectificatif, statut côté collaborateur | Intégration |
+| **Annulation d'un bulletin** | Même circuit, net à récupérer sur la paie suivante | Intégration |
+| **Réouverture de période** | Conditions bloquantes, double validation, cumuls retirés puis remis, rappels et régularisations remis en cours | Intégration + base |
+| **Profondeur paramétrable** | 1 à 36 mois, 12 par défaut | Intégration + E2E |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Séparation des tâches | La personne qui demande une correction ou une réouverture ne la décide pas (application **et** contrainte de base) ; décisions avec authentification récente ; jamais sa propre paie |
+| Immutabilité | Bulletins clôturés jamais modifiés ; rappel payé définitif ; correction figée dès la demande, décision définitive ; la base n'autorise la réouverture d'une période que si une réouverture approuvée postérieure à la clôture existe |
+| Montants | Recalculs, écarts et bulletins rectifiés chiffrés par la clé du client ; visibles avec la lecture restreinte du dossier ; téléchargements journalisés |
+| Cohérence | Clôture refusée si un rappel attend une décision ou si le calcul n'a pas intégré les rappels et régularisations ; correction refusée si le bulletin a changé depuis la demande |
+| Isolation | Aucune donnée d'un autre client ; le worker n'a aucun accès ; seuls les rappels non payés peuvent être supprimés |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 146 | 237 (+5 : augmentation rétroactive détectée, décision exigée et rappel payé ; bulletin rectificatif et annulation avec double validation, cumuls, régularisation du net et bulletins du collaborateur ; réouverture bloquée puis approuvée et nouvelle clôture ; profondeur ; isolation) — **2 échecs hors paie, déjà signalés en 6.18** | — |
+| `@ghr/contracts` | 84 (+7 : décimaux exacts, mois, écart par rubrique, référence absente, lignes de rappel, régularisation du net, motif) | — | — |
+| `@ghr/database` | 29 | 138 (+1 : séparation des tâches, motifs, résultats cohérents, suppressions interdites, accès du worker) | — |
+| Autres packages | 128 | 8 | — |
+| `@ghr/e2e` | — | — | 44 (+1 : profondeur des rappels) |
+| **Total** | **387** | **383 (dont 2 en échec)** | **44** |
+
+Lint, typecheck, contrôle des dépendances et build passent. L’OpenAPI est régénéré : 409 chemins (+11). La migration est appliquée sur Aiven (41 migrations).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Import circulaire | Le service des périodes (clôture) et celui des corrections s'importaient mutuellement | Briques communes des périodes extraites dans `payroll-period-helpers.ts` |
+| Téléchargement du bulletin rectificatif | La réponse n'était jamais envoyée (mode de réponse Nest), la requête restait suspendue | Mode `passthrough`, comme les autres bulletins |
+| Calculs dans le test | Le traitement par lots est désactivé par défaut dans les tests | Activé pour ce fichier, comme pour les autres tests de paie |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Rappel d'un salarié sorti (sans paie ultérieure) | Signalé « à régulariser » ; à payer hors paie |
+| Fichiers de paie (virements, déclarations) | Ils restent ceux du calcul de clôture ; rappels et régularisations figurent dans les fichiers du mois où ils sont payés |
+| Impôt des rappels | Celui du mois d'origine recalculé (méthode du rappel), sans étalement sur plusieurs années |
+| Cumuls des rappels | Comptés dans l'année du mois de paiement ; ceux d'un bulletin rectificatif, dans l'année d'origine |
+| Rappel au-delà de la profondeur | Correction manuelle (variables du mois) |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** (41 migrations). **Redémarrez** votre `pnpm dev`.
+2. Page **Paie** : réglez la profondeur des rappels si 12 mois ne conviennent pas.
+3. Après une modification rétroactive (augmentation datée du passé, absence saisie tard…) : ouvrez la période en cours, **Rechercher les rappels**, décidez, puis calculez.
+4. Les corrections et réouvertures sont décidées par une personne ayant le droit de clôture, autre que le demandeur.
+
+### 8. Décision attendue
+
+Validez-vous les rappels et corrections de paie (6.20) ? Je proposerai ensuite la suite de votre choix (déclarations sociales et fiscales, tableaux de bord RH, recherche globale…).
+
+## Incrément 6.21 — Déclarations sociales et fiscales, attestations RH
+
+> Date : 2026-11-18 — Statut : **validé** (2026-11-18). Choix : **CNSS mensuelle (Damancom)**, **IR mensuel**, **état 9421 annuel**, **attestations salarié et attestations RH paramétrables et imprimables** ; suivi **cycle complet** ; formats **paramétrables, à vérifier** (ADR-076).
+
+### 1. Synthèse
+
+**Déclarations** (Paie → onglet « Déclarations ») :
+
+- **Échéancier de l'année** : CNSS et IR de chaque mois de paie, état 9421 de l'année précédente ; échéance, état (à préparer, contrôlée, déposée, payée), retard, rectificative à déposer.
+- **Préparer** calcule la déclaration à partir des paies clôturées : nombre de salariés, assiette, parts salariale et patronale par rubrique, montant à verser. Les bulletins rectifiés ou annulés (6.20) sont pris en compte ; les rappels sont déclarés le mois où ils sont payés. La 9421 part des cumuls de l'année.
+- **Contrôles** : numéro d'affiliation CNSS et identifiant fiscal de la société, immatriculation de chaque salarié (bloquants) ; CIN et mois non clôturés pour la 9421 (avertissements).
+- **Fichier** produit par le modèle d'export choisi : bordereau CNSS, état IR mensuel (CSV), état 9421 (XML) ; structures **indicatives**, modifiables dans Paie → Exports.
+- **Préétabli de la CNSS** : import du fichier, rapprochement avec les salariés payés (entrants à déclarer, assurés non payés, immatriculations manquantes) ; structure du fichier paramétrable.
+- **Cycle** : préparée → contrôlée → **déposée** (référence, date) → **payée** (référence, date, montant). Une déclaration déposée ne change plus ; si une correction arrive après, une **rectificative** est proposée.
+- **Relances** : avant l'échéance (5 jours par défaut) et en retard, aux responsables de la paie de la société, y compris pour une déclaration attendue non préparée.
+
+**Attestations** (menu « Attestations ») :
+
+- **Modèles paramétrables** : titre et texte en français (et en anglais), variables du dossier à insérer en un clic (nom, emploi, dates, société, adresse, salaire, compte bancaire, revenus de l'année…), signataire, libre-service ou sur demande, document annuel.
+- **Modèles standard** prêts à l'emploi : attestation de travail, attestation de salaire, domiciliation de salaire, certificat de travail, attestation de revenus annuels.
+- **Collaborateur** : obtient lui-même les documents en libre-service (attestation de travail, revenus annuels) et demande les autres aux RH (prévenus).
+- **RH** : délivrent un document à un collaborateur de leur périmètre, traitent les demandes (refus motivé), consultent le **registre**.
+- **PDF** : en-tête de la société et logo, titre, texte, lieu et date, signataire, **code de vérification**. Toute personne peut vérifier l'authenticité d'un document sur `/verify/<espace>` sans voir aucune donnée personnelle.
+- Un document citant une donnée confidentielle (salaire, compte, revenus, CIN) n'est délivré qu'avec la lecture restreinte du dossier ; si la donnée manque, le document est refusé plutôt que faux.
+
+**Correctif transverse** : un défaut des incréments 6.14 et 6.15 a été trouvé et corrigé (voir § 5).
+
+**834 tests automatisés** sont verts sur 836 (812 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **CNSS mensuelle (Damancom)** | Montants par rubrique, contrôles, bordereau, préétabli et rapprochement | Unitaires + intégration |
+| **IR mensuel** | Retenues du mois, montant à verser, état CSV | Intégration |
+| **État 9421 annuel** | Cumuls de l'année, contrôles, XML indicatif | Intégration |
+| **Cycle complet** | Préparée, contrôlée, déposée, payée, rectificative, échéancier, relances | Intégration + base |
+| **Attestations salarié** | Libre-service, demande aux RH, registre, vérification publique | Intégration + E2E |
+| **Attestations RH paramétrables et imprimables** | Modèles à variables contrôlées, versions, PDF bilingue, modèles standard | Unitaires + intégration + E2E |
+| **Formats à vérifier** | Modèles d'export modifiables ; structure du préétabli paramétrable ; points listés dans `docs/payroll/exports-a-verifier.md` | — |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Données confidentielles | Montants des déclarations, préétabli, contenu des attestations chiffrés par la clé du client ; attestation C3 délivrée seulement avec la lecture restreinte du dossier ; chaque délivrance et chaque téléchargement journalisés |
+| Immutabilité | Déclaration déposée définitive (trigger) ; registre des attestations en ajout seul ; demande décidée une fois |
+| Exactitude | Fichier régénéré à l'identique et refusé si les données ont changé ; document refusé si une donnée nécessaire manque |
+| Vérification | Code de vérification imprimé ; seule son empreinte est indexée ; la vérification publique ne révèle ni nom ni montant |
+| Séparation des tâches | Personne ne traite sa propre demande de document |
+| Isolation | Aucune donnée d'un autre client ; le worker n'a aucun accès ; aucune suppression |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 146 | 248 (+11 : déclaration CNSS et IR préparée, contrôlée, déposée puis payée ; déclaration déposée verrouillée et rectificative après correction ; état 9421 depuis les cumuls ; préétabli importé et rapproché ; échéancier et relances ; isolation ; modèles d'attestation et variables contrôlées ; délivrance, registre et PDF ; libre-service et demande aux RH ; donnée confidentielle et donnée manquante ; vérification publique) — **2 échecs hors périmètre, déjà signalés en 6.18** | — |
+| `@ghr/contracts` | 93 (+9 : échéances, période, préétabli, rapprochement, rendu des attestations, variables et sensibilité, modèles standard ; **tous** les schémas de modification sans valeurs par défaut) | — | — |
+| `@ghr/database` | 29 | 139 (+1 : déclaration déposée définitive, demande décidée une fois, registre en ajout seul, suppressions interdites, accès du worker) | — |
+| Autres packages | 128 | 8 | — |
+| `@ghr/e2e` | — | — | 45 (+1 : modèles standard, délivrance d'une attestation de travail, registre) |
+| **Total** | **396** | **395 (dont 2 en échec)** | **45** |
+
+Lint, typecheck, contrôle des dépendances et formatage passent. L'OpenAPI est régénéré : 431 chemins (+22). La migration est appliquée sur Aiven (42 migrations).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| **Défaut existant (6.14, 6.15)** | Avec Zod 4, une modification partielle reprend les valeurs par défaut du formulaire de création. Renommer une campagne d'entretiens **vidait ses populations** et remettait ses options ; modifier un domaine, un organisme, un motif, une compétence ou une formation pouvait **réactiver** un élément désactivé | Utilitaire `noDefaults` appliqué aux 6 schémas ; un test vérifie désormais **tous** les schémas de modification |
+| Attestation de travail | Le même défaut retirait le libre-service lors d'une modification du modèle | Schéma de modification sans valeurs par défaut |
+| Nom en conflit | La formation exporte déjà des « variables d'attestation » | Noms préfixés `HR_` |
+| Import circulaire | Le service des déclarations importait un utilitaire du service des exports (cycle via la paie) | Utilitaire déplacé dans le module de rendu |
+| Relances | La relance quotidienne pouvait passer avant les clôtures du jour | Au plus une fois par heure ; notifications dédoublonnées |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Formats officiels (e-BDS, XSD 9421) | Structures indicatives, à comparer aux cahiers des charges ; modifiables sans développement |
+| Dépôt et paiement en ligne | Hors de l'outil (portails Damancom, SIMPL-IR) : on enregistre la référence et la date |
+| Accusé de dépôt joint | Non : la référence et un commentaire sont conservés (stockage de fichiers à installer, 6.4) |
+| Attestations en arabe | Non : les polices standard du PDF ne couvrent pas l'arabe ; français et anglais |
+| Personnel occasionnel, stagiaires (9421) | Non couverts par le modèle indicatif |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** (42 migrations). **Redémarrez** votre `pnpm dev`.
+2. **Paie → Exports** : installez les modèles « déclaration » (bordereau CNSS, état IR, état 9421) et faites-les vérifier ; puis **Paie → Déclarations → Paramètres** : choisissez-les, vérifiez les échéances et la structure du préétabli.
+3. Renseignez le **n° d'affiliation CNSS** et l'**identifiant fiscal** de chaque société, et les **pièces d'identité** (CNSS, CIN) des salariés.
+4. **Attestations → Modèles** : « Ajouter les modèles standard », puis adaptez les textes, le signataire et le libre-service.
+
+### 8. Décision attendue
+
+Validez-vous les déclarations et attestations (6.21) ? Prochaines pistes : tableaux de bord RH, recherche globale, ou l'installateur avec paramétrage complet que vous avez évoqué.
+
+## Incrément 6.22 — Tableau de bord RH : vision globale, comparatifs et filtres
+
+> Date : 2026-11-18 — Statut : **validé** (2026-11-20). Choix : comparatifs **évolution dans le temps, entre entités, entre populations, objectifs et seuils** ; filtres **période, organisation, population, filtres enregistrés** ; accès **selon les droits** ; fonctions **détail au clic, export Excel / PDF, personnalisable, alertes sur seuils** (ADR-077).
+
+### 1. Synthèse
+
+Nouveau menu **« Tableau de bord RH »** : 26 indicateurs de tous les modules, regroupés en 9 domaines.
+
+| Domaine | Indicateurs |
+|---|---|
+| Effectifs | effectif, équivalents temps plein, âge moyen, part des femmes, ancienneté moyenne |
+| Mouvements | embauches, départs, taux de rotation |
+| Absences | jours de congé et d'absence, jours d'absence (maladie, sans solde), taux d'absentéisme |
+| Paie | masse salariale brute, coût employeur, salaire brut moyen (paies clôturées, bulletins rectifiés compris) |
+| Temps | heures supplémentaires validées, jours en anomalie de pointage |
+| Formation | heures de formation, part des collaborateurs formés |
+| Recrutement | postes ouverts, candidatures, recrutements, délai de recrutement |
+| Entretiens | entretiens réalisés, appréciation moyenne |
+| Talents | hauts potentiels, postes clés couverts (état actuel) |
+
+- **Période** : mois en cours, mois dernier, 3 ou 12 derniers mois, depuis le début de l'année, année dernière, ou de mois à mois (36 mois au plus).
+- **Comparaison** : même période N-1 ou période précédente ; écart en valeur et en %, coloré selon le sens favorable de l'indicateur ; **évolution mois par mois** avec la courbe de référence.
+- **Comparatif entre entités et populations** : répartition par société, pays, établissement, unité, emploi, type de contrat, genre, tranche d'âge ou d'ancienneté ; onglet « Comparatif » qui met les groupes côte à côte pour les indicateurs choisis.
+- **Filtres** sur tout le tableau de bord : société, pays, établissement, unité (avec ses sous-unités), emploi, type de contrat, genre, tranche d'âge, ancienneté. Un filtre sans objet pour un indicateur (ex. le genre pour une demande de recrutement) est signalé.
+- **Vues enregistrées** : période, comparaison, répartition et filtres retrouvés en un clic ; une vue peut ouvrir le tableau de bord par défaut.
+- **Détail au clic** : chaque chiffre (et chaque groupe d'une répartition) ouvre la liste des collaborateurs ou éléments concernés, avec un lien vers la fiche.
+- **Personnalisable** : chacun ordonne et masque ses indicateurs.
+- **Objectifs et seuils** : plafond ou plancher, seuil d'alerte facultatif (vigilance, puis alerte), pour toutes les sociétés ou une société. Avec l'alerte activée, l'objectif est évalué chaque jour sur le dernier mois complet ; les responsables couvrant son périmètre reçoivent une notification, une fois par mois.
+- **Exports** : Excel (indicateurs, évolution, répartition) et PDF de synthèse avec courbes.
+- **Présentation** (à votre demande) : une couleur par domaine, reprise partout (bandeau « vue d'ensemble » en tête, cartes, courbes, détail, comparatif) ; pastilles de période et de comparaison dans une barre qui reste visible ; carte mise en avant par domaine ; écarts en pastilles vert / rouge selon le sens favorable ; jauge d'objectif ; comparatif en carte de chaleur ; thème sombre ajusté. La palette est vérifiée pour les daltoniens et le contraste ; chaque couleur est accompagnée du nom et de l'icône du domaine.
+
+**Ce que chacun voit** : un indicateur n'est calculé que sur les dossiers que l'utilisateur peut consulter avec la permission de son module. Un manager voit son équipe, un gestionnaire de paie sa société ; le genre et l'âge exigent la lecture des données sensibles, la masse salariale la lecture des bulletins. Un chiffre ne révèle donc jamais plus que les fiches elles-mêmes.
+
+**864 tests automatisés** sont verts sur 866 (834 avant).
+
+### 1 bis. Refonte demandée : un onglet par module
+
+À votre demande (« pour chaque module un onglet avec tous les indicateurs possibles pour le suivi »), le tableau de bord est réorganisé :
+
+- **Vue d'ensemble** : une tuile par module avec ses trois indicateurs clés ; un clic ouvre l'onglet du module.
+- **Un onglet par module**, avec tous ses indicateurs, ses analyses (graphiques cliquables jusqu'à la liste des collaborateurs) et son comparatif entre entités ou populations.
+- **Objectifs et alertes** : onglet inchangé.
+
+| Onglet | Indicateurs | Analyses |
+|---|---|---|
+| Effectifs et mouvements (15) | effectif, ETP, âge et ancienneté moyens, part des femmes, **taux d'encadrement**, collaborateurs par manager, temps partiel, CDD, embauches, départs, solde, **turnover**, départs de moins d'un an, mobilités internes | évolution, **pyramide des âges** (âge × genre), embauches et départs par mois, **départs par motif**, départs par ancienneté, effectif par contrat, ancienneté et unité, part des femmes par emploi, mouvements par type |
+| Absences (6) | jours de congé, jours d'absence, absentéisme, arrêts maladie, durée moyenne d'un arrêt, collaborateurs absents | évolution, jours par type d'absence, absentéisme par unité, absences par âge |
+| Paie (5) | masse salariale, coût employeur, salaires brut et net moyens, taux de charges patronales | évolution, par société, salaire moyen par genre (avec l'écart hommes / femmes), par emploi, par ancienneté |
+| Temps et présences (5) | heures sup, heures sup par collaborateur concerné, heures travaillées, jours et taux d'anomalie | évolution, heures sup par unité, anomalies par type |
+| Formation (7) | heures, part des formés, heures par formé, présence, réussite, sessions, coût | évolution, heures par domaine, formés par unité, heures par genre |
+| Recrutement (7) | postes ouverts, candidatures, candidatures par poste, recrutements, transformation, délai, acceptation des propositions | évolution, **entonnoir des étapes**, candidatures par source, recrutements par emploi |
+| Entretiens (5) | réalisation, entretiens terminés, appréciation moyenne, entretiens en cours, actions de développement | répartition des appréciations, réalisation par unité, entretiens en cours par étape |
+| Talents (7) | évalués, hauts potentiels, risque de départ élevé, souhaits de mobilité, postes clés, couverture, successeurs par poste | **matrice 9 cases**, risque de départ, préparation des successeurs |
+
+Soit **57 indicateurs** (26 auparavant) et **36 analyses**. Mêmes règles de droits : une analyse qui croise le genre ou l'âge n'apparaît qu'avec la lecture des données sensibles ; être manager se lit sur tout le client (donnée non sensible). Écarts : le motif de départ est celui saisi au départ ; la case de la matrice et le type d'anomalie retenus sont ceux de l'évaluation calibrée et de la première anomalie du jour.
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Vision globale sur tous les modules** | 26 indicateurs, 9 domaines, calculés à la demande depuis les modules (aucune copie) | Unitaires + intégration + E2E |
+| **Évolution dans le temps** | N-1 ou période précédente, évolution mensuelle | Unitaires + intégration |
+| **Entre entités** | Répartition et comparatif par société, pays, établissement, unité | Intégration + E2E |
+| **Entre populations** | Emploi, contrat, genre, tranches d'âge et d'ancienneté | Unitaires + intégration |
+| **Objectifs et seuils** | Plafond / plancher, vigilance / alerte, par société | Unitaires + intégration + E2E |
+| **Filtres période, organisation, population** | Sur tout le tableau de bord ; sous-unités comprises ; filtres sans objet signalés | Unitaires + intégration |
+| **Filtres enregistrés** | Vues personnelles, une par défaut | Intégration + E2E |
+| **Selon les droits** | Permission du module et périmètre de chaque indicateur ; « soi-même » exclu ; C2 / C3 | Intégration |
+| **Détail au clic** | Liste des personnes ou éléments, par groupe, lien vers la fiche | Intégration + E2E |
+| **Export Excel / PDF** | Classeur trois onglets (fr / en / ar), PDF de synthèse (fr / en) | Intégration + E2E |
+| **Personnalisable** | Ordre et indicateurs masqués, par utilisateur | Intégration |
+| **Alertes sur seuils** | Évaluation quotidienne, notification une fois par objectif et par mois | Intégration |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Aucun chiffre sans droit | La page s'ouvre avec `analytics.dashboard:read`. Chaque indicateur exige EN PLUS la permission de son module, sur son périmètre ; un module non activé ne donne rien |
+| Pas plus que les fiches | Agrégats calculés sur les seuls dossiers consultables un par un ; le périmètre « soi-même » n'y compte pas |
+| Données sensibles | Genre et âge : lecture sensible (C2) ; masse salariale : lecture des bulletins (C3) ; détail C2 / C3 et exports journalisés |
+| Pas de copie | Indicateurs calculés à la demande, sans entrepôt : rien n'est dupliqué, rien n'est en retard |
+| Exactitude | Montants jamais additionnés entre devises ; paie des seules périodes clôturées, bulletins rectifiés ou annulés pris en compte |
+| Alertes | Destinataires : utilisateurs du tableau de bord dont le périmètre couvre tout celui de l'objectif ; la notification ne cite qu'un agrégat |
+| Base | Seuil d'alerte cohérent avec l'objectif, un seul objectif par indicateur et société (contraintes) ; vues et disposition personnelles ; le worker n'a aucun accès |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 154 (+8 : attributs à date, sous-unités et regroupement, filtres sans objet, stock de fin de période, rotation sur l'effectif moyen, personnes formées distinctes, devises non additionnées, jours théoriques) | 260 (+12 : onglets des modules — encadrement, pyramide des âges, départs par motif, détail d’une case de la pyramide ; arrêts maladie, durée moyenne, jours par type, analyses sensibles retirées sans droit ; effectifs, mouvements, N-1, évolution, répartition par société ; filtres de population et tranches d'âge ; absences et absentéisme ; détail d'un groupe ; manager limité à son équipe, sans lecture sensible ; refus sans permission, autre client sans donnée ; objectif en alerte, notification unique, doublon refusé ; vues personnelles et disposition ; exports Excel et PDF ; masse salariale des paies clôturées et lecture des bulletins exigée) — **2 échecs hors périmètre, déjà signalés en 6.18** | — |
+| `@ghr/contracts` | 100 (+7 : âge et ancienneté, mois et périodes de comparaison, préréglages, bornes de période, écarts, objectifs et seuils, catalogue et disposition) | — | — |
+| `@ghr/database` | 29 | 140 (+1 : seuil cohérent, un seul objectif « toutes sociétés », worker exclu, réglages conservés) | — |
+| Autres packages | 129 (+1 : graduations rondes des graphiques) | 8 | — |
+| `@ghr/e2e` | — | — | 46 (+1 : indicateurs, détail, répartition, vue enregistrée, objectif, export Excel) |
+| **Total** | **412** | **408 (dont 2 en échec)** | **46** |
+
+Lint, typecheck, contrôle des dépendances et formatage passent. L'OpenAPI est régénéré : 441 chemins (+10). La migration est appliquée sur Aiven (43 migrations).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Périmètre « soi-même » | Un manager lié à son dossier recevait l'âge moyen calculé sur lui seul (attribution automatique du collaborateur) | Le tableau de bord ignore ce périmètre : il ne porte que sur des populations |
+| Module des permissions | Le catalogue des modules n'a pas de module « analytics » : la synchronisation des permissions était refusée | Permissions rattachées au module « core » (comme les notifications) |
+| Contrats non recompilés | Deux tests web échouaient avec une version périmée du paquet des contrats | Recompilation ; aucun changement de code |
+| Tests en parallèle | Lancés en même temps, les tests E2E et d'intégration ralentissaient la machine (délais dépassés) ; une génération simultanée du client Prisma a vidé son dossier | Suites relancées séparément ; client régénéré |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Conversion des devises | Non : aucun référentiel de taux daté. Les montants de plusieurs devises sont signalés ; filtrer ou répartir par société |
+| Jours fériés dans l'absentéisme | Non : jours théoriques selon l'horaire de travail, sans retrancher les jours fériés (taux légèrement sous-estimé) |
+| Catégories d'absentéisme | Maladie et sans solde, non paramétrables |
+| Structure des unités | Celle d'aujourd'hui pour regrouper l'historique (l'affectation, elle, est lue à la date) |
+| Historique des postes clés | Non : état actuel seulement |
+| PDF en arabe | Édité en français (polices du PDF) ; Excel en arabe disponible |
+| Rapports personnalisés (requêteur) | Non : catalogue fermé d'indicateurs |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** (43 migrations) et les permissions synchronisées. **Redémarrez** votre `pnpm dev`.
+2. Ouvrez **Tableau de bord RH** : les rôles système (direction RH, gestionnaire RH, paie, formation, recrutement, manager, auditeur) y ont accès. Pour un rôle personnalisé, ajoutez la permission « Consulter le tableau de bord RH ».
+3. Dans **Objectifs et alertes**, fixez vos premiers objectifs (direction RH : permission « Définir les objectifs… »).
+4. Enregistrez vos vues habituelles et marquez-en une « par défaut ».
+
+### 8. Décision attendue
+
+Validez-vous le tableau de bord RH (6.22) ? Prochaines pistes : recherche globale, rapports personnalisés (requêteur), ou l'installateur avec paramétrage complet que vous avez évoqué.
+
+## Incrément 6.23 — Rapports personnalisés
+
+> Date : 2026-11-20 — Statut : **soumis à validation**. Choix : données **collaborateurs, absences et temps, paie, talents / formation / recrutement** ; constructeur **colonnes, filtres, tri, regroupements et totaux, tableau croisé, graphique** ; partage **avec des rôles, envoi programmé, bibliothèque de modèles** ; création **permission dédiée** ; envoi **lien sécurisé** (ADR-078).
+
+### 1. Synthèse
+
+Nouveau menu **« Rapports »**.
+
+- **9 sources de données** : collaborateurs, absences, soldes de congés, heures supplémentaires, paie, formations suivies, entretiens, évaluations des talents, candidatures. Environ 90 champs, plus les champs personnalisés du dossier.
+- **Trois présentations** :
+  - **Liste** : colonnes au choix, ordre, tri.
+  - **Synthèse** : jusqu'à deux regroupements (ex. société puis unité), mesures (nombre, valeurs distinctes, somme, moyenne, minimum, maximum), ligne de total, graphique en barres, courbe ou parts.
+  - **Tableau croisé** : lignes × colonnes avec une mesure et les totaux en marge (ex. effectif par unité et type de contrat).
+- **Filtres** : égal, contient, liste de valeurs, comparaisons, entre deux valeurs, vide / renseigné, et pour les dates « dans les N prochains jours » ou « dans les N derniers jours » (fins de contrat, anniversaires). Les rapports d'événements portent sur une période relative (mois en cours, 12 derniers mois…) ou des dates fixes ; présents seulement ou tous.
+- **Concepteur** avec **aperçu immédiat** à chaque modification.
+- **Bibliothèque de 14 modèles** : liste du personnel, effectif par unité et contrat, fins de contrat à 60 jours, anniversaires, anniversaires d'entrée, effectif par société, absences du mois, jours d'absence par type, soldes de congés, heures supplémentaires, masse salariale par mois et société, formation par collaborateur, avancement des entretiens, candidatures par source. Un clic en crée une copie modifiable.
+- **Partage avec des rôles** : chacun voit le rapport calculé avec **ses propres droits** (un manager ne voit que son équipe).
+- **Envoi programmé** (jour, semaine ou mois, à l'heure de votre fuseau) : notification et e-mail avec **un lien**. Aucune donnée ne part par e-mail.
+- **Export Excel** du rapport.
+
+**884 tests automatisés** sont verts sur 886 (864 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Données : collaborateurs** | Dossier, emploi, affectation, contrat, données personnelles (selon les droits), champs personnalisés | Intégration |
+| **Absences et temps** | Absences, soldes, heures supplémentaires | Intégration |
+| **Paie** | Totaux des bulletins clôturés (rectifiés compris) | Unitaires (modèles) |
+| **Talents, formation, recrutement** | Entretiens, évaluations, formations, candidatures | Unitaires (modèles) |
+| **Colonnes, filtres, tri** | 14 opérateurs, tri sur trois critères | Unitaires + intégration + E2E |
+| **Regroupements et totaux** | Deux niveaux, six mesures, totaux | Unitaires + intégration + E2E |
+| **Tableau croisé** | Lignes × colonnes, totaux en marge | Unitaires + intégration |
+| **Graphique** | Barres, courbe, parts | E2E (rendu) |
+| **Partage avec des rôles** | Calcul avec les droits de chaque lecteur | Intégration |
+| **Envoi programmé** | Lien sécurisé, fuseau du propriétaire, une fois par échéance | Unitaires + intégration + E2E |
+| **Bibliothèque de modèles** | 14 modèles valides | Unitaires + E2E |
+| **Permission dédiée** | Concevoir / consulter | Intégration |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Droits de chaque lecteur | Les données ne sont jamais celles de l'auteur : chaque ouverture calcule le rapport avec la permission de la source et le périmètre du lecteur |
+| Données personnelles | Un champ personnel (genre, âge, naissance, contact…) réduit les lignes aux dossiers dont le lecteur peut lire les données sensibles ; un champ confidentiel (C3) exige la lecture restreinte |
+| Pas de requête libre | Couche sémantique en liste fermée : aucun SQL n'est saisi ni généré ; source bornée à 20 000 lignes |
+| Envoi programmé | Notification et e-mail avec un lien seulement ; destinataires vérifiés (accès à la source) au moment de l'envoi |
+| Traçabilité | Création, modification, partage, programmation, export et calculs de rapports sensibles journalisés |
+| Base | Programmation cohérente avec la fréquence, définition au format objet (contraintes) ; le worker n'a aucun accès |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 157 (+3 : prochain envoi selon le fuseau, heure d'été, hebdomadaire et mensuel, anniversaires y compris le 29 février) | 266 (+6 : catalogue et sources accessibles ; liste depuis un modèle, filtres, nom unique ; synthèse avec totaux, tableau croisé, champ inconnu refusé ; partage à un rôle calculé avec le périmètre du manager, données sensibles restreintes, propriétaire seul pour modifier ; refus sans permission, autre client vide ; envoi programmé une fois par échéance avec lien, export Excel) — **2 échecs hors périmètre, déjà signalés en 6.18** | — |
+| `@ghr/contracts` | 109 (+9 : filtres sans accents, listes, dates à venir / passées, tri, synthèse, tableau croisé, définitions et champs inconnus, sensibilité, périodes, programmation, modèles) | — | — |
+| `@ghr/database` | 29 | 141 (+1 : programmation cohérente, définition objet, worker exclu) | — |
+| Autres packages | 129 | 8 | — |
+| `@ghr/e2e` | — | — | 47 (+1 : modèle de la bibliothèque, résultat, Excel, envoi programmé, concepteur avec aperçu) |
+| **Total** | **424** | **415 (dont 2 en échec)** | **47** |
+
+Lint, typecheck, contrôle des dépendances et formatage passent. L'OpenAPI est régénéré : 448 chemins (+7). La migration est appliquée sur Aiven (44 migrations).
+Un test existant de la paie était instable (il cherchait le texte « 600 » dans le journal d'audit, que des identifiants aléatoires pouvaient contenir) : il vérifie désormais l'absence du montant lui-même.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Fuseau de Casablanca | Le test d'envoi supposait Casablanca à UTC+1 ; la base horaire de Node (2026e) le place à UTC+0 en novembre 2026 | Le calcul suit la base horaire officielle ; le test utilise un fuseau sans heure d'été (Tokyo) |
+| Nom de constante en conflit | Le dossier exporte déjà des « statuts d'emploi » | Renommé pour les rapports |
+| Manager et son propre dossier | Le manager voit aussi sa propre ligne (périmètre « soi-même » de son compte collaborateur) | Comportement conservé : un rapport liste des dossiers que l'on peut consulter |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Situation à une date passée | Les champs du collaborateur reflètent son dossier aujourd'hui (ou au départ) |
+| Pièce jointe Excel par e-mail | Non (choix « lien sécurisé ») |
+| Montants de plusieurs devises | Additionnés tels quels dans une synthèse : regroupez par devise ou par société |
+| Jointures libres entre sources | Non : une source par rapport (les champs du collaborateur sont repris dans chaque source) |
+| Nom du candidat | Non disponible (protection des candidats) |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** (44 migrations) et les permissions synchronisées. **Redémarrez** votre `pnpm dev`.
+2. Menu **Rapports** : la direction RH, les gestionnaires RH, la paie, la formation et le recrutement conçoivent ; les managers et l'auditeur consultent les rapports partagés avec eux.
+3. Commencez par la **bibliothèque de modèles**, puis adaptez ou partagez.
+
+### 8. Décision attendue
+
+Validez-vous les rapports personnalisés (6.23) ? Prochaines pistes : recherche globale, installateur complet, industrialisation.
+
+## Incrément 6.24 — Mise à niveau : éléments fixes, import complet, grille d'entretien, imports de formation
+
+> Date : 2026-11-20 — Statut : **soumis à validation**. Choix : éléments fixes **écran du catalogue, saisie en masse des montants** ; dossier complet **paie, coordonnées bancaires, champs personnalisés, pièces d'identité** (une ligne par personne, création ou mise à jour) ; grille d'entretien **assistant en étapes, aperçu et duplication, codes automatiques** ; formation **domaines et organismes, catalogue, compétences, historique** (ADR-079).
+
+### 1. Synthèse
+
+- **Paie → onglet « Éléments fixes »** : la liste des primes et retenues mensuelles du pays (transport, panier…). Vous les **ajoutez, modifiez ou supprimez sans écrire de formule** : nature (gain, avantage, retenue), imposable, soumis à cotisations, au prorata, actif. Chaque changement va dans un brouillon des règles, à la date d'effet de votre choix, puis vous le publiez : les mois déjà calculés ne bougent pas. Les éléments du pack Maroc (part exonérée jusqu'au plafond) restent gérés par l'éditeur des règles ; ici, vous changez leur libellé ou les désactivez.
+- **Saisie en masse des montants** : un élément, une société, une date d'effet. Le tableau montre tous les collaborateurs avec leur montant en vigueur. Vous saisissez un montant (ou le même pour tous), ou vous arrêtez l'élément. L'enregistrement est tout ou rien.
+- **Import du dossier complet** : un seul fichier, une ligne par personne.
+  - Matricule connu : le dossier est mis à jour à la date d'effet. Seules les colonnes remplies et les valeurs différentes changent.
+  - Matricule inconnu ou vide : la personne est embauchée.
+  - Contenu : identité, emploi, affectation, contrat, paie (salaire, personnes à charge, CIMR), un montant par élément fixe, coordonnées bancaires, pièce d'identité, champs personnalisés.
+  - Le modèle téléchargé contient vos propres éléments fixes et champs personnalisés.
+- **Grille d'entretien en trois étapes** :
+  - informations ;
+  - sections et questions : ajout par type, glisser-déposer, vraie liste de choix ;
+  - aperçu de l'entretien.
+  - Plus aucun code, clé ni format « A=… ; B=… » à saisir, et une grille se duplique en un clic.
+- **Imports de la formation** : domaines, organismes, motifs, catégories de compétences, compétences, catalogue des formations (avec les compétences visées) et **historique des formations suivies**. Pour l'historique, les participants d'une même session passée sont regroupés, et les compétences sont acquises en cas de réussite. Un bouton « Importer » est ajouté dans Formation.
+
+**896 tests automatisés** sont verts sur 898 (884 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Éléments fixes : ajout, modification, suppression** | Catalogue par pays, brouillon daté, publication ; suppression contrôlée (rubrique qui le cite, montants en cours) | Unitaires + intégration + E2E |
+| **Saisie en masse** | Montant ou arrêt par contrat à une date, valeur identique ignorée, tout ou rien | Intégration + E2E |
+| **Import complet : identité, emploi, contrat** | Création ou mise à jour datée, valeurs différentes seulement | Intégration + E2E |
+| **Import complet : paie** | Situation de paie datée, éléments fixes (colonnes par élément, « - » arrête) | Intégration |
+| **Import complet : banque** | Demande à valider par une autre personne | Intégration |
+| **Import complet : champs personnalisés, pièces d'identité** | Contrôlés par type ; pièce ajoutée si inconnue | Intégration |
+| **Grille : assistant, aperçu, duplication, codes automatiques** | Trois étapes, clés générées | Unitaires + E2E |
+| **Imports formation (référentiel, catalogue, compétences)** | 6 types, droit propre au Responsable formation | Intégration |
+| **Historique des formations** | Session passée regroupée, clôturée, compétences acquises | Intégration + base |
+
+### 3. Sécurité et intégrité
+
+| Mesure | Détail |
+|---|---|
+| Coordonnées bancaires | Jamais validées par l'import : une **demande** que valide une autre personne (protection contre le détournement de salaire) |
+| Valeurs du fichier | Salaires, comptes, pièces : les lignes du dossier complet sont **chiffrées** dans la file d'import, puis effacées après le délai de conservation |
+| Droits ligne à ligne | Chaque ligne passe par le service métier avec les droits de l'auteur ; toute comparaison avec une valeur enregistrée exige d'abord le droit de la lire (aucun « oracle ») |
+| Droit par type d'import | Le Responsable formation importe la formation sans voir les imports RH, et inversement |
+| Paie | Éléments fixes uniquement par brouillon et publication datés ; personne ne saisit sa propre paie ; montants chiffrés et lectures journalisées |
+| Base | Une session importée est clôturée dès sa création ; la base n'en autorise que l'ajout de participants, jamais leur modification |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 157 | 270 (+4 : élément fixe ajouté au brouillon puis publié, saisie en masse, valeur identique ignorée, arrêt, montants chiffrés, usage ; dossier complet — embauche avec paie, élément fixe, banque en demande, pièce d'identité, champ personnalisé, mise à jour datée, refus sans date d'effet ou d'une date d'entrée modifiée, valeurs chiffrées dans la file, second passage sans effet ; refus ligne à ligne à un auteur sans droit de paie ni C2, imports de formation fermés ; formation — référentiel, catalogue, historique regroupé en une session clôturée, doublon et formation à venir refusés, compétence acquise datée, droit propre du Responsable formation) — **2 échecs hors périmètre, déjà signalés en 6.18** | — |
+| `@ghr/contracts` | 115 (+6 : éléments simples et avancés, ajout, modification, suppression, codes et clés générés, saisie en masse, permissions et familles des imports) | — | — |
+| `@ghr/database` | 29 | 142 (+1 : session importée clôturée, participants ajoutés seulement, jamais modifiés) | — |
+| Autres packages | 129 | 8 | — |
+| `@ghr/e2e` | — | — | 48 (+1 : éléments fixes, saisie en masse, import du dossier complet ; assistant de grille dans le test des entretiens) |
+| **Total** | **430** | **420 (dont 2 en échec)** | **48** |
+
+Lint, typecheck, contrôle des dépendances et formatage passent. L'OpenAPI est régénéré : 451 chemins (+3). La migration est appliquée sur Aiven (45 migrations).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| Montants saisis en masse | Un montant « 300 » était enregistré tel quel (« 300 » et non « 300.00 ») | Montants normalisés à deux décimales |
+| Dépendance circulaire | La lecture des fichiers CSV / Excel, partagée par les imports et le temps (pointeuses), créait une boucle entre les modules imports, paie et temps | Lecteur déplacé dans le socle (`core/files`), règles de dépendance respectées |
+| Utilisateur sans droit d'import | Un import d'un autre utilisateur répondait « introuvable » au lieu de « interdit » | Sans aucun droit d'import : « interdit » ; import d'un type que l'on n'importe pas : « introuvable » |
+| Pays affiché par défaut | L'écran ouvrait le premier pays par ordre alphabétique, même sans règles publiées | Ouverture sur un pays dont les règles sont publiées |
+| Erreurs de règles de formation dans le rapport d'import | Le code affiché était le code général, pas la règle | Le rapport affiche la règle (ex. dates invalides) et sa traduction |
+
+### 6. Écarts assumés et non encore intégré
+
+| Élément | Prévu |
+|---|---|
+| Import des coordonnées bancaires validées d'office | Non, par sécurité : une autre personne valide les demandes |
+| Changement de contrat par import | Non : un contrat différent se modifie (avenant, renouvellement) sur la fiche |
+| Dates d'entrée et d'ancienneté d'un dossier existant | Jamais modifiées par import |
+| Traitement d'un élément du pack (part exonérée, plafond) | Dans l'éditeur des règles ; le catalogue en change le libellé et l'activation |
+| Historique : évaluations à chaud et à froid, demandes | Non créées pour des formations passées |
+
+### 7. À faire de votre côté
+
+1. La migration est **appliquée sur Aiven** (45 migrations) et la nouvelle permission est synchronisée. **Redémarrez** votre `pnpm dev`.
+2. **Paie → Éléments fixes** : ajoutez vos primes, publiez le brouillon, puis « Saisir les montants ».
+3. **Imports → Dossier complet du collaborateur** : téléchargez le modèle (il contient vos éléments fixes et vos champs personnalisés) et faites d'abord une simulation.
+4. **Formation → Importer** : domaines, organismes et compétences d'abord, puis le catalogue, puis l'historique. Donnez le rôle Responsable formation (ou la permission « Importer en masse (catalogue, compétences, historique) ») aux personnes concernées.
+
+### 8. Décision attendue
+
+Validez-vous la mise à niveau (6.24) ? Prochaines pistes : recherche globale, installateur complet, industrialisation.
+
+## Incrément 6.25 — Industrialisation
+
+> Date : 2026-11-20 — Statut : **soumis à validation**. Choix : **observabilité, exploitation et alertes, pipeline de livraison, performance et robustesse** ; audit de sécurité **P0 et P1** ; outils **locaux, open source** ; cible **prête pour la production, testée en local** (ADR-080).
+
+### 1. Synthèse
+
+- **Secrets hors du `.env`** :
+  - Sur le poste : coffre chiffré `.secrets/vault.json`. La clé est protégée par Windows (DPAPI, liée à votre session). Les 17 secrets du `.env` y ont été déplacés.
+  - En production : fichiers de secrets Docker (variables `NOM_FILE`).
+  - Commandes : `pnpm secrets list | set | get | remove | migrate`.
+- **Clés renouvelables** :
+  - Clé maître : rotation reprenable, sans perte de données (outil testé). Les anciennes clés restent lisibles le temps de la transition.
+  - Clé de signature : via le coffre.
+- **Audit du 14/11, points P0 et P1 traités** :
+  - Secrets : coffre, fichiers de secrets, détection avant commit et en CI.
+  - Base distante en développement : autorisation explicite exigée (`ALLOW_REMOTE_DATABASE`).
+  - Production refusée au démarrage si la documentation de l'API est exposée, l'antivirus désactivé, les cookies non sécurisés ou Redis absent.
+  - CORS restreint à la seule origine de l'application : **les 2 tests en échec depuis 6.18 passent**.
+  - Journaux : liste fermée d'en-têtes ; ni corps, ni cookies, ni paramètres de requête.
+  - Audit des dépendances sans vulnérabilité.
+- **Limites de débit** partagées par toutes les instances de l'API (Redis), et une limite **par client** pour qu'un client très actif ne pénalise pas les autres.
+- **Observabilité** :
+  - traces de chaque requête (application → base → Redis) ;
+  - métriques (requêtes, erreurs, temps de réponse, base, files de traitement, connexions refusées) ;
+  - journaux reliés aux traces ;
+  - 4 tableaux de bord Grafana : API, files de traitement, sécurité, exploitation.
+- **Alertes** : 14 règles, envoyées par e-mail. Chacune renvoie à sa procédure dans `docs/runbooks`.
+- **Sauvegardes** quotidiennes chiffrées. Chaque sauvegarde est **restaurée à l'essai** dans une base temporaire, et l'âge et le résultat sont surveillés.
+- **Livraison** : pour chaque version `vX.Y.Z`, 4 images Docker et leur inventaire de composants (SBOM). L'analyse de vulnérabilités bloque une vulnérabilité critique corrigeable. Les images sont publiées sur GitHub, avec des notes de version (`pnpm release:version`).
+- **Performance** :
+  - objectifs de temps de réponse vérifiés à chaque CI (200 personnes) ;
+  - test de charge k6, profils charge, pointe et endurance.
+- **Pile complète** en un seul fichier docker-compose, avec sa propre base, et dépendances du poste (`pnpm dev:deps` : MinIO, ClamAV, Redis, Mailpit).
+
+**910 tests automatisés** sont verts sur 910 (896 avant).
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Observabilité** | Traces, métriques, journaux reliés ; 4 tableaux de bord | Pile démarrée : cibles « up », journaux dans Loki avec `trace_id`, traces dans Tempo |
+| **Exploitation et alertes** | 14 règles d'alerte → e-mail ; procédures `docs/runbooks` | API arrêtée : alerte `ApiIndisponible` reçue par e-mail en ~3 min |
+| **Sauvegardes** | Quotidiennes, chiffrées, restauration à l'essai, métriques | Sauvegarde de 878 Ko, restauration réussie, métriques dans Prometheus |
+| **Pipeline de livraison** | Images versionnées, SBOM, analyse Trivy bloquante, publication GHCR, notes de version | SBOM (305 à 821 composants) ; Trivy : 0 critique, 0 élevée sur les 4 images |
+| **Performance** | Objectifs vérifiés en CI ; test de charge k6 | CI : p95 50 à 626 ms (objectifs 300 à 2 500 ms) ; k6 20 utilisateurs : 0 % d'erreur, p95 186 à 461 ms |
+| **Limites de débit partagées** | Redis + limite par client | Intégration : deux instances, un seul compteur |
+| **Audit P0 / P1** | Secrets, base distante, Swagger, antivirus, CORS, HTTPS, journaux, dépendances, hook | Tests de configuration, d'intégration, audit, analyse du dépôt |
+
+### 3. Sécurité
+
+| Mesure | Détail |
+|---|---|
+| Secrets | Plus aucun secret dans `.env` : coffre chiffré sur le poste, fichiers de secrets dans la pile ; détection avant commit et en CI |
+| Clé maître | Rotation sans perte (trousseau, rechiffrement reprenable, contrôle final) |
+| Production | Démarrage refusé si Swagger exposé, antivirus désactivé, cookies non `Secure` ou Redis absent |
+| CORS et cookies | En-têtes CORS pour la seule origine de l'application ; cookies `Secure` |
+| Journaux | En-têtes en liste blanche, ni corps ni paramètres ; aucune donnée personnelle dans les métriques |
+| Images | Exécution sans npm, utilisateur non root, système de fichiers en lecture seule ; 0 vulnérabilité critique ou élevée |
+| Consoles | Grafana, Prometheus, Alertmanager, Mailpit et l'application publiés sur 127.0.0.1 seulement |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/api` | 159 (+2 : configuration de production, base distante) | 276 (nouveaux : rotation de la clé maître, limite par client et partagée par Redis, objectifs de temps de réponse) — **les 2 échecs connus depuis 6.18 sont corrigés** | — |
+| `@ghr/server-kit` | 7 (+4 : secrets, fichiers `_FILE`, coffre, DPAPI) | — | — |
+| `@ghr/contracts` | 115 | — | — |
+| `@ghr/database` | 29 | 142 | — |
+| Autres packages | 126 | 8 | — |
+| `@ghr/e2e` | — | — | 48 |
+| **Total** | **436** | **426** | **48** |
+
+Lint, typecheck, contrôle des dépendances, formatage, audit des dépendances (aucune vulnérabilité) et analyse de secrets du dépôt passent. Le cas Redis à deux instances, qui demande un Redis démarré, est vérifié dans un passage dédié. OpenAPI : 451 chemins (inchangé).
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| **Secrets publiés** | `SECURITY_AUDIT_REPORT.md`, poussé sur GitHub, contenait les vraies valeurs de 7 secrets | Valeurs masquées ; historique de `main` et `vercel-ci/…` réécrit et poussé avec votre accord. **Secrets non régénérés** (votre choix) |
+| 2 tests en échec depuis 6.18 | CORS envoyé sans origine ; cookies non `Secure` hors production | CORS par origine ; cookies selon la configuration |
+| Corps des requêtes journalisé | Le journal d'accès pouvait contenir des données personnelles | Liste blanche d'en-têtes |
+| Génération Prisma | Échouait sur une installation neuve | Chargement tolérant |
+| Image de migration | Seeds absents de l'image | Fichiers du paquet complétés |
+| MinIO | Plus d'image gratuite publiée par MinIO | Image Chainguard (même logiciel), épinglée |
+| Vulnérabilités des images | 6 élevées, toutes dans le npm de l'image Node | npm retiré des images d'exécution |
+| Arrêt avec Redis indisponible | L'arrêt de l'API attendait Redis | Arrêt immédiat si non connecté |
+| Pile sur ce poste | IPv6 bloqué par Docker Desktop ; exportateur Redis mal configuré | Publication sur 127.0.0.1 ; secret au format attendu |
+| Déploiement Vercel | Déclenché par le push forcé ; « Root Directory » du projet incorrect | Réglage à faire dans Vercel (voir ci-dessous) ; `vercel.json` conservé |
+
+### 6. Écarts assumés
+
+| Élément | Situation |
+|---|---|
+| Pointe à 60 utilisateurs | 0 % d'erreur mais p95 de 1,1 à 1,4 s sur ce poste (7 Go : mémoire saturée) ; prévoir 8 Go pour la pile complète, ~1 Go et 1 vCPU par instance d'API |
+| Gestionnaire de secrets externe (Vault, KMS) | Non : les variables `_FILE` permettent de le brancher plus tard |
+| Taille des images | API ~1 Go : optimisation possible plus tard |
+| Hébergement | Non (local seulement) ; la pile est prête à être déployée |
+
+### 7. À faire de votre côté
+
+1. **Sauvegardez `PLATFORM_ENCRYPTION_KEY`** (`pnpm secrets get PLATFORM_ENCRYPTION_KEY`) dans un gestionnaire de mots de passe : le coffre n'est lisible que par votre session Windows sur ce poste.
+2. Conservez aussi `infra/secrets/backup_encryption_key` hors de la machine : sans elle, les sauvegardes de la pile sont illisibles.
+3. **Redémarrez `pnpm dev`** : le poste utilise maintenant MinIO (documents), ClamAV (antivirus), Redis et Mailpit (`http://127.0.0.1:8025`) ; `pnpm dev:deps` les relance après un redémarrage de Windows.
+4. `pnpm hooks:install` est déjà fait : un commit contenant un secret est refusé.
+5. Pile complète : `pnpm stack:up`, puis Grafana sur `http://127.0.0.1:3001` (procédures : `docs/runbooks/README.md`).
+6. Vercel : Root Directory = `apps/web` et Node.js 24.x (le site reste inutilisable sans API hébergée).
+
+### 8. Décision attendue
+
+Validez-vous l'industrialisation (6.25) ? Prochaines pistes : recherche globale, installateur complet.
+
+## Incrément 6.26 — Assistant d'installation et d'exploitation
+
+> Date : 2026-11-21 — Statut : **soumis à validation**. Choix : cibles **serveur de production, poste Windows, poste de développeur** ; **assistant web** ; **images publiées**, **privées + jeton** ; cycle de vie **mise à jour, diagnostic, sauvegarde / restauration, désinstallation** ; accès distant **exposé temporairement** ; **français, anglais, arabe** ; comptes **SuperAdmin seulement** (ADR-081).
+
+### 1. Synthèse
+
+- **Un assistant web unique** (`apps/installer`), livré en image Docker `ghr-installer`, installe et exploite la plateforme sans commande Docker. Il se lance par un script :
+  - serveur Linux : `sh install.sh` (installation de Docker sur demande, `--install-docker`) ;
+  - poste Windows : `install.ps1`, qui ouvre le navigateur ;
+  - poste de développeur : `install.ps1 -Target dev` ou `pnpm installer:dev`.
+- **Accès protégé** : code à usage unique affiché dans le terminal. Sur un serveur, l'assistant est exposé en HTTPS par un certificat éphémère dont l'empreinte s'affiche. Il s'arrête sur « Terminer », ou après 60 min d'inactivité.
+- **Installation guidée** en 5 écrans :
+  - vérifications : Docker, mémoire, processeurs, ports, DNS du domaine ;
+  - configuration : site, e-mails, sauvegardes, images ;
+  - compte SuperAdmin ;
+  - récapitulatif ;
+  - suivi en direct.
+
+  Les secrets sont générés pour chaque installation et ne sont jamais affichés. Le mot de passe temporaire du SuperAdmin n'est remis qu'une fois.
+- **Console d'exploitation** :
+  - état des services ;
+  - **mise à jour avec retour arrière automatique** : sauvegarde vérifiée, nouvelle version, contrôle de santé ; en cas d'échec, ancienne version et restauration de la sauvegarde ;
+  - sauvegarde immédiate et restauration ;
+  - comptes SuperAdmin : création, mot de passe perdu ;
+  - paramètres ;
+  - rapport de diagnostic sans secret ;
+  - désinstallation, données conservées par défaut.
+- **Kit de récupération** : la clé maître et la clé des sauvegardes. Il se télécharge depuis la console et se recharge à l'installation d'une nouvelle machine, ce qui rend les anciennes sauvegardes lisibles (reprise après sinistre).
+- **Poste Windows** :
+  - plateforme sur `https://hr.localhost` ;
+  - boîte de test sur `https://mail.hr.localhost` ;
+  - certificat racine à approuver en une commande.
+- **Poste de développeur** : chaque étape vérifie d'abord l'existant et **ne remplace jamais** une configuration en place. Un PostgreSQL dans Docker est proposé en option (`pnpm dev:deps --db`, port 5433).
+- **Publication** : la version GitHub fournit l'image `ghr-installer` et les scripts `install.sh` / `install.ps1`, où la version et le registre sont déjà inscrits.
+
+**Testé de bout en bout sur ce poste**, avec l'image de l'assistant pilotant Docker : 16 scénarios réussis (section 4). **484 tests unitaires** verts, dont 48 nouveaux.
+
+### 2. Livrables
+
+| Exigence | Réalisation | Vérification |
+|---|---|---|
+| **Serveur de production** | Let's Encrypt ; SMTP du client ou e-mails désactivés ; HTTPS temporaire pour l'assistant | Rendu de la pile testé (certificat, SMTP, alertes, ports). HTTPS exposé : empreinte affichée = certificat servi, HTTP refusé, cookie `Secure` |
+| **Poste Windows** | CA interne de Caddy, Mailpit derrière Caddy, écoute sur 127.0.0.1 | Installation complète en 48 s : site, `ready` 200 (45 migrations, Redis, stockage, antivirus), boîte de test 200 |
+| **Poste de développeur** | 7 étapes sans écrasement ; PostgreSQL Docker en option | Sur ce poste : configuration existante bien reconnue (outils, dépendances, coffre de 21 secrets, crochets) ; actions de production refusées |
+| **Mise à jour** | Sauvegarde vérifiée, nouvelles images, migrations, santé, retour arrière | Mise à jour réussie en 27 s. Version cassée (migration qui **supprime un compte** puis échoue) : journal affiché, retour arrière en 91 s, **compte restauré** |
+| **Sauvegarde / restauration** | Immédiate, liste, restauration avec saisie du nom | Sauvegarde de 867 Ko restaurée à l'essai ; restauration refusée sans confirmation, réussie avec |
+| **Diagnostic** | Rapport JSON | Versions, état, vérifications, historique ; aucune clé du kit présente |
+| **Désinstallation** | Conservation par défaut ; destruction sur saisie de `ghr` | Conservée puis réinstallée : données et comptes retrouvés. Complète : volumes et état supprimés, assistant de nouveau utilisable |
+| **Images privées** | Jeton de lecture conservé avec l'état, hors de Compose | Non testé contre GHCR (aucune version publiée) ; connexion par `docker login --password-stdin` |
+| **Langues** | Français, anglais, arabe (de droite à gauche) ; 282 clés de traduction identiques dans les trois langues | Captures dans un vrai navigateur : aucune erreur, pas de débordement sur mobile |
+| **Comptes** | SuperAdmin par l'outil `platform-user` | Connexion réelle avec le mot de passe temporaire : 200, puis enrôlement MFA obligatoire |
+
+### 3. Sécurité
+
+| Mesure | Détail |
+|---|---|
+| Accès à l'assistant | Code à usage unique ; 5 essais puis nouveau code ; au plus une tentative par seconde ; session `HttpOnly`, `SameSite=Strict` et `Secure` en HTTPS (8 h, 60 min d'inactivité) |
+| Requêtes d'écriture | En-tête `X-GHR-Installer` et contrôle de l'origine (CSRF) ; CSP `self` ; interface en texte seulement (règle ESLint interdisant `innerHTML`) |
+| Saisies | Validation stricte (domaine, e-mails, registre, version) : aucune injection possible dans le Caddyfile ou la configuration des alertes (tests dédiés) |
+| Secrets | 13 générés par installation et jamais remplacés ; `secrets.json` en droits 600 ; transmis à Compose par l'environnement de la commande ; masqués dans les journaux ; jamais dans `compose.json`, l'état, le diagnostic ou l'historique |
+| Services en lecture seule | Secrets déposés par `secrets-init` dans un volume par service (propriétaire `node`, droits 0400), monté en lecture seule |
+| Mot de passe temporaire | Jamais journalisé ; remis une seule fois (2ᵉ lecture → 410) |
+| Durée d'exposition | Rien ne reste ouvert après « Terminer » : conteneur supprimé, port fermé |
+| Image de l'assistant | Sans npm, système de fichiers en lecture seule, `no-new-privileges`. Elle pilote Docker : c'est un outil d'administrateur |
+
+### 4. Tests automatisés
+
+| Package | Unitaires | Intégration | E2E |
+|---|---|---|---|
+| `@ghr/installer` (nouveau) | 48 : rendu de la pile (production, poste), échappement, secrets, validation et injections, code d'accès, protection CSRF, serveur HTTP, travaux, état, poste de développeur | — | Scénario de bout en bout manuel (ci-dessous) |
+| Autres packages | 436 (inchangés, tous verts) | 426 (non rejoués : aucun code de l'API ni du web modifié) | 48 (non rejoués, même raison) |
+| **Total** | **484** | **426** | **48** |
+
+**Scénario de bout en bout** (image `ghr-installer` réelle, socket Docker, mode poste), tout réussi :
+
+1. connexion : mauvais code refusé, code réutilisé refusé ;
+2. vérifications ;
+3. installation ;
+4. sauvegarde ;
+5. kit de récupération ;
+6. certificat racine ;
+7. second SuperAdmin ;
+8. diagnostic ;
+9. mise à jour ;
+10. mise à jour cassée avec retour arrière et données restaurées ;
+11. réinitialisation et connexion du SuperAdmin ;
+12. restauration ;
+13. paramètres ;
+14. désinstallation conservée puis réinstallation ;
+15. désinstallation complète ;
+16. réinstallation avec le kit de récupération (clés reprises : oui).
+
+Lint, typecheck, règles de dépendances, formatage et analyse des secrets passent.
+
+### 5. Incidents et corrections (transparence)
+
+| Sujet | Constat | Correction |
+|---|---|---|
+| **Configurations altérées** | Docker Compose interprète `$` dans les configurations intégrées : scripts et règles d'alerte modifiés | `$` échappé en `$$` ; test vérifiant que le contenu est restitué à l'identique |
+| **Secrets refusés** | Compose ne sait pas transmettre ces secrets à un service en lecture seule (API, worker) | Service `secrets-init` et volumes dédiés ; durcissement conservé |
+| **Fausse alerte de sauvegarde** | La première sauvegarde partait avant les migrations : base vide, test de restauration en échec. Le défaut existait aussi dans la pile de référence (6.25) | Les sauvegardes attendent la fin des migrations (les deux piles) |
+| Désinstallation complète | L'état vidé rendait l'assistant inutilisable | Fichiers supprimés, lecture tolérante, test |
+| Réinstallation sur données conservées | Le compte SuperAdmin existant faisait échouer l'installation | Compte existant conservé |
+| Journal des échecs | Les lignes du service en échec n'étaient pas montrées | Dernières lignes affichées (migration, service en défaut) |
+| Compte principal | Un 2ᵉ SuperAdmin remplaçait le compte affiché | Le premier compte reste le compte principal |
+| Interface | Tâche terminée affichée en rouge ; tailles non localisées ; couleur des liens ; alignement en arabe | Corrigés, vérifiés par captures |
+| Docker Desktop | Moteur bloqué pendant la construction de l'image (mémoire de 3,6 Go) | Redémarrage. ClamAV de dev arrêté pendant le test **avec votre accord**, puis relancé |
+| Analyse des secrets | 3 exemples factices hérités de 6.25 (et 2 nouveaux) auraient bloqué votre prochain commit | Marqués `ghr-allow-secret` |
+| **Turbo bloqué** | Smart App Control bloque désormais `turbo.exe` (journal Code Integrity, événement 3077) ; non lié à cet incrément | Contrôles lancés par pnpm ; script de secours `pnpm dev:pnpm` (Smart App Control non modifié) |
+
+### 6. Écarts assumés
+
+| Élément | Situation |
+|---|---|
+| Serveur Linux réel et registre GHCR | Non testés : aucune version n'est encore publiée. Le mode production est couvert par le rendu de la pile et le test HTTPS ; le premier vrai serveur reste à faire |
+| Scripts `install.sh` / `install.ps1` | Syntaxe vérifiée et commande `docker run` reproduite à l'identique ; scripts non lancés de bout en bout (ouverture du navigateur, attente interactive) |
+| Poste de développeur | Étapes `.env`, services et base non rejouées sur ce poste, déjà configuré, pour ne pas le modifier |
+| Restauration et nouvelles tables | Une restauration remet les objets de la sauvegarde ; une table créée par une migration plus récente subsisterait (sans effet sur l'ancienne version) |
+| Traduction arabe | Faite par mes soins, à faire relire |
+
+### 7. À faire de votre côté
+
+1. **`pnpm dev` ne pourra plus redémarrer par Turbo** tant que Smart App Control bloque `turbo.exe`. Utilisez `pnpm dev:pnpm` (même résultat, sans Turbo). Ou débloquez Turbo si vous le souhaitez : je n'ai pas touché à Smart App Control.
+2. Première version publiée : `pnpm release:version 0.2.0`, puis l'étiquette `v0.2.0` (avec votre accord). Créez ensuite un **jeton de lecture** GitHub (`read:packages`) pour les clients.
+3. Sur un serveur : ouvrez le port 8443 le temps de l'installation, puis refermez-le.
+4. Après chaque installation : **téléchargez le kit de récupération** et rangez-le hors de la machine.
+
+### 8. Décision attendue
+
+Validez-vous l'assistant d'installation (6.26) ? Prochaines pistes : première version publiée (v0.2.0) et essai sur un serveur réel, recherche globale.
+
+## Complément — Lenteurs du tableau de bord et des rapports (2026-11-25)
+
+> Signalé par l'utilisateur sur 200 collaborateurs. Choix : **optimiser le code** et **jointures Prisma** ; base de développement inchangée (Aiven). ADR-082.
+
+### 1. Diagnostic mesuré
+
+- **La cause est le nombre d'allers-retours, pas les 200 collaborateurs.** Le calcul prend moins de 0,7 s sur une base locale. Mais chaque requête SQL coûte **55 ms** d'aller-retour vers Aiven (médiane mesurée depuis ce poste ; 431 ms pour ouvrir une connexion), et les requêtes partent l'une après l'autre.
+- Avant correction :
+  - vue d'ensemble du tableau de bord : **124 requêtes**, 8,2 s ;
+  - un onglet : 24 à 47 requêtes ;
+  - un aperçu de rapport : 26 à 30 requêtes.
+- Trois origines :
+  - chaque indicateur relisait ses tables (`companies` ×12, offres ×7…) ;
+  - Prisma envoyait une requête par relation chargée ;
+  - le contrôle d'accès faisait deux lectures distinctes.
+
+### 2. Corrections
+
+| Correction | Portée |
+|---|---|
+| Fonction `relationJoins` de Prisma (une seule requête par lecture avec relations) | Toute l'application |
+| Contrôle d'accès : session, compte et statut du client en une seule requête | Chaque appel d'API |
+| `withReadCache` : une lecture identique n'est envoyée qu'une fois pendant un calcul du tableau de bord (lecture seule, une seule transaction) | Tableau de bord (vue d'ensemble, onglets, export) |
+| **Budget de requêtes** vérifié en CI : vue d'ensemble ≤ 48, onglet ≤ 21, aperçu de rapport ≤ 15 | Évite les régressions |
+
+### 3. Résultat (même mesure, 55 ms par requête, 200 personnes)
+
+| Appel | Requêtes | Durée |
+|---|---|---|
+| Vue d'ensemble | 124 → **41** | 8,2 s → **3,2 s** |
+| Onglets du tableau de bord | 24-47 → **13-18** | 1,4-3,1 s → **0,9-1,4 s** |
+| Aperçus de rapport | 26-30 → **11-13** | 1,1-1,4 s → **~0,8 s** |
+
+Sur une base locale ou installée à côté de l'API (production), la latence passe sous 1 ms : ces mêmes appels prennent de 0,03 à 0,6 s.
+
+### 4. Tests
+
+- Unitaires : 488 (+4, mémorisation des lectures).
+- Intégration : 142 + 278 (+3 budgets de requêtes ; 1 test Redis ignoré faute de `TEST_REDIS_URL`) + 8.
+- E2E : 48 sur 48.
+- Lint, types, formatage et analyse des secrets passent. Schéma inchangé (migration vide).
+
+### 5. Incidents et transparence
+
+| Sujet | Constat | Traitement |
+|---|---|---|
+| Serveur web des tests E2E | 1ʳᵉ compilation de 6,2 min sur ce poste saturé (au-delà des 3 min de Playwright) ; ensuite, échecs sur des pages encore en cours de compilation | Relances jusqu'à cache chaud ; aucun lien avec les corrections |
+| Test « lien de réinitialisation » | Supposait une confirmation d'identité de moins de 5 min ; sur un passage lent, l'application la redemande (comportement voulu) | Le test confirme l'identité si elle est demandée, comme les autres actions sensibles |
+| Avertissement `pg` | Plusieurs lectures lancées en parallèle dans une même transaction (code existant) : signalé obsolète pour `pg` 9 | Sans effet aujourd'hui ; à traiter avant une montée vers `pg` 9 |
+| Construction du web | La construction globale a écrit dans `apps/web/.next` pendant votre `pnpm dev` | Sans effet : Next 16 isole le mode développement dans `.next/dev` (serveur vérifié) |
+
+### 6. À faire de votre côté
+
+- **Redémarrez `pnpm dev`** pour profiter des corrections. Utilisez **`pnpm dev:pnpm`** (Turbo est bloqué par Smart App Control).
+- Ce qui reste du temps de réponse vient surtout de la base distante, à 55 ms par aller-retour. Une base de développement locale le supprimerait. Ce choix n'est pas retenu pour l'instant et reste possible.

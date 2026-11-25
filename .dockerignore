@@ -11,3 +11,10 @@ backups
 logs
 .git
 docs
+# Secrets locaux : jamais dans le contexte de construction (ADR-081)
+.secrets
+infra/secrets
+.certs
+.mail
+._env
+apps/installer/templates

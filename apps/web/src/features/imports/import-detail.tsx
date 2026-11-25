@@ -34,9 +34,11 @@ function useRowError() {
       ? t(e.code)
       : te.has(`orgRules.${e.code}`)
         ? te(`orgRules.${e.code}`)
-        : te.has(e.code)
-          ? te(e.code)
-          : e.message;
+        : te.has(`trainingRules.${e.code}`)
+          ? te(`trainingRules.${e.code}`)
+          : te.has(e.code)
+            ? te(e.code)
+            : e.message;
 }
 
 function Rows({ id, active, jobStatus }: { id: string; active: boolean; jobStatus: string }) {

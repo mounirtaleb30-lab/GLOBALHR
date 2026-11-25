@@ -3,7 +3,12 @@ import type {
   Badge,
   ConnectorRun,
   IngestResult,
+  MyOvertime,
   MyToday,
+  OvertimeDashboard,
+  OvertimeRequest,
+  OvertimeSettings,
+  OvertimeWeek,
   Planning,
   PlanningDay,
   Punch,
@@ -34,6 +39,13 @@ export const timeKeys = {
   connector: (id: string) => ['tenant', 'time', 'connector', id] as const,
   runs: (id: string) => ['tenant', 'time', 'connector', id, 'runs'] as const,
   badges: ['tenant', 'time', 'badges'] as const,
+  /** Heures supplémentaires (ADR-074) : préfixe commun pour tout rafraîchir */
+  overtime: ['tenant', 'time', 'overtime'] as const,
+  overtimeSettings: ['tenant', 'time', 'overtime', 'settings'] as const,
+  overtimeWeeks: (q: object) => ['tenant', 'time', 'overtime', 'weeks', q] as const,
+  overtimeRequests: (status: string) => ['tenant', 'time', 'overtime', 'requests', status] as const,
+  overtimeDashboard: (year: number) => ['tenant', 'time', 'overtime', 'dashboard', year] as const,
+  myOvertime: (year: number) => ['tenant', 'time', 'overtime', 'me', year] as const,
 };
 
 const send = <T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown) =>
@@ -107,6 +119,26 @@ export const timeApi = {
   badges: () => api<Badge[]>(`${T}/badges`),
   addBadge: (body: object) => send<Badge[]>(`${T}/badges`, 'POST', body),
   deactivateBadge: (id: string) => send<Badge[]>(`${T}/badges/${id}/deactivate`, 'POST'),
+
+  overtimeSettings: () => api<OvertimeSettings>(`${T}/overtime/settings`),
+  saveOvertimeSettings: (body: object) =>
+    send<OvertimeSettings>(`${T}/overtime/settings`, 'PUT', body),
+  overtimeWeeks: (q: { status?: string; from?: string; to?: string } = {}) =>
+    api<OvertimeWeek[]>(`${T}/overtime/weeks${query(q)}`),
+  decideWeek: (id: string, body: object) =>
+    send<OvertimeWeek>(`${T}/overtime/weeks/${id}/decide`, 'POST', body),
+  reopenWeek: (id: string) => send<OvertimeWeek>(`${T}/overtime/weeks/${id}/reopen`, 'POST'),
+  overtimeDashboard: (year: number) =>
+    api<OvertimeDashboard>(`${T}/overtime/dashboard${query({ year: String(year) })}`),
+  overtimeRequests: (status?: string) =>
+    api<OvertimeRequest[]>(`${T}/overtime/requests${query(status ? { status } : {})}`),
+  createOvertimeRequest: (body: object) =>
+    send<OvertimeRequest>(`${T}/overtime/requests`, 'POST', body),
+  decideOvertimeRequest: (id: string, body: object) =>
+    send<OvertimeRequest>(`${T}/overtime/requests/${id}/decide`, 'POST', body),
+  cancelOvertimeRequest: (id: string) =>
+    send<OvertimeRequest>(`${T}/overtime/requests/${id}/cancel`, 'POST'),
+  myOvertime: (year: number) => api<MyOvertime>(`${T}/me/overtime${query({ year: String(year) })}`),
 };
 
 /** Durée en minutes → « 7 h 30 » */

@@ -17,7 +17,9 @@
   "files": [
     "dist",
     "prisma",
-    "prisma.config.ts"
+    "prisma.config.ts",
+    "seeds",
+    "src"
   ],
   "scripts": {
     "generate": "prisma generate",
@@ -35,6 +37,7 @@
   },
   "dependencies": {
     "@ghr/contracts": "workspace:*",
+    "@ghr/server-kit": "workspace:*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "pg": "^8.23.1",

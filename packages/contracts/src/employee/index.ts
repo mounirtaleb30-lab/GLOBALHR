@@ -613,3 +613,5 @@ export const jobSchema = z.object({
   isActive: z.boolean(),
 });
 export type Job = z.infer<typeof jobSchema>;
+
+export * from './attestations.js';

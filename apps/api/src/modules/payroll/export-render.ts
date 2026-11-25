@@ -1,4 +1,5 @@
 import {
+  type PayrollContent,
   EXPORT_EMPLOYEE_VARIABLES,
   EXPORT_ENTRY_VARIABLES,
   EXPORT_FILE_VARIABLES,
@@ -43,6 +44,12 @@ export interface ExportVocabulary {
   /** Entrées numériques des règles (variables IN_<CODE>) */
   inputs: readonly string[];
 }
+
+/** Rubriques et entrées numériques des règles appliquées (variables C_<CODE>, IN_<CODE>) */
+export const vocabularyOf = (content: PayrollContent | null): ExportVocabulary => ({
+  components: content?.components.map((c) => c.code) ?? [],
+  inputs: content?.inputs.filter((i) => i.type === 'number').map((i) => i.code) ?? [],
+});
 
 export interface ExportInput {
   definition: PayrollExportDefinition;

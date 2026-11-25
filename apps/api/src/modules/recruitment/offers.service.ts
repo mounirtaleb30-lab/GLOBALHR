@@ -18,7 +18,7 @@ import {
 } from '../../core/errors/domain-error.js';
 import { TenantDataCipher } from '../../core/security/tenant-data-cipher.js';
 import { EmployeesService } from '../employee/index.js';
-import { UsersService } from '../iam/users/users.service.js';
+import { UsersService } from '../iam/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import {
   type CompletionStatus,

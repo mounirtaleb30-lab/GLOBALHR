@@ -9,14 +9,15 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "concurrently -k -n tsc,api -c blue,green \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch-path=dist --enable-source-maps dist/main.js\"",
-    "start": "node --enable-source-maps dist/main.js",
+    "dev": "concurrently -k -n tsc,api -c blue,green \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch-path=dist --enable-source-maps --import ./dist/telemetry.js dist/main.js\"",
+    "start": "node --enable-source-maps --import ./dist/telemetry.js dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "openapi:export": "node --enable-source-maps dist/openapi-export.js",
-    "platform:user": "node --enable-source-maps dist/cli/platform-user.js"
+    "platform:user": "node --enable-source-maps dist/cli/platform-user.js",
+    "secrets:rotate-master-key": "node --enable-source-maps dist/cli/rotate-master-key.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
@@ -36,6 +37,7 @@
     "decimal.js": "^10.6.0",
     "exceljs": "^4.4.0",
     "helmet": "^8.3.0",
+    "ioredis": "^5.11.1",
     "jose": "6.2.15",
     "jpeg-js": "^0.4.4",
     "nestjs-pino": "^5.3.1",

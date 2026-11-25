@@ -1,0 +1,9 @@
+# Fins de ligne : les scripts et configurations montés dans les conteneurs Linux restent en LF
+*.sh text eol=lf
+.githooks/* text eol=lf
+infra/**/*.yml text eol=lf
+infra/**/*.yaml text eol=lf
+infra/**/*.alloy text eol=lf
+infra/**/*.json text eol=lf
+infra/caddy/Caddyfile text eol=lf
+infra/postgres/*.sql text eol=lf

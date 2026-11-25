@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>GLOBAL HR PLATFORM — Installation</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3EHR%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <span class="mark" aria-hidden="true">HR</span>
+      <div>
+        <h1>GLOBAL HR PLATFORM</h1>
+        <div class="sub" id="subtitle"></div>
+      </div>
+      <span class="spacer"></span>
+      <span class="target" id="target" hidden></span>
+      <div class="lang" role="group" aria-label="Langue / Language / اللغة">
+        <button type="button" data-lang="fr" lang="fr">FR</button>
+        <button type="button" data-lang="en" lang="en">EN</button>
+        <button type="button" data-lang="ar" lang="ar">ع</button>
+      </div>
+    </header>
+    <div id="app" aria-live="polite"></div>
+    <noscript>JavaScript est requis / JavaScript is required.</noscript>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

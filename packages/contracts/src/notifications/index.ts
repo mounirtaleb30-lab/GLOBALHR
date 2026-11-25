@@ -25,6 +25,8 @@ export const NOTIFICATION_CATEGORIES = [
   'TALENT',
   'TIME',
   'RECRUITMENT',
+  'ANALYTICS',
+  'REPORTS',
   'SECURITY',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -116,6 +118,30 @@ export const NOTIFICATION_EVENTS = {
     category: 'PAYSLIPS',
     variables: ['companyName', 'period'],
   },
+  /** Déclaration à déposer bientôt ou en retard (ADR-076) */
+  'payroll.declaration_due': {
+    category: 'PAYROLL',
+    variables: ['companyName', 'declaration', 'period', 'dueDate'],
+  },
+  /** Attestations (ADR-076) */
+  'employee.attestation_requested': {
+    category: 'REQUESTS',
+    variables: ['employeeName', 'documentName'],
+  },
+  'employee.attestation_decided': {
+    category: 'REQUESTS',
+    variables: ['documentName', 'decision', 'comment'],
+  },
+  /** Tableau de bord RH (ADR-077) : objectif franchi (agrégat, jamais une donnée individuelle) */
+  /** Rapports personnalisés (ADR-078) : lien vers le rapport, jamais ses données */
+  'report.ready': {
+    category: 'REPORTS',
+    variables: ['reportName'],
+  },
+  'analytics.threshold_breached': {
+    category: 'ANALYTICS',
+    variables: ['indicator', 'scope', 'period', 'value', 'target'],
+  },
   'training.enrolled': {
     category: 'TRAINING',
     variables: ['courseTitle', 'startDate', 'endDate', 'location', 'hours'],
@@ -167,6 +193,27 @@ export const NOTIFICATION_EVENTS = {
   'time.timesheet_decided': {
     category: 'TIME',
     variables: ['weekStart', 'decision', 'comment'],
+  },
+  /** Heures supplémentaires (ADR-074) */
+  'time.overtime_requested': {
+    category: 'TIME',
+    variables: ['employeeName', 'date', 'hours'],
+  },
+  'time.overtime_request_decided': {
+    category: 'TIME',
+    variables: ['date', 'hours', 'decision', 'comment'],
+  },
+  'time.overtime_to_validate': {
+    category: 'TIME',
+    variables: ['employeeName', 'weekStart', 'hours'],
+  },
+  'time.overtime_week_decided': {
+    category: 'TIME',
+    variables: ['weekStart', 'hours', 'decision', 'compensation', 'comment'],
+  },
+  'time.overtime_cap': {
+    category: 'TIME',
+    variables: ['employeeName', 'year', 'usedHours', 'capHours', 'level'],
   },
   'recruitment.requisition_decided': {
     category: 'RECRUITMENT',

@@ -11,7 +11,8 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "pnpm db:sync && pnpm dev:no-sync",
-    "dev:no-sync": "turbo run dev --filter=@ghr/api --filter=@ghr/worker --filter=@ghr/web",
+    "dev:no-sync": "node infra/scripts/dev.mjs",
+    "dev:pnpm": "pnpm db:sync && node infra/scripts/dev.mjs --no-turbo",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
@@ -25,7 +26,18 @@
     "db:migrate:dev": "pnpm --filter @ghr/database migrate:dev",
     "db:seed": "pnpm --filter @ghr/database seed",
     "db:sync": "pnpm --filter @ghr/database sync",
-    "db:reset": "pnpm --filter @ghr/database migrate:reset"
+    "db:reset": "pnpm --filter @ghr/database migrate:reset",
+    "secrets": "node infra/scripts/secrets.mjs",
+    "secrets:rotate-master-key": "pnpm --filter @ghr/api build && pnpm --filter @ghr/api secrets:rotate-master-key",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "secrets:scan": "node infra/scripts/scan-secrets.mjs",
+    "release:version": "node infra/scripts/release-version.mjs",
+    "dev:deps": "node infra/scripts/dev-deps.mjs",
+    "stack:secrets": "node infra/scripts/compose-secrets.mjs",
+    "stack:up": "docker compose -f infra/compose/docker-compose.yml up -d --build",
+    "stack:down": "docker compose -f infra/compose/docker-compose.yml down",
+    "installer:dev": "pnpm --filter @ghr/installer build && node apps/installer/dist/main.js --mode dev",
+    "installer:images": "node infra/scripts/build-images.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

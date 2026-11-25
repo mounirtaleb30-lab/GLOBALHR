@@ -102,13 +102,11 @@ export function renderOfferPdf(input: OfferDocument): Promise<Buffer> {
     y = doc.y + 6;
   }
   if (input.conditions) {
-    doc
-      .font('Helvetica')
-      .text(pdfSafe(input.conditions), MARGIN, y + 8, {
-        width: CONTENT,
-        align: 'justify',
-        lineGap: 4,
-      });
+    doc.font('Helvetica').text(pdfSafe(input.conditions), MARGIN, y + 8, {
+      width: CONTENT,
+      align: 'justify',
+      lineGap: 4,
+    });
     y = doc.y;
   }
   doc.text(

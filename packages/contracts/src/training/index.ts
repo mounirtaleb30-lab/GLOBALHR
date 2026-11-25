@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { noDefaults } from '../update.js';
 import { labelsSchema } from '../i18n.js';
 
 /**
@@ -101,7 +102,9 @@ export const trainingDomainInputSchema = z.strictObject({
   labels: labelsSchema,
   isActive: z.boolean().default(true),
 });
-export const updateTrainingDomainSchema = trainingDomainInputSchema.partial().omit({ code: true });
+export const updateTrainingDomainSchema = noDefaults(
+  trainingDomainInputSchema.partial().omit({ code: true }),
+);
 export const trainingDomainSchema = z.object({
   id: z.uuid(),
   code: z.string(),
@@ -124,7 +127,7 @@ export const trainingProviderInputSchema = z.strictObject({
   notes: optionalText(1000),
   isActive: z.boolean().default(true),
 });
-export const updateTrainingProviderSchema = trainingProviderInputSchema.partial();
+export const updateTrainingProviderSchema = noDefaults(trainingProviderInputSchema.partial());
 export const trainingProviderSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -144,7 +147,9 @@ export const trainingReasonInputSchema = z.strictObject({
   requiresDetails: z.boolean().default(false),
   isActive: z.boolean().default(true),
 });
-export const updateTrainingReasonSchema = trainingReasonInputSchema.partial().omit({ code: true });
+export const updateTrainingReasonSchema = noDefaults(
+  trainingReasonInputSchema.partial().omit({ code: true }),
+);
 export const trainingReasonSchema = z.object({
   id: z.uuid(),
   code: z.string(),
@@ -321,7 +326,7 @@ export const skillInputSchema = z.strictObject({
   description: optionalText(1000),
   isActive: z.boolean().default(true),
 });
-export const updateSkillSchema = skillInputSchema.partial().omit({ code: true });
+export const updateSkillSchema = noDefaults(skillInputSchema.partial().omit({ code: true }));
 export const skillSchema = z.object({
   id: z.uuid(),
   code: z.string(),
@@ -407,7 +412,9 @@ export const courseInputSchema = z.strictObject(courseFields).superRefine((c, ct
     ctx.addIssue({ code: 'custom', path: ['skills'], message: 'Compétence en double' });
   }
 });
-export const updateCourseSchema = z.strictObject(courseFields).partial().omit({ code: true });
+export const updateCourseSchema = noDefaults(
+  z.strictObject(courseFields).partial().omit({ code: true }),
+);
 export const courseSchema = z.object({
   id: z.uuid(),
   code: z.string(),

@@ -1,0 +1,151 @@
+# Livraison (ADR-080) — images Docker versionnées, inventaire des composants (SBOM), analyse
+# de vulnérabilités, publication sur GitHub Container Registry et notes de version.
+#
+#   Version : étiquette Git vX.Y.Z (pnpm release:version X.Y.Z puis git tag vX.Y.Z)
+#   Images  : ghcr.io/<propriétaire>/ghr-<api|worker|web|migrate|installer>:<X.Y.Z> et :<sha>
+#   Installateur (ADR-081) : image ghr-installer (version et registre intégrés) et scripts de
+#             démarrage install.sh / install.ps1 joints à la version
+#   Blocage : une vulnérabilité CRITIQUE corrigeable dans une image arrête la publication.
+# Sur pull request : construction + SBOM + analyse, sans publication.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  pull_request:
+    paths: ['infra/docker/**', 'pnpm-lock.yaml', '.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Image ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [api, worker, web, migrate, installer]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ghr-${{ matrix.target }}" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construction
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          target: ${{ matrix.target }}
+          load: true
+          build-args: |
+            GHR_VERSION=${{ steps.version.outputs.version }}
+            GHR_REGISTRY=${{ steps.version.outputs.registry }}
+          tags: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=ghr-${{ matrix.target }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+      - name: Inventaire des composants (SBOM SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.target }}.spdx.json
+          upload-artifact: false
+
+      - name: Analyse de vulnérabilités (bloquante sur CRITIQUE corrigeable)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+      - name: Rapport de vulnérabilités (HIGH et CRITICAL, informatif)
+        if: always()
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-${{ matrix.target }}.sarif
+          exit-code: '0'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: securite-${{ matrix.target }}
+          path: |
+            sbom-${{ matrix.target }}.spdx.json
+            trivy-${{ matrix.target }}.sarif
+          retention-days: 90
+
+      - name: Publication (étiquette de version seulement)
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          image="${{ steps.version.outputs.image }}"
+          docker tag "$image:${{ steps.version.outputs.version }}" "$image:${GITHUB_SHA::7}"
+          docker push "$image:${{ steps.version.outputs.version }}"
+          docker push "$image:${GITHUB_SHA::7}"
+
+  release:
+    name: Notes de version
+    needs: images
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: securite-*
+          merge-multiple: true
+      - name: Scripts de démarrage de l'installateur (version et registre intégrés)
+        run: |
+          version="${GITHUB_REF#refs/tags/v}"
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          mkdir -p installer
+          for f in install.sh install.ps1; do
+            sed -e "s|__GHR_VERSION__|$version|g" -e "s|__GHR_REGISTRY__|$registry|g" "infra/installer/$f" > "installer/$f"
+          done
+
+      - name: Notes de version (CHANGELOG + changements)
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: CHANGELOG.md
+          generate_release_notes: true
+          files: |
+            sbom-*.spdx.json
+            installer/install.sh
+            installer/install.ps1

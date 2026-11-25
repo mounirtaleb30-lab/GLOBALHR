@@ -3,7 +3,6 @@ import {
   type PayrollCumulative,
   type PayrollPeriod,
   type PayrollPeriodEmployee,
-  type PayrollPeriodRule,
   type PayrollResult,
   type PayrollResultDetail,
   type PayrollRun,
@@ -34,10 +33,19 @@ import {
   variableContext,
 } from './payroll-calculator.js';
 import { monthBounds } from './payroll-definition.js';
+import { PayrollCorrectionsService } from './payroll-corrections.service.js';
 import { PayrollRunner } from './payroll-runner.js';
 import { PayslipTemplatesService } from './payslip-templates.service.js';
 import { PayslipsService } from './payslips.service.js';
 import { storedContent } from './payroll-rules.service.js';
+import {
+  companyAllowed,
+  employmentsInPeriod,
+  inForceVersion,
+  periodViolation,
+} from './payroll-period-helpers.js';
+
+export { companyAllowed, employmentsInPeriod, inForceVersion, periodViolation };
 
 const MANAGE = 'payroll.period:manage' as const;
 const CLOSE = 'payroll.period:close' as const;
@@ -46,11 +54,6 @@ const RESTRICTED = 'employee.record:read_restricted' as const;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const NUMBER = /^-?\d{1,12}(\.\d{1,6})?$/;
-
-export const periodViolation = (rule: PayrollPeriodRule, message: string, status = 422) =>
-  new DomainError(ErrorCode.PAYROLL_PERIOD_VIOLATION, status, message, [
-    { path: '', code: rule, message },
-  ]);
 
 /** Nom affiché à date (version d'identité en vigueur ou prochaine) */
 const namesAt = (at: Date) => ({
@@ -65,43 +68,6 @@ const displayName = (p: NameRow | undefined) =>
 
 type PeriodRow = Prisma.PayrollPeriodGetPayload<{ include: { company: true } }>;
 type RunRow = Prisma.PayrollRunGetPayload<{ include: { version: true } }>;
-
-/** Contrats d'une société actifs à un moment du mois (ordre : matricule) */
-export function employmentsInPeriod(companyId: string, period: string) {
-  const { start, end } = monthBounds(period);
-  return {
-    where: {
-      companyId,
-      hireDate: { lte: day(end) },
-      OR: [{ terminationDate: null }, { terminationDate: { gte: day(start) } }],
-    },
-    orderBy: { employeeNumber: 'asc' as const },
-  };
-}
-
-/** Une période est celle d'une société : périmètre tenant, pays ou société (sinon : refus) */
-export function companyAllowed(permission: string, company: { id: string; countryCode: string }) {
-  return currentTenantActor()
-    .capabilities.scopesFor(permission)
-    .some(
-      (s) =>
-        s.type === 'TENANT' ||
-        (s.type === 'COUNTRY' && s.refCode === company.countryCode) ||
-        (s.type === 'COMPANY' && s.refId === company.id),
-    );
-}
-
-/** Version publiée en vigueur pour un mois (effet au plus tard le dernier jour du mois) */
-export function inForceVersion(tx: TenantTransaction, ruleSetId: string, period: string) {
-  return tx.payrollRuleSetVersion.findFirst({
-    where: {
-      ruleSetId,
-      status: 'PUBLISHED',
-      effectiveFrom: { lte: day(monthBounds(period).end) },
-    },
-    orderBy: { effectiveFrom: 'desc' },
-  });
-}
 
 /**
  * Paie réelle (ADR-063) : périodes par société et par mois, variables du mois (chiffrées),
@@ -118,6 +84,7 @@ export class PayrollPeriodsService {
     private readonly templates: PayslipTemplatesService,
     private readonly payslips: PayslipsService,
     private readonly notifications: NotificationsService,
+    private readonly corrections: PayrollCorrectionsService,
   ) {}
 
   /**
@@ -714,6 +681,8 @@ export class PayrollPeriodsService {
         );
       }
 
+      // Rappels décidés et intégrés au calcul retenu (ADR-075)
+      await this.corrections.assertReadyToClose(tx, period.id, last.id);
       await this.postCumulatives(tx, last.id, period.period);
       // Modèle de bulletin figé : les bulletins de la période s'éditeront toujours avec lui
       const snapshot = await this.templates.resolve(
@@ -732,6 +701,7 @@ export class PayrollPeriodsService {
           updatedBy: actor.userId,
         },
       });
+      await this.corrections.postOnClose(tx, period.id);
       await this.audit(tx, 'payroll.period_closed', period.id, {
         runId: last.id,
         versionId: last.versionId,

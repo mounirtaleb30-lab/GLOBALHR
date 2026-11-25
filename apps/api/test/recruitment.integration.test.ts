@@ -785,9 +785,9 @@ describe('Recrutement', () => {
     expect(users.map((u) => u.id)).toContain(w.interviewer.userId);
     expect(Object.keys((users[0] as object) ?? {}).sort()).toEqual(['displayName', 'id']);
     await w.saraUser.session.send('get', `${R}/users`).expect(403);
-    expect(
-      (await w.saraUser.session.send('get', `${R}/contract-types`).expect(200)).body,
-    ).toEqual([expect.objectContaining({ id: w.contractType, code: 'CDI' })]);
+    expect((await w.saraUser.session.send('get', `${R}/contract-types`).expect(200)).body).toEqual([
+      expect.objectContaining({ id: w.contractType, code: 'CDI' }),
+    ]);
     await w.interviewer.session.send('get', `${R}/contract-types`).expect(403);
     await w.interviewer.session.send('get', `${R}/stats`).expect(403);
     await w.auditor.session.send('get', `${R}/candidates`).expect(403);

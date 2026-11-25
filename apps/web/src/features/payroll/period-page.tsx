@@ -19,6 +19,8 @@ import { useApiErrorMessage } from '@/lib/use-api-error';
 import { payrollApi, payrollKeys } from './api';
 import { toDecimal, usePayrollFormat } from './format';
 import { PeriodExports } from './period-exports';
+import { CorrectionsCard, RetrosCard } from './period-corrections';
+import { PeriodOvertime } from './period-overtime';
 import { PeriodBadges } from './periods';
 import { Payslip } from './simulation';
 
@@ -168,6 +170,10 @@ export function PayrollPeriodPage({ id }: { id: string }) {
           )}
         </CardContent>
       </Card>
+
+      <RetrosCard period={p} />
+      <CorrectionsCard period={p} />
+      <PeriodOvertime period={p} />
 
       <EmployeesCard
         periodId={id}

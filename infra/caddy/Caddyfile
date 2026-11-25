@@ -8,9 +8,18 @@
 	tls internal
 	encode zstd gzip
 
+	# Plusieurs instances de l'API possibles (docker compose --scale api=N) : résolution DNS
+	# dynamique et contrôle de santé ; les limites de débit sont partagées par Redis (ADR-080)
 	@api path /api/*
 	handle @api {
-		reverse_proxy api:4000
+		reverse_proxy {
+			dynamic a api 4000 {
+				refresh 10s
+			}
+			lb_policy round_robin
+			health_uri /api/health/live
+			health_interval 10s
+		}
 	}
 
 	handle {

@@ -68,6 +68,7 @@ const toSchedule = (s: ScheduleRow): Schedule => {
     toleranceMinutes: s.toleranceMinutes,
     days,
     weeklyMinutes: days.reduce((a, d) => a + (d ? plannedMinutes({ kind: 'WORK', ...d }) : 0), 0),
+    overtimeThresholdMinutes: s.overtimeThresholdMinutes,
     isActive: s.isActive,
   };
 };
@@ -166,6 +167,7 @@ export class TimePlanningService {
             toleranceMinutes: input.toleranceMinutes,
             days: input.days as Prisma.InputJsonValue,
             isActive: input.isActive,
+            overtimeThresholdMinutes: input.overtimeThresholdMinutes ?? null,
             createdBy: actor.userId,
           },
         })
@@ -192,6 +194,9 @@ export class TimePlanningService {
           ...(input.toleranceMinutes !== undefined && { toleranceMinutes: input.toleranceMinutes }),
           ...(input.days && { days: input.days as Prisma.InputJsonValue }),
           ...(input.isActive !== undefined && { isActive: input.isActive }),
+          ...(input.overtimeThresholdMinutes !== undefined && {
+            overtimeThresholdMinutes: input.overtimeThresholdMinutes,
+          }),
         },
       });
       await audit(tx, 'time.schedule_updated', { type: 'time_schedule', id }, input);

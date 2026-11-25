@@ -11,6 +11,7 @@
  * - seulement si le catalogue ou la liste des tenants a changé (empreinte enregistrée dans la
  *   base, voir catalog-fingerprint.ts). `pnpm db:seed` synchronise toujours tout.
  */
+import { loadWorkspaceEnv } from '@ghr/server-kit';
 import { createPrismaClient } from '../src/client.js';
 import {
   currentCatalogFingerprint,
@@ -23,6 +24,8 @@ import { seedPermissions, syncPermissionCatalog } from './permissions.js';
 import { seedReferenceData } from './reference-data.js';
 
 async function main(): Promise<void> {
+  // .env et coffre de secrets local (ADR-080), sans écraser l'environnement
+  loadWorkspaceEnv(import.meta.dirname);
   const connectionString = process.env['DATABASE_MIGRATION_URL'];
   if (!connectionString) {
     throw new Error('DATABASE_MIGRATION_URL is not defined (see .env.example)');

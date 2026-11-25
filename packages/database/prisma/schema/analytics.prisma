@@ -1,0 +1,99 @@
+// =============================================================================
+// Tableau de bord RH (6.22, ADR-077) — schéma public, RLS
+// Les indicateurs sont CALCULÉS à la demande (aucune copie des données des modules) ; on ne
+// conserve que le paramétrage : objectifs et seuils, vues enregistrées, disposition.
+// =============================================================================
+
+enum AnalyticsTargetComparator {
+  AT_MOST
+  AT_LEAST
+
+  @@schema("public")
+}
+
+enum AnalyticsTargetStatus {
+  OK
+  WARNING
+  ALERT
+
+  @@schema("public")
+}
+
+/// Réglages du tableau de bord par client (réservation quotidienne des alertes)
+model AnalyticsSettings {
+  tenantId     String    @id @map("tenant_id") @db.Uuid
+  lastAlertRun DateTime? @map("last_alert_run") @db.Date
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("analytics_settings")
+  @@schema("public")
+}
+
+/// Objectif d'un indicateur, pour toutes les sociétés (company_id NULL) ou une société
+model AnalyticsTarget {
+  id                 String                    @id @default(uuid(7)) @db.Uuid
+  tenantId           String                    @map("tenant_id") @db.Uuid
+  indicator          String
+  companyId          String?                   @map("company_id") @db.Uuid
+  comparator         AnalyticsTargetComparator
+  target             Decimal                   @db.Decimal(18, 4)
+  alertThreshold     Decimal?                  @map("alert_threshold") @db.Decimal(18, 4)
+  alertEnabled       Boolean                   @default(false) @map("alert_enabled")
+  /// Dernière évaluation des alertes : mois évalué, situation, valeur (agrégat)
+  lastEvaluatedMonth String?                   @map("last_evaluated_month") @db.Char(7)
+  lastStatus         AnalyticsTargetStatus?    @map("last_status")
+  lastValue          Decimal?                  @map("last_value") @db.Decimal(18, 4)
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy          String?                   @map("created_by") @db.Uuid
+  updatedBy          String?                   @map("updated_by") @db.Uuid
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company? @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_analytics_targets_company")
+
+  @@unique([tenantId, id])
+  /// Un objectif par indicateur et société ; un seul « toutes sociétés »
+  @@unique([tenantId, indicator, companyId], map: "ux_analytics_targets_company", where: raw("company_id IS NOT NULL"))
+  @@unique([tenantId, indicator], map: "ux_analytics_targets_global", where: raw("company_id IS NULL"))
+  @@map("analytics_targets")
+  @@schema("public")
+}
+
+/// Vue enregistrée (filtres, période, comparaison, répartition) — personnelle
+model AnalyticsView {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @db.Citext
+  state     Json
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_analytics_views_user")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId, name])
+  /// Une seule vue par défaut par utilisateur
+  @@unique([tenantId, userId], map: "ux_analytics_views_default", where: raw("is_default"))
+  @@map("analytics_views")
+  @@schema("public")
+}
+
+/// Disposition personnelle du tableau de bord (ordre, indicateurs masqués)
+model AnalyticsPreference {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  layout    Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "fk_analytics_preferences_user")
+
+  @@id([tenantId, userId])
+  @@map("analytics_preferences")
+  @@schema("public")
+}

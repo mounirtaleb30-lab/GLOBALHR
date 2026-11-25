@@ -28,6 +28,8 @@ export interface PayslipDocument {
   cumulatives?: { year: number; totals: Record<string, string> } | null;
   /** Date de référence du document (déterminisme : date de clôture) */
   issuedAt: Date;
+  /** Bulletin rectificatif d'un mois clôturé (ADR-075) */
+  corrected?: boolean;
 }
 
 type Lang = PayslipTemplateSettings['language'];
@@ -35,6 +37,7 @@ type Lang = PayslipTemplateSettings['language'];
 const TEXT = {
   fr: {
     title: 'BULLETIN DE PAIE',
+    correctedTitle: 'BULLETIN RECTIFICATIF',
     period: 'Période',
     employee: 'Salarié',
     component: 'Rubrique',
@@ -63,6 +66,7 @@ const TEXT = {
   },
   en: {
     title: 'PAYSLIP',
+    correctedTitle: 'CORRECTED PAYSLIP',
     period: 'Period',
     employee: 'Employee',
     component: 'Component',
@@ -165,7 +169,10 @@ export function renderPayslipPdf(input: PayslipDocument): Promise<Buffer> {
     }
   }
   doc.font('Helvetica-Bold').fontSize(16).fillColor(accent);
-  doc.text(t.title, MARGIN, y, { width: CONTENT, align: 'right' });
+  doc.text(input.corrected ? t.correctedTitle : t.title, MARGIN, y, {
+    width: CONTENT,
+    align: 'right',
+  });
   doc.font('Helvetica').fontSize(10).fillColor('#0f172a');
   doc.text(pdfSafe(`${t.period} : ${periodLabel}`), MARGIN, y + 22, {
     width: CONTENT,

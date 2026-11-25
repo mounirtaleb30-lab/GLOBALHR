@@ -11,11 +11,22 @@
  * puis sont renouvelés avec la nouvelle clé. `--prune` retire les anciennes clés une fois
  * ce délai écoulé.
  *
+ * La clé privée est lue et écrite dans le coffre local chiffré s'il la contient (ADR-080),
+ * sinon dans le .env ; les clés PUBLIQUES précédentes (non secrètes) restent dans le .env.
+ *
  * Usage : node infra/scripts/rotate-jwt-key.mjs [--prune] [chemin/.env]
  */
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const root = resolve(import.meta.dirname, '../..');
+const kit = await import(
+  pathToFileURL(join(root, 'packages/server-kit/dist/secrets.js')).href
+).catch(() => null);
+const vault = kit?.readVault(root);
+const inVault = Boolean(vault?.AUTH_JWT_PRIVATE_KEY);
 
 const args = process.argv.slice(2);
 const prune = args.includes('--prune');
@@ -43,7 +54,7 @@ if (prune) {
   process.exit(0);
 }
 
-const current = read('AUTH_JWT_PRIVATE_KEY');
+const current = inVault ? vault.AUTH_JWT_PRIVATE_KEY : read('AUTH_JWT_PRIVATE_KEY');
 if (!current) {
   console.error('AUTH_JWT_PRIVATE_KEY absente : lancez d’abord infra/scripts/generate-secrets.mjs');
   process.exit(1);
@@ -63,7 +74,12 @@ write(
 );
 
 const { privateKey } = generateKeyPairSync('ed25519');
-write('AUTH_JWT_PRIVATE_KEY', b64(privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()));
+const nextKey = b64(privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+if (inVault) {
+  kit.writeVault(root, { ...vault, AUTH_JWT_PRIVATE_KEY: nextKey });
+} else {
+  write('AUTH_JWT_PRIVATE_KEY', nextKey);
+}
 
 writeFileSync(envPath, content, { encoding: 'utf8', mode: 0o600 });
 console.log('Nouvelle clé de signature générée ; l’ancienne reste acceptée en vérification.');

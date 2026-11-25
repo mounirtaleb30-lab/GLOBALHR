@@ -1,0 +1,3 @@
+#!/bin/sh
+# Détection de secrets avant commit (ADR-080) — installé par : pnpm hooks:install
+exec node infra/scripts/scan-secrets.mjs

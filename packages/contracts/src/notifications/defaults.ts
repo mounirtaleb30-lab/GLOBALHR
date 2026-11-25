@@ -414,6 +414,146 @@ export const NOTIFICATION_DEFAULTS: Record<string, Texts> = {
       body: 'مرحبًا {{recipientName}}،\n\nورقة وقتك لأسبوع {{weekStart}}: {{decision}}.{{#comment}}\n\nتعليق: {{comment}}{{/comment}}',
     },
   },
+  'payroll.declaration_due': {
+    fr: {
+      title: 'Déclaration à déposer : {{declaration}} {{period}}',
+      body: 'Bonjour {{recipientName}},\n\nLa déclaration {{declaration}} de {{companyName}} pour {{period}} doit être déposée au plus tard le {{dueDate}}. Elle n’est pas encore marquée comme déposée.',
+    },
+    en: {
+      title: 'Declaration to file: {{declaration}} {{period}}',
+      body: 'Hello {{recipientName}},\n\nThe {{declaration}} declaration of {{companyName}} for {{period}} is due by {{dueDate}}. It is not marked as filed yet.',
+    },
+    ar: {
+      title: 'تصريح للإيداع: {{declaration}} {{period}}',
+      body: 'مرحبًا {{recipientName}}،\n\nيجب إيداع تصريح {{declaration}} الخاص بـ {{companyName}} عن {{period}} في أجل أقصاه {{dueDate}}. لم يُسجَّل إيداعه بعد.',
+    },
+  },
+  'employee.attestation_requested': {
+    fr: {
+      title: 'Demande de document : {{documentName}}',
+      body: 'Bonjour {{recipientName}},\n\n{{employeeName}} demande le document « {{documentName}} ». Vous pouvez le délivrer ou refuser la demande dans l’application.',
+    },
+    en: {
+      title: 'Document request: {{documentName}}',
+      body: 'Hello {{recipientName}},\n\n{{employeeName}} requests the document "{{documentName}}". You can issue it or reject the request in the application.',
+    },
+    ar: {
+      title: 'طلب وثيقة: {{documentName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nيطلب {{employeeName}} الوثيقة «{{documentName}}». يمكنك تسليمها أو رفض الطلب في التطبيق.',
+    },
+  },
+  'employee.attestation_decided': {
+    fr: {
+      title: 'Votre demande de document : {{decision}}',
+      body: 'Bonjour {{recipientName}},\n\nVotre demande « {{documentName}} » : {{decision}}.{{#comment}}\n\nCommentaire : {{comment}}{{/comment}}',
+    },
+    en: {
+      title: 'Your document request: {{decision}}',
+      body: 'Hello {{recipientName}},\n\nYour request "{{documentName}}": {{decision}}.{{#comment}}\n\nComment: {{comment}}{{/comment}}',
+    },
+    ar: {
+      title: 'طلب وثيقتك: {{decision}}',
+      body: 'مرحبًا {{recipientName}}،\n\nطلبك «{{documentName}}»: {{decision}}.{{#comment}}\n\nتعليق: {{comment}}{{/comment}}',
+    },
+  },
+  'report.ready': {
+    fr: {
+      title: 'Rapport prêt : {{reportName}}',
+      body: 'Bonjour {{recipientName}},\n\nVotre rapport « {{reportName}} » est prêt. Ouvrez-le dans l’application : il est calculé avec vos droits et peut être téléchargé au format Excel.',
+    },
+    en: {
+      title: 'Report ready: {{reportName}}',
+      body: 'Hello {{recipientName}},\n\nYour report "{{reportName}}" is ready. Open it in the application: it is calculated with your rights and can be downloaded as Excel.',
+    },
+    ar: {
+      title: 'التقرير جاهز: {{reportName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nتقريرك «{{reportName}}» جاهز. افتحه في التطبيق: يُحسب بصلاحياتك ويمكن تنزيله بصيغة Excel.',
+    },
+  },
+  'analytics.threshold_breached': {
+    fr: {
+      title: 'Indicateur en alerte : {{indicator}}',
+      body: 'Bonjour {{recipientName}},\n\nL’indicateur « {{indicator}} » ({{scope}}) vaut {{value}} pour {{period}}, au-delà de son seuil d’alerte (objectif : {{target}}). Le détail est disponible dans le tableau de bord RH.',
+    },
+    en: {
+      title: 'Indicator on alert: {{indicator}}',
+      body: 'Hello {{recipientName}},\n\nThe indicator "{{indicator}}" ({{scope}}) is {{value}} for {{period}}, beyond its alert threshold (target: {{target}}). Details are available in the HR dashboard.',
+    },
+    ar: {
+      title: 'مؤشر في حالة إنذار: {{indicator}}',
+      body: 'مرحبًا {{recipientName}}،\n\nبلغ المؤشر «{{indicator}}» ({{scope}}) القيمة {{value}} عن {{period}}، متجاوزًا عتبة الإنذار (الهدف: {{target}}). التفاصيل متاحة في لوحة قيادة الموارد البشرية.',
+    },
+  },
+  'time.overtime_requested': {
+    fr: {
+      title: 'Heures supplémentaires à autoriser : {{employeeName}}',
+      body: 'Bonjour {{recipientName}},\n\n{{employeeName}} demande l’autorisation de faire {{hours}} d’heures supplémentaires le {{date}}. Merci de l’autoriser ou de la refuser dans l’application.',
+    },
+    en: {
+      title: 'Overtime to authorise: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\n{{employeeName}} asks to work {{hours}} of overtime on {{date}}. Please authorise or reject the request in the application.',
+    },
+    ar: {
+      title: 'ساعات إضافية للترخيص: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nيطلب {{employeeName}} الترخيص بأداء {{hours}} من الساعات الإضافية يوم {{date}}. يرجى الترخيص بها أو رفضها في التطبيق.',
+    },
+  },
+  'time.overtime_request_decided': {
+    fr: {
+      title: 'Heures supplémentaires du {{date}} : {{decision}}',
+      body: 'Bonjour {{recipientName}},\n\nLes {{hours}} d’heures supplémentaires demandées pour le {{date}} sont {{decision}}.{{#comment}}\n\nCommentaire : {{comment}}{{/comment}}',
+    },
+    en: {
+      title: 'Overtime on {{date}}: {{decision}}',
+      body: 'Hello {{recipientName}},\n\nThe {{hours}} of overtime requested for {{date}}: {{decision}}.{{#comment}}\n\nComment: {{comment}}{{/comment}}',
+    },
+    ar: {
+      title: 'الساعات الإضافية ليوم {{date}}: {{decision}}',
+      body: 'مرحبًا {{recipientName}}،\n\nالساعات الإضافية المطلوبة ({{hours}}) ليوم {{date}}: {{decision}}.{{#comment}}\n\nتعليق: {{comment}}{{/comment}}',
+    },
+  },
+  'time.overtime_to_validate': {
+    fr: {
+      title: 'Heures supplémentaires à valider : {{employeeName}}',
+      body: 'Bonjour {{recipientName}},\n\n{{employeeName}} a effectué {{hours}} d’heures supplémentaires la semaine du {{weekStart}}, au-delà des autorisations. Merci de les valider, de les ajuster ou de les refuser dans l’application.',
+    },
+    en: {
+      title: 'Overtime to approve: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\n{{employeeName}} worked {{hours}} of overtime in the week of {{weekStart}}, beyond what was authorised. Please approve, adjust or reject it in the application.',
+    },
+    ar: {
+      title: 'ساعات إضافية للاعتماد: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nأدى {{employeeName}} {{hours}} من الساعات الإضافية في أسبوع {{weekStart}}، بما يتجاوز الترخيصات. يرجى اعتمادها أو تعديلها أو رفضها في التطبيق.',
+    },
+  },
+  'time.overtime_week_decided': {
+    fr: {
+      title: 'Vos heures supplémentaires : {{decision}}',
+      body: 'Bonjour {{recipientName}},\n\nVos heures supplémentaires de la semaine du {{weekStart}} ({{hours}}) sont {{decision}}{{#compensation}}, {{compensation}}{{/compensation}}.{{#comment}}\n\nCommentaire : {{comment}}{{/comment}}',
+    },
+    en: {
+      title: 'Your overtime: {{decision}}',
+      body: 'Hello {{recipientName}},\n\nYour overtime for the week of {{weekStart}} ({{hours}}): {{decision}}{{#compensation}}, {{compensation}}{{/compensation}}.{{#comment}}\n\nComment: {{comment}}{{/comment}}',
+    },
+    ar: {
+      title: 'ساعاتك الإضافية: {{decision}}',
+      body: 'مرحبًا {{recipientName}}،\n\nساعاتك الإضافية لأسبوع {{weekStart}} ({{hours}}): {{decision}}{{#compensation}}، {{compensation}}{{/compensation}}.{{#comment}}\n\nتعليق: {{comment}}{{/comment}}',
+    },
+  },
+  'time.overtime_cap': {
+    fr: {
+      title: 'Contingent d’heures supplémentaires {{level}} : {{employeeName}}',
+      body: 'Bonjour {{recipientName}},\n\nLe contingent annuel d’heures supplémentaires de {{employeeName}} est {{level}} pour {{year}} : {{usedHours}} sur {{capHours}}.',
+    },
+    en: {
+      title: 'Overtime allowance {{level}}: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\nThe {{year}} annual overtime allowance of {{employeeName}} is {{level}}: {{usedHours}} out of {{capHours}}.',
+    },
+    ar: {
+      title: 'حصة الساعات الإضافية {{level}}: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nالحصة السنوية للساعات الإضافية لـ {{employeeName}} لسنة {{year}}: {{level}} ({{usedHours}} من أصل {{capHours}}).',
+    },
+  },
   'recruitment.requisition_decided': {
     fr: {
       title: 'Demande d’ouverture de poste : {{decision}}',

@@ -1,0 +1,33 @@
+# Alertmanager — acheminement des alertes (ADR-080). Pile locale : e-mails reçus par Mailpit
+# (http://127.0.0.1:8025). En production : remplacer par le serveur SMTP et les destinataires
+# d'astreinte (et/ou un webhook Teams / Slack), sans changer les règles.
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertes@ghr.local
+  smtp_require_tls: false
+
+route:
+  receiver: exploitation
+  group_by: [alertname, queue]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critique"]
+      receiver: astreinte
+      repeat_interval: 1h
+
+receivers:
+  - name: exploitation
+    email_configs:
+      - to: exploitation@ghr.local
+        send_resolved: true
+  - name: astreinte
+    email_configs:
+      - to: astreinte@ghr.local
+        send_resolved: true
+
+inhibit_rules:
+  # Base arrêtée : les alertes de l'API qui en découlent ne sont pas répétées
+  - source_matchers: [alertname="BaseIndisponible"]
+    target_matchers: [severity=~"majeure|mineure"]

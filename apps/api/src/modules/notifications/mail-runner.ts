@@ -12,6 +12,7 @@ import { RequestContext } from '../../core/context/request-context.js';
 import { PrismaService } from '../../core/database/prisma.service.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { SecretBox } from '../../core/security/crypto.js';
+import { appMetrics } from '../../core/observability/metrics.js';
 import { MailTransport } from './mail-transport.js';
 
 /** Bail d'un e-mail en cours d'envoi : au-delà, une autre instance le reprend */
@@ -208,9 +209,11 @@ export class MailRunner implements OnApplicationBootstrap, OnApplicationShutdown
         lastError: null,
         providerMessageId: providerId.slice(0, 300),
       });
+      appMetrics.jobDone('emails', 'SENT');
     } catch (error) {
       const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
       const exhausted = mail.attempts >= this.config.MAIL_MAX_ATTEMPTS;
+      appMetrics.jobDone('emails', exhausted ? 'FAILED' : 'RETRY');
       this.logger[exhausted ? 'error' : 'warn'](
         { emailId: mail.id, tenantId, attempts: mail.attempts, err: error },
         exhausted ? 'E-mail delivery failed (gave up)' : 'E-mail delivery failed, retry scheduled',

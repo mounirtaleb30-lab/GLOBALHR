@@ -440,7 +440,8 @@ describe('Éléments récurrents du collaborateur et rubriques désactivées', (
     const audit = await t.browser
       .send('get', '/api/v1/audit/logs?action=payroll.pay_item_created&limit=10')
       .expect(200);
-    expect(JSON.stringify(audit.body)).not.toContain('600');
+    // Montant 600 (texte ou nombre) ; les identifiants et horodatages aléatoires ne comptent pas
+    expect(JSON.stringify(audit.body)).not.toMatch(/[":]600(\.0+)?["},]/);
 
     // Calcul : cas 7 des cas de référence (cas 1 + transport 600 + panier 1 000)
     await t.browser.send('post', `${P}/periods/${period}/runs`).expect(201);

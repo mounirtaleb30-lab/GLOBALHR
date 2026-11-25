@@ -66,6 +66,10 @@ export const ErrorCode = {
   TIME_VIOLATION: 'TIME_VIOLATION',
   /** Règle de recrutement non respectée (règle dans `errors[0].code`) — 6.18 */
   RECRUITMENT_VIOLATION: 'RECRUITMENT_VIOLATION',
+  /** Règle du tableau de bord non respectée (règle dans `errors[0].code`) — 6.22 */
+  ANALYTICS_VIOLATION: 'ANALYTICS_VIOLATION',
+  /** Règle des rapports personnalisés non respectée (règle dans `errors[0].code`) — 6.23 */
+  REPORT_VIOLATION: 'REPORT_VIOLATION',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;

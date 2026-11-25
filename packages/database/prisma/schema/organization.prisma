@@ -46,6 +46,11 @@ model Company {
   jobRequisitions         JobRequisition[]
   jobOpenings             JobOpening[]
 
+  /// Déclarations sociales et fiscales (ADR-076)
+  payrollDeclarations PayrollDeclaration[]
+  /// Objectifs du tableau de bord propres à la société (ADR-077)
+  analyticsTargets    AnalyticsTarget[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@index([tenantId, countryCode])

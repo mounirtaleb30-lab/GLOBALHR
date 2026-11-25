@@ -48,10 +48,12 @@ export async function createApp(
     limit: `${config.FILE_MAX_SIZE_MB}mb`,
   });
 
-  // CORS explicite : origine restreinte à WEB_ORIGIN, credentials autorisés.
-  // Le frontend est servi sur la même origine via le proxy Next.js / Caddy.
+  // CORS explicite (audit GHR-07) : le frontend est servi sur la MÊME origine (proxy
+  // Next.js / Caddy) ; seule l'origine WEB_ORIGIN reçoit les en-têtes CORS, toute autre
+  // origine (et une requête sans Origin) n'en reçoit aucun : le navigateur bloque.
+  const allowedOrigin = new URL(config.WEB_ORIGIN).origin;
   app.enableCors({
-    origin: config.WEB_ORIGIN,
+    origin: (origin, callback) => callback(null, origin === allowedOrigin),
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],

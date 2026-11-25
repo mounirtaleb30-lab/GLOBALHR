@@ -18,7 +18,8 @@ generator client {
   runtime                = "nodejs"
   importFileExtension    = "js"
   generatedFileExtension = "ts"
-  previewFeatures        = ["partialIndexes"]
+  // relationJoins : relations chargées par jointure (une requête au lieu d'une par relation), ADR-082
+  previewFeatures        = ["partialIndexes", "relationJoins"]
 }
 
 datasource db {

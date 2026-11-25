@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Frontend Next.js — GLOBAL HR PLATFORM",
-  "engines": {
-    "node": "24.x"
-  },
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

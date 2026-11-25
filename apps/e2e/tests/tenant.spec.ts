@@ -17,9 +17,9 @@ import { totpCode } from './totp.js';
 const suffix = Date.now().toString(36);
 const slug = `e2e-client-${suffix}`;
 const ADMIN_EMAIL = `admin-${suffix}@client.test`;
-const ADMIN_PASSWORD = 'Arganier-Medina-Sahara-2026!';
+const ADMIN_PASSWORD = 'Arganier-Medina-Sahara-2026!'; // ghr-allow-secret : mot de passe de test
 const USER_EMAIL = `nadia-${suffix}@client.test`;
-const USER_PASSWORD = 'Oasis-Tafraout-Cedre-2026!';
+const USER_PASSWORD = 'Oasis-Tafraout-Cedre-2026!'; // ghr-allow-secret : mot de passe de test
 const ROLE_CODE = `LECTEUR_${suffix.toUpperCase()}`;
 
 test.describe.configure({ mode: 'serial' });
@@ -1371,6 +1371,190 @@ test('identité visuelle : couleur et logo du client, thème sombre retenu', asy
   await shot('home-light');
 });
 
+test('paie : profondeur des rappels paramétrable', async () => {
+  await page.goto('/fr/app/payroll');
+  const depth = page.getByLabel('Profondeur des rappels (mois)');
+  await expect(depth).toHaveValue('12');
+  await depth.fill('6');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Enregistré.').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Profondeur des rappels (mois)')).toHaveValue('6');
+});
+
+test('mise à niveau : éléments fixes, saisie en masse, import du dossier complet', async () => {
+  // Catalogue des éléments fixes : élément du pack (avancé) et nouvel élément dans le brouillon
+  await page.goto('/fr/app/payroll');
+  await page.getByRole('tab', { name: 'Éléments fixes' }).click();
+  await page
+    .getByLabel('Règles du pays')
+    .selectOption({ label: 'Maroc — secteur privé, paie mensuelle (MA)' });
+  await expect(
+    page
+      .getByRole('article', { name: 'Prime de transport' })
+      .getByText('Traitement défini par les règles'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Ajouter un élément' }).click();
+  const element = page.getByRole('dialog', { name: 'Nouvel élément fixe' });
+  await element.getByLabel('Libellé (français)').fill('Prime d’assiduité');
+  await expect(element.getByLabel('Code', { exact: true })).toHaveValue('PRIME_D_ASSIDUITE');
+  await element.getByRole('button', { name: 'Enregistrer dans le brouillon' }).click();
+  await expect(page.getByText('Enregistré dans le brouillon des règles.')).toBeVisible();
+  await expect(page.getByText(/Modifications en brouillon/)).toBeVisible();
+
+  // Saisie en masse des montants (C3 : authentification récente)
+  await page
+    .getByRole('article', { name: 'Prime d’assiduité' })
+    .getByRole('button', { name: 'Saisir les montants' })
+    .click();
+  const amounts = page.getByRole('dialog', { name: 'Montants : Prime d’assiduité' });
+  await confirmIdentityIfAsked(amounts.getByText('Yasmine Idrissi'));
+  await amounts.getByLabel('Nouveau montant pour Yasmine Idrissi').fill('150');
+  await amounts.getByRole('button', { name: 'Enregistrer 1 modification' }).click();
+  await expect(page.getByText('1 nouveau montant, aucun arrêt.')).toBeVisible();
+  await expect(amounts.getByText('150.00')).toBeVisible();
+  await amounts.getByRole('button', { name: 'Fermer' }).last().click();
+
+  // Import du dossier complet : modèle avec les éléments fixes du client, mise à jour datée
+  await nav('Imports').click();
+  await page.getByLabel("Type d'import").selectOption('EMPLOYEE_RECORDS');
+  await expect(page.getByText(/Une ligne par personne/)).toBeVisible();
+  const [template] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Télécharger le modèle' }).click(),
+  ]);
+  expect(template.suggestedFilename()).toBe('modele-employee_records.csv');
+  const header = readFileSync(await template.path(), 'utf8');
+  expect(header).toContain('item_transport_allowance');
+  expect(header).toContain('item_prime_d_assiduite_amount');
+  const today = new Date().toISOString().slice(0, 10);
+  await page.getByLabel('Fichier').setInputFiles({
+    name: 'dossiers.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      `company_code;employee_number;effective_date;personal_phone\r\nMA01;000001;${today};+212611223344\r\n`,
+    ),
+  });
+  await page.getByRole('button', { name: 'Déposer et simuler' }).click();
+  const summary = page.getByRole('region', { name: 'Synthèse' });
+  await expect(summary.getByText('Simulé', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Exécuter (1 ligne valide)' }).click();
+  await expect(summary.getByText('Terminé', { exact: true })).toBeVisible();
+});
+
+test('attestations : modèles standard, délivrance d’une attestation de travail, registre', async () => {
+  await page.goto('/fr/app/attestations?tab=templates');
+  await expect(
+    page.getByRole('heading', { name: 'Attestations et documents RH', level: 1 }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Ajouter les modèles standard' }).click();
+  await expect(page.getByText('Modèles standard disponibles.')).toBeVisible();
+  await expect(page.getByText('WORK_CERTIFICATE · v1')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Délivrer' }).click();
+  await page.getByLabel('Rechercher un collaborateur').fill('Yasmine');
+  await page
+    .getByRole('button', { name: /Yasmine/ })
+    .first()
+    .click();
+  await page.locator('#ai-template').selectOption({ label: 'Attestation de travail' });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Délivrer', exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^ATT-\d{4}-\d{5}\.pdf$/);
+
+  await page.getByRole('tab', { name: 'Registre' }).click();
+  await expect(page.getByRole('cell', { name: /Yasmine/ })).toBeVisible();
+});
+
+test('tableau de bord RH : onglets des modules, analyses, détail, vue enregistrée, objectif, export', async () => {
+  await page.goto('/fr/app/analytics');
+  await expect(page.getByRole('heading', { name: 'Tableau de bord RH', level: 1 })).toBeVisible();
+
+  // Onglet du module : indicateurs, analyses (pyramide des âges, départs par motif)
+  await page.getByRole('tab', { name: 'Effectifs et mouvements' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Effectifs et mouvements', level: 2 }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pyramide des âges' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Départs par motif' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: "Taux d'encadrement : voir le détail" }),
+  ).toBeVisible();
+
+  // Comparatif par société, puis détail de l'effectif
+  await page.getByLabel('Répartir par').selectOption({ label: 'Société' });
+  await page.getByRole('button', { name: 'Effectif : voir le détail' }).click();
+  const detail = page.getByRole('dialog', { name: 'Effectif' });
+  await expect(detail.getByRole('heading', { name: 'Répartition par Société' })).toBeVisible();
+  await expect(detail.getByRole('link', { name: /Yasmine/ })).toBeVisible();
+  await detail.getByRole('button', { name: 'Fermer' }).first().click();
+
+  // Vue enregistrée, ouverte par défaut
+  await page.getByRole('button', { name: 'Enregistrer la vue' }).click();
+  const save = page.getByRole('dialog', { name: 'Enregistrer la vue' });
+  await save.getByLabel('Nom').fill('Groupe par société');
+  await save.getByLabel('Ouvrir le tableau de bord sur cette vue').check();
+  await save.getByRole('button', { name: 'Enregistrer la vue' }).click();
+  await expect(page.getByText('Vue enregistrée.')).toBeVisible();
+  await expect(page.getByLabel('Vue enregistrée')).toHaveValue(/.+/);
+
+  // Objectif sur l'effectif (toutes sociétés)
+  await page.getByRole('tab', { name: 'Objectifs et alertes' }).click();
+  await page.getByRole('button', { name: 'Nouvel objectif' }).click();
+  const target = page.getByRole('dialog', { name: 'Nouvel objectif' });
+  await target.getByLabel('Indicateur').selectOption({ label: 'Effectif' });
+  await target.getByLabel('Sens').selectOption({ label: 'Au moins (plancher)' });
+  await target.getByLabel('Objectif', { exact: true }).fill('1');
+  await target.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Objectif enregistré.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Effectifs et mouvements' }).click();
+  await expect(page.getByText('Objectif tenu').first()).toBeVisible();
+
+  // Autres modules : absences
+  await page.getByRole('tab', { name: 'Absences' }).click();
+  await expect(page.getByRole('heading', { name: "Jours d'absence par type" })).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Excel' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^tableau-de-bord-rh_.+\.xlsx$/);
+});
+
+test('rapports : modèle de la bibliothèque, résultat, Excel, envoi programmé, concepteur', async () => {
+  await page.goto('/fr/app/reports');
+  await expect(page.getByRole('heading', { name: 'Rapports', level: 1 })).toBeVisible();
+  await page.getByRole('tab', { name: 'Bibliothèque de modèles' }).click();
+
+  await page
+    .getByRole('article')
+    .filter({ hasText: 'Liste du personnel' })
+    .getByRole('button', { name: 'Utiliser ce modèle' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Liste du personnel', level: 1 })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /Yasmine/ }).first()).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Excel' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.xlsx$/);
+
+  await page.getByRole('button', { name: 'Programmer' }).click();
+  const schedule = page.getByRole('dialog', { name: 'Envoi programmé' });
+  await schedule.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Envoi programmé.')).toBeVisible();
+
+  // Concepteur : synthèse de l'effectif par société, aperçu immédiat
+  await page.goto('/fr/app/reports/new');
+  await expect(page.getByRole('heading', { name: 'Nouveau rapport', level: 1 })).toBeVisible();
+  await page.getByRole('radio', { name: 'Synthèse' }).click();
+  await page.getByLabel('Regrouper par').selectOption({ label: 'Société' });
+  await page.getByLabel('Nom du rapport').fill('Effectif par société (E2E)');
+  await expect(page.getByText(/lignes? dans la source/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Effectif par société (E2E)', level: 1 }),
+  ).toBeVisible();
+});
+
 test('notifications : cloche, texte personnalisé contrôlé avec aperçu, relances, préférences', async () => {
   // Cloche : l'enrôlement MFA de l'administrateur a produit un avis de sécurité
   await page.goto('/fr/app');
@@ -1431,16 +1615,19 @@ test('entretiens : grille, campagne, lancement, évaluateur désigné, évaluati
   await expect(page.getByRole('heading', { name: 'Entretiens', level: 1 })).toBeVisible();
   // Grille : une question notée par le manager et l'appréciation globale
   await page.getByRole('tab', { name: 'Grilles' }).click();
+  // Assistant en trois étapes : aucun code ni clé à saisir (ADR-079)
   await page.getByRole('button', { name: 'Nouvelle grille' }).click();
   const grid = page.getByRole('dialog', { name: 'Nouvelle grille' });
-  await grid.getByLabel('Code', { exact: true }).fill('E2E');
   await grid.getByLabel('Libellé (français)').fill('Grille E2E');
-  await grid.getByLabel('Ajouter une section').selectOption('QUESTIONS');
-  await grid.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(grid.getByText('GRILLE_E2E')).toBeVisible();
+  await grid.getByRole('button', { name: 'Suivant', exact: true }).click();
+  await grid.getByRole('button', { name: 'Questions', exact: true }).click();
   await grid.getByLabel('Répondent').selectOption('MANAGER');
-  await grid.getByLabel('Question', { exact: true }).fill('Qualité du travail');
-  await grid.getByLabel('Ajouter une section').selectOption('OVERALL');
-  await grid.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await grid.getByLabel('Libellé de la question 1').fill('Qualité du travail');
+  await grid.getByRole('button', { name: 'Appréciation globale', exact: true }).click();
+  await grid.getByRole('button', { name: 'Suivant', exact: true }).click();
+  await expect(grid.getByText('Qualité du travail')).toBeVisible();
+  await expect(grid.getByText('Au-delà des attentes')).toBeVisible();
   await grid.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByText('Grille E2E')).toBeVisible();
   // Campagne sans auto-évaluation, revue RH ni signature : l'entretien se termine à l'envoi
@@ -1615,6 +1802,40 @@ test('temps : horaire, planning, connecteur de pointeuse et envoi signé', async
   await page.reload();
   await expect(page.getByText('Envoi').first()).toBeVisible();
   await expect(page.getByText('Réussi').first()).toBeVisible();
+});
+
+test('heures supplémentaires : paramètres, autorisation pour une collaboratrice, compteurs', async () => {
+  await page.goto('/fr/app/time?tab=settings');
+  // Paramètres par défaut (Maroc) : 44 h par semaine, contingent de 80 h ; contingent porté à 100 h
+  await expect(page.getByLabel('Seuil hebdomadaire (h)')).toHaveValue('44');
+  await expect(page.getByLabel('Variable de paie — Jour')).toHaveValue('OVERTIME_HOURS_25');
+  await page.getByLabel('Contingent annuel (h)').fill('100');
+  await page.getByRole('button', { name: 'Enregistrer' }).last().click();
+  await expect(page.getByText('Enregistré.').first()).toBeVisible();
+
+  // Autorisation donnée d'avance à Yasmine : validée d'emblée
+  await page.getByRole('tab', { name: 'Heures supplémentaires' }).click();
+  await page.getByRole('tab', { name: 'Demandes' }).click();
+  await page.getByRole('button', { name: 'Autoriser des heures' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Autoriser des heures' });
+  const person = dialog.getByLabel('Personne');
+  await expect(person.locator('option', { hasText: 'Yasmine' })).toHaveCount(1);
+  await person.selectOption({
+    label: (await person.locator('option', { hasText: 'Yasmine' }).innerText()).trim(),
+  });
+  await dialog.getByLabel('Heures').fill('2');
+  await dialog.getByLabel('Motif').fill('Inventaire E2E');
+  await dialog.getByRole('button', { name: 'Autoriser' }).click();
+  await expect(page.getByText('Heures autorisées.')).toBeVisible();
+  await page.getByLabel('Statut').selectOption('');
+  const item = page.getByRole('listitem').filter({ hasText: 'Inventaire E2E' });
+  await expect(item.getByText('Autorisée')).toBeVisible();
+  await expect(item.getByText('2 h 00')).toBeVisible();
+
+  // Compteurs de l'année
+  await page.getByRole('tab', { name: 'Compteurs' }).click();
+  await expect(page.getByRole('button', { name: 'Exporter (CSV)' })).toBeVisible();
+  await expect(page.getByText('Par mois (validées et en attente)')).toBeVisible();
 });
 
 test('recrutement : demande, offre publiée, candidature en ligne, proposition et embauche', async ({
@@ -1849,6 +2070,10 @@ test('réinitialise le mot de passe oublié d’un collaborateur par un lien', a
   await page.getByRole('cell', { name: /Nadia Collaboratrice/ }).click();
   await page.getByRole('button', { name: 'Lien de réinitialisation du mot de passe' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Émettre le lien' }).click();
+  // Action sensible : l'API redemande l'identité si la dernière confirmation a plus de 5 min
+  // (cas d'un passage lent de la suite) — même traitement que les autres actions critiques
+  const linkCode = page.getByRole('dialog').locator('code');
+  await confirmIdentityIfAsked(linkCode);
   const linkDialog = page.getByRole('dialog');
   await expect(
     linkDialog.getByRole('heading', { name: 'Lien de réinitialisation du mot de passe' }),
@@ -1862,7 +2087,7 @@ test('réinitialise le mot de passe oublié d’un collaborateur par un lien', a
   await user.goto(resetLink);
   await expect(user.getByRole('heading', { name: 'Nouveau mot de passe' })).toBeVisible();
   await expect(user).toHaveURL(/\/fr\/reset-password$/);
-  const NEW_PASSWORD = 'Ifrane-Cedraie-Neige-2026!';
+  const NEW_PASSWORD = 'Ifrane-Cedraie-Neige-2026!'; // ghr-allow-secret : mot de passe de test
   await user.getByLabel('Nouveau mot de passe').fill(NEW_PASSWORD);
   await user.getByLabel('Confirmation').fill(NEW_PASSWORD);
   await user.getByRole('button', { name: 'Enregistrer le mot de passe' }).click();
@@ -1902,7 +2127,7 @@ test('fixe un mot de passe provisoire, que le collaborateur remplace à la conne
   // Aucune session avant d'avoir choisi son propre mot de passe
   await expect(user.getByRole('heading', { name: 'Choisissez votre mot de passe' })).toBeVisible();
   await expect(user.getByText(/mot de passe provisoire/)).toBeVisible();
-  const OWN_PASSWORD = 'Erfoud-Dunes-Palmeraie-2026!';
+  const OWN_PASSWORD = 'Erfoud-Dunes-Palmeraie-2026!'; // ghr-allow-secret : mot de passe de test
   await user.getByLabel('Nouveau mot de passe').fill(OWN_PASSWORD);
   await user.getByLabel('Confirmation').fill(OWN_PASSWORD);
   await user.getByRole('button', { name: 'Enregistrer et se connecter' }).click();

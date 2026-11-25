@@ -9,7 +9,7 @@ export async function generateMetadata() {
 
 export default function Page() {
   return (
-    <RequirePermission permission="employee.import:manage">
+    <RequirePermission permission={['employee.import:manage', 'training.import:manage']}>
       <ImportsPage />
     </RequirePermission>
   );

@@ -1,4 +1,4 @@
-import { envBoolean, optionalUrl, postgresUrl } from '@ghr/server-kit';
+import { envBoolean, isLocalDatabaseUrl, optionalUrl, postgresUrl } from '@ghr/server-kit';
 import { z } from 'zod';
 
 /**
@@ -23,6 +23,12 @@ export const apiEnvSchema = z
     DATABASE_URL: postgresUrl,
     /** Rôle ghr_platform : espace SuperAdmin (aucun accès aux données RH) */
     PLATFORM_DATABASE_URL: postgresUrl,
+    /**
+     * Développement : une base NON locale (ex. instance cloud de développement) doit être
+     * autorisée explicitement — garde-fou contre l'usage d'une base distante par erreur
+     * (audit GHR-03). Sans effet en test et en production.
+     */
+    ALLOW_REMOTE_DATABASE: envBoolean(false),
 
     /** Clé privée Ed25519 (PKCS#8 PEM en base64) — infra/scripts/generate-secrets.mjs */
     AUTH_JWT_PRIVATE_KEY: z
@@ -45,6 +51,22 @@ export const apiEnvSchema = z
     PLATFORM_ENCRYPTION_KEY: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes encoded in base64'),
+    /**
+     * Clés maîtres PRÉCÉDENTES (base64, séparées par des virgules) : encore lues pendant une
+     * rotation (`pnpm secrets:rotate-master-key`, ADR-080), jamais utilisées pour écrire
+     */
+    PLATFORM_ENCRYPTION_PREVIOUS_KEYS: z
+      .string()
+      .default('')
+      .refine(
+        (v) =>
+          v
+            .split(',')
+            .map((k) => k.trim())
+            .filter(Boolean)
+            .every((k) => Buffer.from(k, 'base64').length === 32),
+        'each key must be 32 bytes encoded in base64',
+      ),
     AUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
     AUTH_PLATFORM_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24).default(8),
     AUTH_PLATFORM_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
@@ -63,6 +85,8 @@ export const apiEnvSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(600),
     /** Requêtes / minute / IP sur les routes d'authentification */
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
+    /** Requêtes / fenêtre / CLIENT (tenant), toutes instances confondues (ADR-080) */
+    TENANT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(3000),
 
     REDIS_URL: optionalUrl,
 
@@ -82,6 +106,12 @@ export const apiEnvSchema = z
     FILE_MAX_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
     /** `disabled` : fichiers acceptés sans analyse (marqués « non analysé ») — interdit en production */
     ANTIVIRUS_MODE: z.enum(['clamav', 'disabled']).default('clamav'),
+    /**
+     * Exception EXPLICITE (ADR-083) : autorise `ANTIVIRUS_MODE=disabled` en production, pour une
+     * démonstration sur données de test (hébergement gratuit sans la mémoire nécessaire à
+     * ClamAV). Refusée par défaut ; signalée au démarrage et par la sonde de santé.
+     */
+    ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS: envBoolean(false),
     CLAMAV_HOST: z.string().default('127.0.0.1'),
     CLAMAV_PORT: z.coerce.number().int().min(1).max(65_535).default(3310),
     CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
@@ -140,6 +170,10 @@ export const apiEnvSchema = z
     TIME_PULL_ALLOW_PRIVATE: envBoolean(false),
     /** Recrutement (ADR-072) : anonymisation quotidienne des candidats arrivés à échéance */
     RECRUITMENT_RUNNER_ENABLED: envBoolean(true),
+    /** Tableau de bord RH (ADR-077) : évaluation quotidienne des objectifs avec alerte */
+    ANALYTICS_RUNNER_ENABLED: envBoolean(true),
+    /** Rapports personnalisés (ADR-078) : envois programmés */
+    REPORTS_RUNNER_ENABLED: envBoolean(true),
     /** Conservation des notifications dans l'application */
     NOTIFICATIONS_RETENTION_DAYS: z.coerce.number().int().min(7).max(3650).default(180),
     /** Relances des validations par cette instance */
@@ -161,11 +195,48 @@ export const apiEnvSchema = z
         message: 'e-mails cannot be written to files in production',
       });
     }
-    if (env.NODE_ENV === 'production' && env.ANTIVIRUS_MODE === 'disabled') {
+    if (env.NODE_ENV === 'development' && !env.ALLOW_REMOTE_DATABASE) {
+      for (const key of ['DATABASE_URL', 'PLATFORM_DATABASE_URL'] as const) {
+        if (!isLocalDatabaseUrl(env[key])) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'remote database in development: set ALLOW_REMOTE_DATABASE=true to confirm',
+          });
+        }
+      }
+    }
+    if (env.NODE_ENV === 'production' && !env.REDIS_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REDIS_URL'],
+        message: 'rate limits must be shared between instances in production (Redis)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.AUTH_COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_COOKIE_SECURE'],
+        message: 'session cookies must be Secure in production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.SWAGGER_ENABLED) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SWAGGER_ENABLED'],
+        message: 'the API documentation cannot be exposed in production',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      env.ANTIVIRUS_MODE === 'disabled' &&
+      !env.ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['ANTIVIRUS_MODE'],
-        message: 'the antivirus cannot be disabled in production',
+        message:
+          'the antivirus cannot be disabled in production (explicit exception: ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS=true)',
       });
     }
     if (env.STORAGE_S3_ENDPOINT && (!env.STORAGE_S3_ACCESS_KEY || !env.STORAGE_S3_SECRET_KEY)) {

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import {
   ErrorCode,
   type ExportIssue,
-  type PayrollContent,
   type PayrollExportCheck,
   type PayrollExportDefinition,
   type PayrollExportLibraryItem,
@@ -37,9 +36,9 @@ import { BankAccountsService } from './bank-accounts.service.js';
 import { EXPORT_LIBRARY } from './export-library.js';
 import {
   type ExportEmployee,
-  type ExportVocabulary,
   compileDefinition,
   renderExport,
+  vocabularyOf,
 } from './export-render.js';
 import { allowedCountries, countryAllowed } from './payroll-access.js';
 import { PayrollCalculator } from './payroll-calculator.js';
@@ -60,10 +59,8 @@ export const exportViolation = (rule: PayrollExportRule, message: string, status
   ]);
 
 /** Vocabulaire d'un contenu de règles : rubriques et entrées numériques */
-export const vocabularyOf = (content: PayrollContent | null): ExportVocabulary => ({
-  components: content?.components.map((c) => c.code) ?? [],
-  inputs: content?.inputs.filter((i) => i.type === 'number').map((i) => i.code) ?? [],
-});
+/** Vocabulaire des règles (déplacé dans le rendu, ré-exporté pour compatibilité) */
+export { vocabularyOf };
 
 /** Fichier produit (contenu + métadonnées) */
 export interface ExportFile {
@@ -483,7 +480,7 @@ export class PayrollExportsService {
           orderBy: { validFrom: 'asc' },
           take: 1,
         },
-        identityDocuments: { where: { docType: 'SOCIAL_SECURITY' }, take: 1 },
+        identityDocuments: { where: { docType: { in: ['SOCIAL_SECURITY', 'NATIONAL_ID'] } } },
       },
     });
     const person = new Map(people.map((p) => [p.id, p]));
@@ -508,10 +505,11 @@ export class PayrollExportsService {
         employeeNumber: employment.employeeNumber,
         displayName: `${first} ${last}`.trim(),
       };
-      const doc = p?.identityDocuments[0];
-      const ssn = doc
-        ? await this.cipher.decrypt(tx, tenantId, doc.numberEnc, `identity-number:${doc.id}`)
-        : null;
+      const docOf = (type: string) => p?.identityDocuments.find((d) => d.docType === type);
+      const reveal = async (doc: { id: string; numberEnc: string } | undefined) =>
+        doc ? this.cipher.decrypt(tx, tenantId, doc.numberEnc, `identity-number:${doc.id}`) : null;
+      const ssn = await reveal(docOf('SOCIAL_SECURITY'));
+      const nationalId = await reveal(docOf('NATIONAL_ID'));
       const bank = active.get(employment.id);
       if (pending.has(employment.id)) {
         warnings.push({
@@ -533,6 +531,7 @@ export class PayrollExportsService {
           HIRE_DATE: employment.hireDate.toISOString().slice(0, 10),
           TERMINATION_DATE: employment.terminationDate?.toISOString().slice(0, 10) ?? null,
           SOCIAL_SECURITY_NUMBER: ssn,
+          NATIONAL_ID: nationalId,
           IBAN: bank?.scheme === 'IBAN' ? bank.identifier : null,
           BIC: bank?.bic ?? null,
           BANK_ACCOUNT: bank

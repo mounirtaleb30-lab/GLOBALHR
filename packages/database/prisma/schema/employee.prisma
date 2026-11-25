@@ -168,6 +168,13 @@ model Employment {
   timePunches             TimePunch[]
   timeDays                TimeDay[]
   timeTimesheets          TimeTimesheet[]
+  overtimeRequests        OvertimeRequest[]
+  overtimeWeeks           OvertimeWeek[]
+  overtimeCapAlerts       OvertimeCapAlert[]
+  payrollRetros           PayrollRetro[]
+  payrollCorrections      PayrollCorrection[]
+  attestationRequests     AttestationRequest[]
+  attestations            Attestation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, companyId, employeeNumber])

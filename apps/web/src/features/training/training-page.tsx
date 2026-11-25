@@ -1,9 +1,12 @@
 'use client';
 
+import { FileUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/features/shared/ui';
 import { useCan, useHasModule } from '@/features/tenant/session';
+import { useRouter } from '@/i18n/navigation';
 import { CatalogPanel } from './catalog';
 import { MyTrainingPanel } from './my-training';
 import { PlansPanel } from './plans';
@@ -16,6 +19,7 @@ export function TrainingPage() {
   const t = useTranslations('training');
   const can = useCan();
   const hasModule = useHasModule();
+  const router = useRouter();
   const catalogManage = can('training.catalog:manage');
   const skillsManage = hasModule('skill') && can('skill.referential:manage');
   const tabs = [
@@ -47,7 +51,21 @@ export function TrainingPage() {
   ].filter((x) => x.show);
   return (
     <div className="space-y-6">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          can('training.import:manage') ? (
+            <Button
+              variant="outline"
+              onClick={() => router.push('/app/imports?kind=TRAINING_COURSES')}
+            >
+              <FileUp className="size-4" aria-hidden />
+              {t('import')}
+            </Button>
+          ) : undefined
+        }
+      />
       <Tabs defaultValue={tabs.length > 1 && can('training.session:manage') ? 'sessions' : 'mine'}>
         <TabsList>
           {tabs.map((x) => (

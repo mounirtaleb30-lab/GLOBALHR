@@ -16,7 +16,8 @@ ENV_EXAMPLE="$ROOT/.env.example"
 : "${PGPASSWORD:?Définissez PGPASSWORD (mot de passe du superutilisateur $SUPERUSER)}"
 
 rand() { LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 32 || true; }
-get_env() { [[ -f "$ENV_FILE" ]] && grep -E "^\s*$1\s*=" "$ENV_FILE" | head -n1 | cut -d= -f2- | tr -d '[:space:]' || true; }
+# Valeur du .env, sinon du coffre local chiffré (ADR-080) ; jamais affichée
+get_env() { local v=""; [[ -f "$ENV_FILE" ]] && v=$(grep -E "^\s*$1\s*=" "$ENV_FILE" | head -n1 | cut -d= -f2- | tr -d '[:space:]'); if [[ -z "$v" && -f "$ROOT/.secrets/vault.json" ]]; then v=$(node "$ROOT/infra/scripts/secrets.mjs" get "$1" 2>/dev/null || true); fi; printf '%s' "$v"; }
 
 OWNER_PW="$(get_env GHR_OWNER_PASSWORD)"; OWNER_PW="${OWNER_PW:-$(rand)}"
 APP_PW="$(get_env GHR_APP_PASSWORD)";     APP_PW="${APP_PW:-$(rand)}"
