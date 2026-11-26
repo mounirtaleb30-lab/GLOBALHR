@@ -61,6 +61,22 @@ const copy = (value) =>
     input: value,
   }).status === 0;
 
+/** `--get NOM` : copie UNE variable secrète dans le presse-papiers (non affichée), puis quitte */
+if (process.argv.includes('--get')) {
+  const wanted = process.argv[process.argv.indexOf('--get') + 1];
+  const item = items.find(([name]) => name === wanted);
+  if (!item) {
+    console.error(`Variable inconnue. Possibles : ${items.map(([n]) => n).join(', ')}`);
+    process.exit(2);
+  }
+  if (!copy(item[1]())) {
+    console.error('Presse-papiers inaccessible.');
+    process.exit(1);
+  }
+  console.log(`✔ ${wanted} copiée dans le presse-papiers (non affichée) : collez-la avec Ctrl+V.`);
+  process.exit(0);
+}
+
 /** Variables non secrètes de l'API (mêmes valeurs sur tout hébergeur de démonstration) */
 const PLAIN = {
   NODE_ENV: 'production',
