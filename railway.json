@@ -6,6 +6,7 @@
     "watchPatterns": ["apps/api/**", "packages/**", "infra/deploy/**", "pnpm-lock.yaml"]
   },
   "deploy": {
+    "startCommand": "node --enable-source-maps --max-old-space-size=320 dist/main.js",
     "healthcheckPath": "/api/health/live",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",
