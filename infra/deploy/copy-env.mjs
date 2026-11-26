@@ -61,6 +61,77 @@ const copy = (value) =>
     input: value,
   }).status === 0;
 
+/** Variables non secrètes de l'API (mêmes valeurs sur tout hébergeur de démonstration) */
+const PLAIN = {
+  NODE_ENV: 'production',
+  PORT: '10000',
+  API_PORT: '10000',
+  API_HOST: '0.0.0.0',
+  TRUST_PROXY: 'uniquelocal',
+  LOG_LEVEL: 'info',
+  GHR_VAULT_DISABLED: 'true',
+  DATABASE_POOL_MAX: '3',
+  MAIL_TRANSPORT: 'disabled',
+  ANTIVIRUS_MODE: 'disabled',
+  ALLOW_PRODUCTION_WITHOUT_ANTIVIRUS: 'true',
+};
+
+/**
+ * `--raw --web https://projet.vercel.app` : TOUTES les variables en un bloc (format .env) pour
+ * l'éditeur brut de l'hébergeur (Railway : Variables → Raw Editor), copié sans affichage.
+ * REDIS_URL vient du coffre (UPSTASH_REDIS_URL) s'il y est, après contrôle de son format ;
+ * sinon la ligne `REDIS_URL=` est à compléter dans l'éditeur.
+ */
+if (process.argv.includes('--raw')) {
+  const web = process.argv[process.argv.indexOf('--web') + 1];
+  if (!process.argv.includes('--web') || !/^https:\/\/[a-z0-9.-]+$/i.test(web ?? '')) {
+    console.error('Précisez l’adresse du site : --web https://votre-projet.vercel.app');
+    process.exit(2);
+  }
+  let redis = vault['UPSTASH_REDIS_URL'] ?? '';
+  if (redis) {
+    let ok = false;
+    try {
+      const u = new URL(redis.trim());
+      ok = u.protocol === 'rediss:' && !!u.password && !!u.port && u.pathname.length <= 1;
+      redis = u.toString().replace(/\/$/, '');
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      console.error(
+        'UPSTASH_REDIS_URL du coffre mal formée (attendu : rediss://default:MOT_DE_PASSE@NOM.upstash.io:6379).', // exemple de format, ghr-allow-secret
+      );
+      process.exit(1);
+    }
+  }
+  const all = { ...PLAIN, WEB_ORIGIN: web, REDIS_URL: redis };
+  for (const [name, value] of items) all[name] = value();
+  if (
+    !copy(
+      `${Object.entries(all)
+        .map(([k, v]) => `${k}=${v}`)
+        .join('\n')}\n`,
+    )
+  ) {
+    console.error('Presse-papiers inaccessible.');
+    process.exit(1);
+  }
+  console.log(`✔ ${Object.keys(all).length} variables copiées (non affichées) :`);
+  console.log(`  ${Object.keys(all).join(', ')}`);
+  if (!redis)
+    console.log('  ⚠ REDIS_URL vide : collez votre URL Upstash rediss://… après « REDIS_URL= »');
+  console.log(
+    'Collez le bloc dans Variables → Raw Editor, enregistrez, puis appliquez les changements.',
+  );
+  const rlRaw = createInterface({ input: process.stdin, output: process.stdout });
+  await rlRaw.question('Entrée une fois collé (le presse-papiers sera vidé)… ');
+  rlRaw.close();
+  copy(' ');
+  console.log('Presse-papiers vidé.');
+  process.exit(0);
+}
+
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 for (const [name, value] of items) {
   if (!copy(value())) {
