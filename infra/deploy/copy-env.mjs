@@ -64,7 +64,40 @@ const copy = (value) =>
 /** `--get NOM` : copie UNE variable secrète dans le presse-papiers (non affichée), puis quitte */
 if (process.argv.includes('--get')) {
   const wanted = process.argv[process.argv.indexOf('--get') + 1];
-  const item = items.find(([name]) => name === wanted);
+  // REDIS_URL : extraite de ce qui a été copié depuis Upstash (URL seule, commande redis-cli ou
+  // code ioredis), enregistré dans le coffre sous UPSTASH_REDIS_URL, puis vérifiée
+  const redisItem = [
+    'REDIS_URL',
+    () => {
+      const raw = vault['UPSTASH_REDIS_URL'];
+      if (!raw) {
+        console.error(
+          'Enregistrez d’abord ce qui a été copié depuis Upstash : Get-Clipboard | pnpm secrets set UPSTASH_REDIS_URL',
+        );
+        process.exit(1);
+      }
+      const found = /rediss?:\/\/[^\s"'`<>]+/.exec(raw)?.[0] ?? '';
+      let url;
+      try {
+        url = new URL(found);
+      } catch {
+        url = null;
+      }
+      if (
+        !url ||
+        url.protocol !== 'rediss:' ||
+        !url.password ||
+        !url.hostname.endsWith('upstash.io')
+      ) {
+        console.error(
+          'Aucune URL Upstash chiffrée (rediss://…upstash.io) trouvée dans ce qui a été copié.',
+        );
+        process.exit(1);
+      }
+      return url.toString().replace(/\/$/, '');
+    },
+  ];
+  const item = [...items, redisItem].find(([name]) => name === wanted);
   if (!item) {
     console.error(`Variable inconnue. Possibles : ${items.map(([n]) => n).join(', ')}`);
     process.exit(2);
