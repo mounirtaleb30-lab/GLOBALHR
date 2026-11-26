@@ -4,7 +4,7 @@
  *
  *   migrate            déplace les secrets du .env dans le coffre chiffré (.secrets/vault.json)
  *   list               noms des secrets du coffre (jamais les valeurs)
- *   set NOM            enregistre un secret ; la valeur est lue sur l'entrée standard
+ *   set NOM            enregistre un secret : saisie masquée dans un terminal (lancer la commande, PUIS copier/coller la valeur), ou entrée standard
  *   get NOM            écrit la valeur sur la sortie standard (scripts d'exploitation)
  *   remove NOM         retire un secret
  *   export-docker DIR  écrit un fichier par secret (secrets Docker du docker-compose local)
@@ -35,6 +35,30 @@ const readStdin = async () => {
   return Buffer.concat(chunks)
     .toString('utf8')
     .replace(/\r?\n$/, '');
+};
+
+/**
+ * Saisie MASQUÉE dans un terminal (aucun caractère affiché) : on lance la commande, PUIS on copie
+ * la valeur et on la colle (clic droit ou Ctrl+V) — le presse-papiers n'est pas écrasé par la
+ * commande elle-même.
+ */
+const readHidden = async (label) => {
+  const { createInterface } = await import('node:readline');
+  return new Promise((resolve) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    let prompted = false;
+    rl._writeToOutput = (text) => {
+      if (!prompted) {
+        process.stdout.write(text);
+        prompted = true;
+      }
+    };
+    rl.question(label, (answer) => {
+      rl.close();
+      process.stdout.write('\n');
+      resolve(answer.trim());
+    });
+  });
 };
 const name = () => {
   const n = args[0];
@@ -79,10 +103,12 @@ switch (command) {
     break;
   case 'set': {
     const key = name();
-    const value = await readStdin();
-    if (!value) throw new Error('Valeur vide (lue sur l’entrée standard).');
+    const value = process.stdin.isTTY
+      ? await readHidden(`Collez la valeur de ${key} (rien ne s'affiche), puis Entrée : `)
+      : await readStdin();
+    if (!value) throw new Error('Valeur vide.');
     writeVault(root, { ...current(), [key]: value });
-    console.log(`${key} enregistré.`);
+    console.log(`${key} enregistré (${value.length} caractères, non affiché).`);
     break;
   }
   case 'get': {
