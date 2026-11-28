@@ -379,7 +379,21 @@
       "licenses": "Licenses",
       "modules": "Modules",
       "admins": "Administrators",
-      "branding": "Visual identity"
+      "branding": "Visual identity",
+      "mailServer": "E-mail"
+    },
+    "mailServer": {
+      "title": "Client's mail server",
+      "intro": "Set by the client's administrator (Notifications → Mail server). You see its status; user name and password are never shown.",
+      "own": "Client's server",
+      "installation": "Installation's server",
+      "notConfigured": "No own server: e-mails go through the installation's server.",
+      "host": "Server",
+      "fromAddress": "Sender address",
+      "lastTest": "Last test",
+      "notTested": "No test since the last change.",
+      "testOk": "Succeeded on {at}.",
+      "testFailed": "Failed on {at}:"
     },
     "lifecycle": "Lifecycle",
     "suspend": "Suspend",
@@ -568,6 +582,15 @@
     "RECRUITMENT_VIOLATION": "This recruitment operation is not possible.",
     "ANALYTICS_VIOLATION": "This dashboard operation is not possible.",
     "REPORT_VIOLATION": "This report operation is not possible.",
+    "MAIL_SERVER_VIOLATION": "This mail server operation is not possible.",
+    "mailServerRules": {
+      "NOT_ALLOWED": "On this installation, every e-mail goes through the installation's server.",
+      "NOT_CONFIGURED": "Save the server settings first.",
+      "PASSWORD_REQUIRED": "Enter the password of this account.",
+      "PASSWORD_WITHOUT_USERNAME": "A password needs a user name.",
+      "TEST_REQUIRED": "Send a successful test e-mail first.",
+      "TEST_TOO_SOON": "Wait a few seconds before testing again."
+    },
     "recruitmentRules": {
       "APPROVAL_REQUIRED": "No approval workflow is active for this request: contact your HR department.",
       "REQUISITION_NOT_APPROVED": "The job requisition is not approved.",
@@ -3697,12 +3720,70 @@
       "delivery": {
         "SMTP": "E-mails are sent by the mail server configured on this installation.",
         "FILE": "Development installation: e-mails are written as .eml files in the server's \".mail\" folder (open them with your mail client); none is actually sent.",
-        "DISABLED": "No e-mail delivery is configured: only in-app notifications work, and activation links are given to the administrator."
+        "DISABLED": "No e-mail delivery is configured: only in-app notifications work, and activation links are given to the administrator.",
+        "OWN": "Your space sends its e-mails through its own server (\"Mail server\" tab)."
       },
       "tabs": {
         "texts": "Texts",
         "reminders": "Reminders",
-        "log": "Delivery log"
+        "log": "Delivery log",
+        "server": "Mail server"
+      },
+      "server": {
+        "title": "Your space's mail server",
+        "intro": "By default, e-mails go through the installation's server. Enter your organisation's SMTP server here (Microsoft 365, Google Workspace, your host…) so they are sent from your own address. The connection is always encrypted and the server certificate verified.",
+        "statusOn": "On: your e-mails go through this server",
+        "statusOff": "Off",
+        "host": "SMTP server",
+        "hostHint": "Server name, without \"smtp://\" or port.",
+        "port": "Port",
+        "security": "Encryption",
+        "securityOptions": {
+          "STARTTLS": "STARTTLS (required)",
+          "TLS": "Direct TLS"
+        },
+        "username": "User name",
+        "usernameHint": "Leave empty if the server does not require authentication.",
+        "password": "Password",
+        "passwordKept": "A password is saved: leave empty to keep it.",
+        "passwordRequired": "Enter the password of this account.",
+        "fromAddress": "Sender address",
+        "fromAddressHint": "The server must allow sending with this address.",
+        "fromName": "Sender name",
+        "fromNameHint": "Empty: the name of your space.",
+        "replyTo": "Reply-to address",
+        "replyToHint": "Optional: where recipients' replies arrive.",
+        "changeDisables": "Saving a change turns the server off until the next successful test: meanwhile, e-mails go through the installation's server again.",
+        "saved": "Settings saved.",
+        "savedTestNext": "Settings saved. Now send a test e-mail.",
+        "remove": "Delete settings",
+        "removeTitle": "Delete the mail server?",
+        "removeDescription": "Settings and password are erased; e-mails go through the installation's server again.",
+        "stepsTitle": "Test, then turn on",
+        "stepsIntro": "The test sends an e-mail to your address through this server. The server can only be turned on after a successful test; a failed test turns it off.",
+        "notTested": "No test since the last change.",
+        "lastTestOk": "Test succeeded on {at}.",
+        "lastTestFailed": "Test failed on {at}.",
+        "test": "Send a test e-mail",
+        "testing": "Sending…",
+        "testOk": "Test e-mail sent: check your inbox, then turn the server on.",
+        "enable": "Turn on",
+        "disable": "Back to the installation's server",
+        "enabledToast": "Your e-mails now go through this server.",
+        "disabledToast": "Your e-mails go through the installation's server again.",
+        "saveFirst": "Save your changes before testing.",
+        "notAllowed": "On this installation, every e-mail goes through the installation's server: a server per space is not offered.",
+        "failures": {
+          "HOST_NOT_FOUND": "Server not found: check its name.",
+          "HOST_NOT_ALLOWED": "This server is on an internal network: it is not allowed on this installation.",
+          "CONNECTION": "Connection refused: check the server and port, or a firewall.",
+          "TIMEOUT": "The server does not answer: check the port, or a firewall.",
+          "TLS": "Encrypted connection impossible: encryption not offered, wrong STARTTLS / TLS choice, or certificate not valid for this name.",
+          "AUTH": "User name or password rejected by the server.",
+          "SENDER_REFUSED": "The server rejects the sender address: this account may not send with it.",
+          "RECIPIENT_REFUSED": "The server rejects the recipient (relaying not allowed?).",
+          "UNKNOWN": "Sending failed (details below)."
+        }
       },
       "textsIntro": "Each notification has a standard text in French, English and Arabic. You can adapt it to your organization; the title is also the e-mail subject. Amounts, salaries, bank details and reasons are never offered as variables.",
       "customized": "Customized ({locales})",

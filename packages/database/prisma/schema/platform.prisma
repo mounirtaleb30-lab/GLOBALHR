@@ -187,6 +187,7 @@ model Tenant {
   notificationTemplates      NotificationTemplate[]
   notificationPreferences    NotificationPreference[]
   notificationSetting        NotificationSetting?
+  mailServer                 TenantMailServer?
   workflowTaskReminders      WorkflowTaskReminder[]
   emailMessages              EmailMessage[]
   trainingDomains            TrainingDomain[]

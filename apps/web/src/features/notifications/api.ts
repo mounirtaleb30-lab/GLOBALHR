@@ -2,6 +2,7 @@ import type {
   EmailLogEntry,
   EmailStatus,
   Locale,
+  MailServer,
   NotificationDto,
   NotificationEventType,
   NotificationPreference,
@@ -10,6 +11,7 @@ import type {
   NotificationSummary,
   NotificationTemplate,
   ReminderRun,
+  SaveMailServer,
   SaveNotificationTemplate,
   UpdateNotificationPreferences,
   UpdateNotificationSettings,
@@ -31,6 +33,7 @@ export const notificationKeys = {
   preferences: ['tenant', 'notifications', 'preferences'] as const,
   templates: ['tenant', 'notifications', 'templates'] as const,
   settings: ['tenant', 'notifications', 'settings'] as const,
+  mailServer: ['tenant', 'notifications', 'mail-server'] as const,
   emails: (status: string) => ['tenant', 'notifications', 'emails', status] as const,
 };
 
@@ -63,5 +66,12 @@ export const notificationsApi = {
     api<Page<EmailLogEntry>>(
       `${N}/emails${query({ limit: 50, status: status || undefined, cursor })}`,
     ),
+  mailServer: () => api<MailServer>(`${N}/mail-server`),
+  saveMailServer: (body: SaveMailServer) =>
+    api<MailServer>(`${N}/mail-server`, { method: 'PUT', body }),
+  testMailServer: () => api<MailServer>(`${N}/mail-server/test`, { method: 'POST' }),
+  enableMailServer: () => api<MailServer>(`${N}/mail-server/enable`, { method: 'POST' }),
+  disableMailServer: () => api<MailServer>(`${N}/mail-server/disable`, { method: 'POST' }),
+  removeMailServer: () => api<MailServer>(`${N}/mail-server`, { method: 'DELETE' }),
   runReminders: () => api<ReminderRun>('/api/v1/workflow/reminders/run', { method: 'POST' }),
 };

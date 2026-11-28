@@ -1,5 +1,7 @@
 import {
   emailLogEntrySchema,
+  mailServerSchema,
+  saveMailServerSchema,
   emailLogQuerySchema,
   notificationListQuerySchema,
   notificationPreferenceSchema,
@@ -30,12 +32,13 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { TenantAccess } from '../../core/auth/access.decorators.js';
+import { RecentAuth, TenantAccess } from '../../core/auth/access.decorators.js';
 import { openApiSchema } from '../../core/openapi/zod-openapi.js';
 import { MailRunner } from './mail-runner.js';
 import { MailTransport } from './mail-transport.js';
 import { NotificationAdminService } from './notification-admin.service.js';
 import { NotificationsService } from './notifications.service.js';
+import { TenantMailServerService } from './tenant-mail-server.service.js';
 
 const uuid = { schema: z.uuid() };
 const summary = { schema: openApiSchema(notificationSummarySchema) };
@@ -182,20 +185,97 @@ export class NotificationAdminController {
   }
 }
 
+const mailServer = { schema: openApiSchema(mailServerSchema) };
+
+/** Serveur d'envoi propre au client (ADR-084) : /api/v1/notifications/mail-server */
+@ApiTags('notifications')
+@Controller({ path: 'notifications/mail-server' })
+export class MailServerController {
+  constructor(private readonly servers: TenantMailServerService) {}
+
+  @Get()
+  @TenantAccess(MANAGE)
+  @ApiOperation({ summary: 'Serveur d’envoi du client (le mot de passe n’est jamais renvoyé)' })
+  @ApiOkResponse(mailServer)
+  get() {
+    return this.servers.get();
+  }
+
+  @Put()
+  @TenantAccess(MANAGE)
+  @RecentAuth()
+  @ApiOperation({
+    summary: 'Enregistre le serveur (toute modification le désactive jusqu’au prochain test)',
+  })
+  @ApiOkResponse(mailServer)
+  save(@Body({ schema: saveMailServerSchema }) body: z.infer<typeof saveMailServerSchema>) {
+    return this.servers.save(body);
+  }
+
+  @Post('test')
+  @HttpCode(200)
+  @TenantAccess(MANAGE)
+  @ApiOperation({ summary: 'E-mail de test à la personne connectée (résultat conservé)' })
+  @ApiOkResponse(mailServer)
+  test() {
+    return this.servers.test();
+  }
+
+  @Post('enable')
+  @HttpCode(200)
+  @TenantAccess(MANAGE)
+  @RecentAuth()
+  @ApiOperation({ summary: 'Envoie les e-mails du client par ce serveur (après un test réussi)' })
+  @ApiOkResponse(mailServer)
+  enable() {
+    return this.servers.setEnabled(true);
+  }
+
+  @Post('disable')
+  @HttpCode(200)
+  @TenantAccess(MANAGE)
+  @ApiOperation({ summary: 'Revient au serveur de l’installation (réglages conservés)' })
+  @ApiOkResponse(mailServer)
+  disable() {
+    return this.servers.setEnabled(false);
+  }
+
+  @Delete()
+  @TenantAccess(MANAGE)
+  @ApiOperation({ summary: 'Supprime les réglages (mot de passe compris)' })
+  @ApiOkResponse(mailServer)
+  remove() {
+    return this.servers.remove();
+  }
+}
+
 /**
  * Notifications (ADR-066) : dans l'application et par e-mail. Module GLOBAL : tout module
  * métier notifie via NotificationsService, dans la transaction de son action.
  */
 @Global()
 @Module({
-  controllers: [AccountNotificationsController, NotificationAdminController],
-  providers: [MailTransport, MailRunner, NotificationsService, NotificationAdminService],
-  exports: [NotificationsService, MailRunner, MailTransport],
+  controllers: [AccountNotificationsController, NotificationAdminController, MailServerController],
+  providers: [
+    MailTransport,
+    MailRunner,
+    NotificationsService,
+    NotificationAdminService,
+    TenantMailServerService,
+  ],
+  exports: [NotificationsService, MailRunner, MailTransport, TenantMailServerService],
 })
 export class NotificationsModule {}
 
 export { MailRunner, mailRetryDelaySeconds } from './mail-runner.js';
 export { MailTransport } from './mail-transport.js';
+export { TenantMailServerService } from './tenant-mail-server.service.js';
+export {
+  MailServerFailure,
+  classifySmtpError,
+  resolveSmtpHost,
+  tenantSmtpOptions,
+} from './tenant-smtp.js';
 export {
   type NotificationValue,
   type NotificationValues,

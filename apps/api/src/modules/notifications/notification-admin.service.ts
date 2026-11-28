@@ -27,6 +27,7 @@ import { type CursorPage, cursorArgs, iso, toCursorPage } from '../../core/http/
 import { MailTransport } from './mail-transport.js';
 import type { NotificationValue } from './notification-render.js';
 import { NotificationsService } from './notifications.service.js';
+import { TenantMailServerService } from './tenant-mail-server.service.js';
 
 /** Valeurs d'exemple de l'aperçu (jamais de données réelles) */
 const SAMPLE: Record<string, NotificationValue> = {
@@ -86,6 +87,7 @@ export class NotificationAdminService {
     private readonly db: TenantDatabase,
     private readonly notifications: NotificationsService,
     private readonly transport: MailTransport,
+    private readonly servers: TenantMailServerService,
   ) {}
 
   private audit(tx: TenantTransaction, action: string, after: object) {
@@ -187,8 +189,11 @@ export class NotificationAdminService {
   }
 
   async settings(): Promise<NotificationSettings> {
-    const row = await this.db.run((tx) => this.notifications.reminderSettings(tx));
-    return { ...row, delivery: this.deliveryMode() };
+    const [row, server] = await Promise.all([
+      this.db.run((tx) => this.notifications.reminderSettings(tx)),
+      this.servers.get(),
+    ]);
+    return { ...row, delivery: this.deliveryMode(), ownServer: server.enabled };
   }
 
   private deliveryMode(): NotificationSettings['delivery'] {

@@ -4,7 +4,7 @@
 > **Phase 2 (socle technique)** : validée — [rapport](11-rapport-phase-2.md).
 > **Phase 3 (espace SuperAdmin)** : livrée — voir le [rapport de Phase 3](12-rapport-phase-3.md), en attente de validation.
 >
-> Guides : [installation locale](guides/installation-locale.md) · [développeur](guides/developpeur.md) · Spécification API : [api/openapi.json](api/openapi.json)
+> Guides : **[mode opératoire (utilisateurs, par profil)](guides/utilisateur/README.md)** · [installation locale](guides/installation-locale.md) · [développeur](guides/developpeur.md) · Spécification API : [api/openapi.json](api/openapi.json)
 
 ## 1. Sommaire des livrables
 
@@ -24,6 +24,7 @@
 | 11 | [Rapport de Phase 2](11-rapport-phase-2.md) | Livrables, tests, écarts, éléments non encore intégrés |
 | 12 | [Rapport de Phase 3](12-rapport-phase-3.md) | Espace SuperAdmin : livrables, sécurité, tests, incidents corrigés |
 | Guides | [Installation locale](guides/installation-locale.md), [Développeur](guides/developpeur.md) | Installation, exploitation, règles de contribution |
+| Mode opératoire | [Guides utilisateurs par profil](guides/utilisateur/README.md) | SuperAdmin, administrateur client, RH, paie, formation, recrutement, manager, collaborateur, auditeur, pages publiques, exploitation |
 
 ### Correspondance avec les 20 livrables attendus (§22 du cahier des charges)
 

@@ -15,6 +15,10 @@ import {
   PlatformBrandingController,
   PlatformBrandingService,
 } from './tenants/tenant-branding.controller.js';
+import {
+  PlatformMailServerController,
+  PlatformMailServerService,
+} from './tenants/tenant-mail-server.controller.js';
 
 /**
  * Espace SuperAdmin (niveau 1 — docs/04 §1) : /api/v1/platform/*
@@ -28,6 +32,7 @@ import {
     LicensesController,
     InsightsController,
     PlatformBrandingController,
+    PlatformMailServerController,
   ],
   providers: [
     PlatformAuditService,
@@ -39,6 +44,7 @@ import {
     LicensesService,
     PlatformInsightsService,
     PlatformBrandingService,
+    PlatformMailServerService,
   ],
   exports: [PlatformAuditService],
 })

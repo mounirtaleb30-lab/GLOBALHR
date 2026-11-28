@@ -141,3 +141,32 @@ model EmailMessage {
   @@map("email_messages")
   @@schema("public")
 }
+
+/// Serveur d'envoi propre à un client (ADR-084). Mot de passe chiffré par la clé de données
+/// du client ; aucun envoi par ce serveur tant qu'un test réussi n'a pas précédé l'activation.
+model TenantMailServer {
+  tenantId     String    @id @map("tenant_id") @db.Uuid
+  enabled      Boolean   @default(false)
+  host         String
+  port         Int
+  /// STARTTLS (exigé) ou TLS direct
+  security     String
+  username     String?
+  passwordEnc  String?   @map("password_enc")
+  fromAddress  String    @map("from_address")
+  fromName     String?   @map("from_name")
+  replyTo      String?   @map("reply_to")
+  /// Dernier test d'envoi (remis à zéro à chaque modification)
+  lastTestAt   DateTime? @map("last_test_at") @db.Timestamptz(6)
+  lastTestOk   Boolean?  @map("last_test_ok")
+  lastTestCode String?   @map("last_test_code")
+  lastTestInfo String?   @map("last_test_info")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("tenant_mail_servers")
+  @@schema("public")
+}

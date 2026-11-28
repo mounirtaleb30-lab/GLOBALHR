@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader, useFormatDate } from '@/features/shared/ui';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { notificationKeys, notificationsApi } from './api';
+import { MailServerTab } from './mail-server-tab';
 
 /** Clé de message d'un événement (les points imbriqueraient les messages) */
 export const eventKey = (eventType: string) => eventType.replace(/\./g, '_');
@@ -50,13 +51,14 @@ export function NotificationSettingsPage() {
       {settings.data && (
         <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
           <Mail aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          {t(`delivery.${settings.data.delivery}`)}
+          {settings.data.ownServer ? t('delivery.OWN') : t(`delivery.${settings.data.delivery}`)}
         </p>
       )}
       <Tabs defaultValue="texts">
         <TabsList>
           <TabsTrigger value="texts">{t('tabs.texts')}</TabsTrigger>
           <TabsTrigger value="reminders">{t('tabs.reminders')}</TabsTrigger>
+          <TabsTrigger value="server">{t('tabs.server')}</TabsTrigger>
           <TabsTrigger value="log">{t('tabs.log')}</TabsTrigger>
         </TabsList>
         <TabsContent value="texts" className="pt-4">
@@ -64,6 +66,9 @@ export function NotificationSettingsPage() {
         </TabsContent>
         <TabsContent value="reminders" className="pt-4">
           <RemindersTab />
+        </TabsContent>
+        <TabsContent value="server" className="pt-4">
+          <MailServerTab />
         </TabsContent>
         <TabsContent value="log" className="pt-4">
           <EmailLogTab />

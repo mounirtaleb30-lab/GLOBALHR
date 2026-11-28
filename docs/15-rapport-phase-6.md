@@ -2885,3 +2885,56 @@ Sur une base locale ou installée à côté de l'API (production), la latence pa
 
 - **Redémarrez `pnpm dev`** pour profiter des corrections. Utilisez **`pnpm dev:pnpm`** (Turbo est bloqué par Smart App Control).
 - Ce qui reste du temps de réponse vient surtout de la base distante, à 55 ms par aller-retour. Une base de développement locale le supprimerait. Ce choix n'est pas retenu pour l'instant et reste possible.
+
+## Incrément 6.27 — Serveur d'envoi propre à chaque client
+
+> Demande : « je ne trouve pas le paramétrage de la messagerie par tenant ». Le serveur SMTP était commun à toute l'installation (ADR-066). Incrément lancé sur proposition (« lance cet incrément »). ADR-084.
+
+### 1. Ce qui est livré
+
+| Qui | Où | Ce qu'il peut faire |
+|---|---|---|
+| Administrateur client (`notification.settings:manage`) | Notifications → **Serveur d'envoi** | Régler le serveur SMTP, le compte, l'adresse et le nom d'expéditeur, l'adresse de réponse ; **envoyer un e-mail de test** à soi-même ; **activer** après un test réussi ; revenir au serveur de l'installation ; supprimer les réglages |
+| SuperAdmin | Fiche client → **Messagerie** | Voir l'état : serveur, adresse d'expédition, dernier test, actif ou non (**lecture seule**, sans identifiant ni mot de passe) |
+| Exploitant | Variables `MAIL_TENANT_*` | Désactiver la fonction, autoriser un relais interne, ajouter une autorité de certification |
+
+Une fois activé, **tous** les e-mails du client partent par son serveur : validations, invitations, réinitialisations de mot de passe, candidats. Cela fonctionne aussi quand l'installation n'a pas de serveur (cas de la démo en ligne).
+
+### 2. Sécurité
+
+| Risque | Parade |
+|---|---|
+| Mot de passe du compte d'envoi | Chiffré par la **clé de données du client** ; jamais renvoyé, jamais journalisé ; masqué dans les messages d'erreur du serveur |
+| Faire joindre le réseau interne depuis l'API (SSRF) | Ports SMTP seulement (25, 465, 587, 2525) ; adresses internes **refusées** ; le nom est résolu une seule fois et la connexion vise l'adresse contrôlée |
+| Envoi en clair, faux serveur | Chiffrement **obligatoire** (TLS direct ou STARTTLS exigé), certificat vérifié pour le nom du serveur, TLS 1.2 minimum |
+| Session administrateur volée qui détourne les e-mails (et donc les liens de réinitialisation) | Enregistrer et activer exigent une **ré-authentification récente** ; chaque action est au journal d'audit |
+| Serveur mal réglé qui bloque tous les e-mails | Activation seulement après un **test réussi** (contrainte en base) ; toute modification ou un test en échec désactive ; les e-mails repartent alors par le serveur de l'installation |
+| Le test utilisé comme relais | Destinataire : la personne connectée seulement ; 15 s minimum entre deux tests |
+
+### 3. Base de données
+
+Migration `20261127090000_tenant_mail_servers` : table `tenant_mail_servers`, RLS forcée, contraintes (port, chiffrement, mot de passe seulement avec un identifiant, activation seulement après un test réussi). Le worker n'y a pas accès. Le rôle de la plateforme ne lit que les colonnes non secrètes.
+
+### 4. Tests
+
+- Unitaires : contrôle des adresses, options de connexion, causes d'échec, et **envois réels** vers un serveur SMTP local qui exige STARTTLS, l'authentification et un certificat d'une autorité de test. Couvert : envoi réussi, refus d'un serveur sans chiffrement, certificat au mauvais nom ou inconnu, mot de passe refusé, réseau interne refusé.
+- Intégration, 3 scénarios avec un vrai serveur SMTP :
+  - réglage, test, activation, invitation réellement envoyée par le serveur du client alors que l'installation n'en a pas ;
+  - désactivation à la modification, test en échec, journal d'audit, vue du SuperAdmin, suppression ;
+  - e-mails en file annulés si le serveur est désactivé entre-temps ;
+  - isolation entre clients et droits.
+- Résultats : unitaires 179 (API, dont 12 nouveaux) + 115 + 32 (paquets) + 41 (web) ; intégration 142 (base) + 282 (API : 281 réussis, 1 test Redis ignoré faute de `TEST_REDIS_URL`). Lint, types et formatage passent. Un test existant attendait l'ancienne forme exacte des paramètres de notification (nouveau champ `ownServer`) : mis à jour. Tests E2E non relancés pour cet incrément.
+
+### 5. Incidents et transparence
+
+| Sujet | Constat | Traitement |
+|---|---|---|
+| Démo en ligne « Schema migrations : Unavailable » | Le poste et la démo partagent la base Aiven : `pnpm dev` a appliqué la migration 6.27 avant que la démo ne connaisse ce code | Corrigé par le déploiement de cet incrément. Le décalage reviendra à chaque nouvelle migration tant que la base est partagée |
+| Réglage par le SuperAdmin | Proposé au départ, puis écarté : la plateforme ne détient pas les clés de données des clients | Lecture seule de l'état côté SuperAdmin |
+| Certificat de test | Une première version versionnait une clé privée de test ; le contrôle de secrets du dépôt l'aurait refusée (à juste titre). L'ajout d'une bibliothèque de génération a été refusé par la règle de sécurité de l'agent | Autorité et certificat fabriqués en mémoire à chaque exécution (`test/tls-test-certs.ts`, module crypto de Node seul) : aucune clé versionnée, aucune dépendance ajoutée |
+| Spécification OpenAPI | Régénérée : elle rattrape aussi les routes d'incréments précédents qui n'avaient pas été exportées | — |
+| Vérification visuelle | Écran non contrôlé par capture (pas d'identifiants de test sur la base Aiven) ; types, lint et textes des trois langues vérifiés | À regarder de votre côté : Notifications → Serveur d'envoi |
+
+### 6. Décision attendue
+
+Validez-vous le serveur d'envoi par client (6.27) ?

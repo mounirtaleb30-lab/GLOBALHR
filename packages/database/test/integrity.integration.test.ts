@@ -1089,6 +1089,7 @@ describe('Notifications et e-mails : garanties de la base (ADR-066)', () => {
         'notification_settings',
         'workflow_task_reminders',
         'email_messages',
+        'tenant_mail_servers',
       ]) {
         const code = await inTenant(worker, TENANT_A, (c) =>
           pgErrorCode(c.query(`SELECT 1 FROM ${table} LIMIT 1`)),

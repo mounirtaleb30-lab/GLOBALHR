@@ -70,6 +70,8 @@ export const ErrorCode = {
   ANALYTICS_VIOLATION: 'ANALYTICS_VIOLATION',
   /** Règle des rapports personnalisés non respectée (règle dans `errors[0].code`) — 6.23 */
   REPORT_VIOLATION: 'REPORT_VIOLATION',
+  /** Règle du serveur d'envoi du client non respectée (règle dans `errors[0].code`) — 6.27 */
+  MAIL_SERVER_VIOLATION: 'MAIL_SERVER_VIOLATION',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;

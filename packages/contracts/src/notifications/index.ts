@@ -462,6 +462,8 @@ export const notificationSettingsSchema = z.object({
   reminderMax: z.number().int(),
   /** Mode d'envoi des e-mails de l'instance (configuration du serveur) */
   delivery: z.enum(MAIL_DELIVERY_MODES),
+  /** Le client envoie par son propre serveur (activé), ADR-084 */
+  ownServer: z.boolean(),
 });
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
 
@@ -495,6 +497,96 @@ export const emailLogEntrySchema = z.object({
   lastError: z.string().nullable(),
 });
 export type EmailLogEntry = z.infer<typeof emailLogEntrySchema>;
+
+// ── Serveur d'envoi propre au client (ADR-084) ──
+
+/** Chiffrement de la connexion : STARTTLS exigé (587, 25, 2525) ou TLS direct (465) */
+export const MAIL_SERVER_SECURITY = ['STARTTLS', 'TLS'] as const;
+export type MailServerSecurity = (typeof MAIL_SERVER_SECURITY)[number];
+/** Ports SMTP acceptés (aucun autre service ne peut être atteint par ce biais) */
+export const MAIL_SERVER_PORTS = [25, 465, 587, 2525] as const;
+/** Cause d'un échec du test d'envoi */
+export const MAIL_SERVER_TEST_FAILURES = [
+  'HOST_NOT_FOUND',
+  'HOST_NOT_ALLOWED',
+  'CONNECTION',
+  'TIMEOUT',
+  'TLS',
+  'AUTH',
+  'SENDER_REFUSED',
+  'RECIPIENT_REFUSED',
+  'UNKNOWN',
+] as const;
+export type MailServerTestFailure = (typeof MAIL_SERVER_TEST_FAILURES)[number];
+
+/** Nom d'hôte DNS ou adresse IPv4 (pas d'URL, pas de port, pas d'espace) */
+const HOST_PATTERN =
+  /^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?|\d{1,3}(?:\.\d{1,3}){3})$/;
+
+export const mailServerTestSchema = z.object({
+  at: z.iso.datetime(),
+  ok: z.boolean(),
+  failure: z.enum(MAIL_SERVER_TEST_FAILURES).nullable(),
+  /** Réponse du serveur (sans secret), pour le diagnostic */
+  detail: z.string().nullable(),
+});
+export type MailServerTest = z.infer<typeof mailServerTestSchema>;
+
+export const mailServerSchema = z.object({
+  /** Fonction ouverte sur cette installation (sinon : serveur de l'installation seul) */
+  allowed: z.boolean(),
+  configured: z.boolean(),
+  /** Les e-mails du client partent par ce serveur */
+  enabled: z.boolean(),
+  host: z.string().nullable(),
+  port: z.number().int().nullable(),
+  security: z.enum(MAIL_SERVER_SECURITY).nullable(),
+  username: z.string().nullable(),
+  /** Un mot de passe est enregistré (il n'est jamais renvoyé) */
+  hasPassword: z.boolean(),
+  fromAddress: z.string().nullable(),
+  /** Nom d'expéditeur ; vide : nom du client */
+  fromName: z.string().nullable(),
+  replyTo: z.string().nullable(),
+  lastTest: mailServerTestSchema.nullable(),
+  updatedAt: z.iso.datetime().nullable(),
+});
+export type MailServer = z.infer<typeof mailServerSchema>;
+
+export const saveMailServerSchema = z.strictObject({
+  host: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1)
+    .max(253)
+    .regex(HOST_PATTERN, 'Expected a host name or an IPv4 address'),
+  port: z
+    .number()
+    .int()
+    .refine((p) => (MAIL_SERVER_PORTS as readonly number[]).includes(p), {
+      message: `Expected one of ${MAIL_SERVER_PORTS.join(', ')}`,
+    }),
+  security: z.enum(MAIL_SERVER_SECURITY),
+  /** Identifiant de connexion ; null : serveur sans authentification */
+  username: z.string().trim().min(1).max(254).nullable(),
+  /** Absent : mot de passe enregistré conservé */
+  password: z.string().min(1).max(512).optional(),
+  fromAddress: z.email().max(254),
+  fromName: z.string().trim().min(1).max(100).nullable(),
+  replyTo: z.email().max(254).nullable(),
+});
+export type SaveMailServer = z.infer<typeof saveMailServerSchema>;
+
+/** État du serveur d'un client vu par le SuperAdmin (aucun identifiant, aucun secret) */
+export const platformMailServerSchema = z.object({
+  configured: z.boolean(),
+  enabled: z.boolean(),
+  host: z.string().nullable(),
+  fromAddress: z.string().nullable(),
+  lastTest: mailServerTestSchema.nullable(),
+});
+export type PlatformMailServer = z.infer<typeof platformMailServerSchema>;
 
 export const reminderRunSchema = z.object({ reminders: z.number().int() });
 export type ReminderRun = z.infer<typeof reminderRunSchema>;

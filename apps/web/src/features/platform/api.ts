@@ -1,5 +1,6 @@
 import type {
   Branding,
+  PlatformMailServer,
   ThemePreference,
   AuditEntry,
   AuthStepResponse,
@@ -43,6 +44,7 @@ export const platformKeys = {
   tenantLicenses: (id: string) => ['platform', 'tenant', id, 'licenses'] as const,
   tenantAdmins: (id: string) => ['platform', 'tenant', id, 'admins'] as const,
   tenantBranding: (id: string) => ['platform', 'tenant', id, 'branding'] as const,
+  tenantMailServer: (id: string) => ['platform', 'tenant', id, 'mail-server'] as const,
   settings: ['platform', 'settings'] as const,
   audit: (params: object) => ['platform', 'audit', params] as const,
 };
@@ -86,6 +88,11 @@ export const tenantBrandingApi = (tenantId: string) => ({
     api<Branding>(`${P}/tenants/${tenantId}/branding/logo`, { method: 'PUT', file }),
   removeLogo: () => api<Branding>(`${P}/tenants/${tenantId}/branding/logo`, { method: 'DELETE' }),
   logoUrl: (version: string) => `${P}/tenants/${tenantId}/branding/logo?v=${version}`,
+});
+
+/** Serveur d'envoi d'un client : état seulement (ADR-084) */
+export const tenantMailServerApi = (tenantId: string) => ({
+  get: () => api<PlatformMailServer>(`${P}/tenants/${tenantId}/mail-server`),
 });
 
 export interface ListParams {

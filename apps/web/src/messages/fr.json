@@ -379,7 +379,21 @@
       "licenses": "Licences",
       "modules": "Modules",
       "admins": "Administrateurs",
-      "branding": "Identité visuelle"
+      "branding": "Identité visuelle",
+      "mailServer": "Messagerie"
+    },
+    "mailServer": {
+      "title": "Serveur d'envoi du client",
+      "intro": "Réglé par l'administrateur du client (menu Notifications → Serveur d'envoi). Vous en voyez l'état ; l'identifiant et le mot de passe ne sont jamais affichés.",
+      "own": "Serveur du client",
+      "installation": "Serveur de l'installation",
+      "notConfigured": "Aucun serveur propre : les e-mails partent par le serveur de l'installation.",
+      "host": "Serveur",
+      "fromAddress": "Adresse d'expédition",
+      "lastTest": "Dernier test",
+      "notTested": "Aucun test depuis la dernière modification.",
+      "testOk": "Réussi le {at}.",
+      "testFailed": "En échec le {at} :"
     },
     "lifecycle": "Cycle de vie",
     "suspend": "Suspendre",
@@ -568,6 +582,15 @@
     "RECRUITMENT_VIOLATION": "Cette opération de recrutement n'est pas possible.",
     "ANALYTICS_VIOLATION": "Cette opération sur le tableau de bord n'est pas possible.",
     "REPORT_VIOLATION": "Cette opération sur le rapport n'est pas possible.",
+    "MAIL_SERVER_VIOLATION": "Cette opération sur le serveur d'envoi n'est pas possible.",
+    "mailServerRules": {
+      "NOT_ALLOWED": "Sur cette installation, tous les e-mails partent par le serveur de l'installation.",
+      "NOT_CONFIGURED": "Enregistrez d'abord les réglages du serveur.",
+      "PASSWORD_REQUIRED": "Saisissez le mot de passe de ce compte.",
+      "PASSWORD_WITHOUT_USERNAME": "Un mot de passe nécessite un identifiant.",
+      "TEST_REQUIRED": "Envoyez d'abord un e-mail de test réussi.",
+      "TEST_TOO_SOON": "Patientez quelques secondes avant un nouveau test."
+    },
     "recruitmentRules": {
       "APPROVAL_REQUIRED": "Aucun circuit de validation n'est actif pour cette demande : contactez votre service RH.",
       "REQUISITION_NOT_APPROVED": "La demande d'ouverture n'est pas approuvée.",
@@ -3697,12 +3720,70 @@
       "delivery": {
         "SMTP": "Les e-mails sont envoyés par le serveur de messagerie configuré sur cette installation.",
         "FILE": "Installation de développement : les e-mails sont écrits en fichiers .eml dans le dossier « .mail » du serveur (ouvrez-les avec votre messagerie), aucun n'est réellement envoyé.",
-        "DISABLED": "Aucun envoi d'e-mail n'est configuré : seules les notifications dans l'application fonctionnent, et les liens d'activation sont remis à l'administrateur."
+        "DISABLED": "Aucun envoi d'e-mail n'est configuré : seules les notifications dans l'application fonctionnent, et les liens d'activation sont remis à l'administrateur.",
+        "OWN": "Les e-mails de votre espace partent par votre propre serveur (onglet « Serveur d'envoi »)."
       },
       "tabs": {
         "texts": "Textes",
         "reminders": "Relances",
-        "log": "Journal des envois"
+        "log": "Journal des envois",
+        "server": "Serveur d'envoi"
+      },
+      "server": {
+        "title": "Serveur d'envoi de votre espace",
+        "intro": "Par défaut, les e-mails partent par le serveur de l'installation. Renseignez ici le serveur SMTP de votre organisation (Microsoft 365, Google Workspace, votre hébergeur…) pour qu'ils partent de votre propre adresse. La connexion est toujours chiffrée et le certificat du serveur vérifié.",
+        "statusOn": "Actif : vos e-mails partent par ce serveur",
+        "statusOff": "Inactif",
+        "host": "Serveur SMTP",
+        "hostHint": "Nom du serveur, sans « smtp:// » ni port.",
+        "port": "Port",
+        "security": "Chiffrement",
+        "securityOptions": {
+          "STARTTLS": "STARTTLS (exigé)",
+          "TLS": "TLS direct"
+        },
+        "username": "Identifiant",
+        "usernameHint": "Laissez vide si le serveur n'exige pas d'authentification.",
+        "password": "Mot de passe",
+        "passwordKept": "Un mot de passe est enregistré : laissez vide pour le conserver.",
+        "passwordRequired": "Saisissez le mot de passe de ce compte.",
+        "fromAddress": "Adresse d'expédition",
+        "fromAddressHint": "Le serveur doit être autorisé à envoyer avec cette adresse.",
+        "fromName": "Nom d'expéditeur",
+        "fromNameHint": "Vide : le nom de votre espace.",
+        "replyTo": "Adresse de réponse",
+        "replyToHint": "Facultatif : où arrivent les réponses des destinataires.",
+        "changeDisables": "Enregistrer une modification désactive le serveur jusqu'au prochain test réussi : en attendant, les e-mails repartent par le serveur de l'installation.",
+        "saved": "Réglages enregistrés.",
+        "savedTestNext": "Réglages enregistrés. Envoyez maintenant un e-mail de test.",
+        "remove": "Supprimer les réglages",
+        "removeTitle": "Supprimer le serveur d'envoi ?",
+        "removeDescription": "Les réglages et le mot de passe sont effacés ; les e-mails repartent par le serveur de l'installation.",
+        "stepsTitle": "Tester puis activer",
+        "stepsIntro": "Le test envoie un e-mail à votre adresse par ce serveur. Le serveur ne peut être activé qu'après un test réussi ; un test en échec le désactive.",
+        "notTested": "Aucun test depuis la dernière modification.",
+        "lastTestOk": "Test réussi le {at}.",
+        "lastTestFailed": "Test en échec le {at}.",
+        "test": "Envoyer un e-mail de test",
+        "testing": "Envoi en cours…",
+        "testOk": "E-mail de test envoyé : vérifiez votre boîte de réception, puis activez le serveur.",
+        "enable": "Activer",
+        "disable": "Revenir au serveur de l'installation",
+        "enabledToast": "Vos e-mails partent désormais par ce serveur.",
+        "disabledToast": "Vos e-mails repartent par le serveur de l'installation.",
+        "saveFirst": "Enregistrez vos modifications avant de tester.",
+        "notAllowed": "Sur cette installation, tous les e-mails partent par le serveur de l'installation : le serveur propre à chaque espace n'est pas proposé.",
+        "failures": {
+          "HOST_NOT_FOUND": "Serveur introuvable : vérifiez son nom.",
+          "HOST_NOT_ALLOWED": "Ce serveur est sur un réseau interne : il n'est pas autorisé sur cette installation.",
+          "CONNECTION": "Connexion refusée : vérifiez le serveur et le port, ou un pare-feu.",
+          "TIMEOUT": "Le serveur ne répond pas : vérifiez le port, ou un pare-feu.",
+          "TLS": "Connexion chiffrée impossible : chiffrement non proposé, mauvais choix STARTTLS / TLS, ou certificat non valide pour ce nom.",
+          "AUTH": "Identifiant ou mot de passe refusé par le serveur.",
+          "SENDER_REFUSED": "Le serveur refuse l'adresse d'expédition : ce compte n'a pas le droit d'envoyer avec elle.",
+          "RECIPIENT_REFUSED": "Le serveur refuse le destinataire (relais non autorisé ?).",
+          "UNKNOWN": "Échec de l'envoi (détail ci-dessous)."
+        }
       },
       "textsIntro": "Chaque notification a un texte standard en français, anglais et arabe. Vous pouvez l'adapter à votre organisation ; le titre sert aussi d'objet à l'e-mail. Les montants, salaires, coordonnées bancaires et motifs ne sont jamais proposés comme variables.",
       "customized": "Personnalisé ({locales})",

@@ -6,6 +6,7 @@ Chaque version publiée (étiquette `vX.Y.Z`) produit les images `ghr-api`, `ghr
 
 ### Ajouts
 
+- Serveur d'envoi propre à chaque client (ADR-084) : l'administrateur du client règle son serveur SMTP (Notifications → Serveur d'envoi), envoie un e-mail de test, puis l'active ; ses e-mails partent alors par ce serveur, avec son adresse. Mot de passe chiffré par la clé du client, connexion chiffrée obligatoire, réseau interne refusé par défaut. Le SuperAdmin en voit l'état (onglet Messagerie de la fiche client). Migration `20261127090000_tenant_mail_servers`.
 - Assistant d'installation et d'exploitation web (`apps/installer`, ADR-081) pour trois cibles : serveur Linux, poste Windows et poste de développeur. Il est disponible en français, en anglais et en arabe.
 - Opérations couvertes : installation, mise à jour avec retour arrière automatique, sauvegarde et restauration, paramètres, comptes SuperAdmin, diagnostic, kit de récupération et désinstallation.
 - Sauvegardes : modes ponctuels `--once`, `--list` et `--restore` dans `backup-loop.sh`.

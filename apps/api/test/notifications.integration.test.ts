@@ -253,6 +253,7 @@ describe('Paramétrage des textes', () => {
       reminderRepeatDays: 2,
       reminderMax: 3,
       delivery: 'FILE',
+      ownServer: false,
     });
     await t.browser
       .send('put', `${N}/settings`, {

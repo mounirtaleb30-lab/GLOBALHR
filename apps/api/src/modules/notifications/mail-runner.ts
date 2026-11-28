@@ -14,6 +14,8 @@ import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { SecretBox } from '../../core/security/crypto.js';
 import { appMetrics } from '../../core/observability/metrics.js';
 import { MailTransport } from './mail-transport.js';
+import { TenantMailServerService } from './tenant-mail-server.service.js';
+import type { TenantSmtpServer } from './tenant-smtp.js';
 
 /** Bail d'un e-mail en cours d'envoi : au-delà, une autre instance le reprend */
 const LEASE_SECONDS = 120;
@@ -60,13 +62,19 @@ export class MailRunner implements OnApplicationBootstrap, OnApplicationShutdown
     private readonly db: TenantDatabase,
     private readonly box: SecretBox,
     private readonly transport: MailTransport,
+    private readonly servers: TenantMailServerService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(MailRunner.name);
   }
 
   private get active(): boolean {
-    return this.config.MAIL_RUNNER_ENABLED && this.transport.enabled && !this.stopping;
+    // Actif aussi sans serveur d'installation : un client peut avoir le sien (ADR-084)
+    return (
+      this.config.MAIL_RUNNER_ENABLED &&
+      (this.transport.enabled || this.servers.allowed) &&
+      !this.stopping
+    );
   }
 
   onApplicationBootstrap(): void {
@@ -149,6 +157,8 @@ export class MailRunner implements OnApplicationBootstrap, OnApplicationShutdown
   /** Envoie les e-mails disponibles d'un client, par lots ; renvoie le nombre traité */
   async processTenant(tenantId: string): Promise<number> {
     let total = 0;
+    // Serveur propre du client (mot de passe déchiffré le temps du traitement), sinon null
+    let server: TenantSmtpServer | null | undefined;
     for (;;) {
       if (this.stopping) return total;
       const batch = await this.inTenant(
@@ -166,12 +176,19 @@ export class MailRunner implements OnApplicationBootstrap, OnApplicationShutdown
           RETURNING id, user_id, to_address, locale, content_enc, attempts`,
       );
       if (!batch.length) return total;
-      for (const mail of batch) await this.deliver(tenantId, mail);
+      if (server === undefined) {
+        server = await this.inTenant(tenantId, (tx) => this.servers.forDelivery(tx, tenantId));
+      }
+      for (const mail of batch) await this.deliver(tenantId, mail, server);
       total += batch.length;
     }
   }
 
-  private async deliver(tenantId: string, mail: Claimed): Promise<void> {
+  private async deliver(
+    tenantId: string,
+    mail: Claimed,
+    server: TenantSmtpServer | null,
+  ): Promise<void> {
     const done = (data: Record<string, unknown>) =>
       this.inTenant(tenantId, (tx) =>
         tx.emailMessage.updateMany({
@@ -189,11 +206,16 @@ export class MailRunner implements OnApplicationBootstrap, OnApplicationShutdown
         return;
       }
     }
+    // Ni serveur du client (désactivé depuis la mise en file) ni serveur de l'installation
+    if (!server && !this.transport.enabled) {
+      await done({ status: 'CANCELLED', contentEnc: null, lastError: 'No e-mail server' });
+      return;
+    }
     try {
       const content = JSON.parse(
         this.box.decrypt(mail.content_enc, emailContentContext(tenantId, mail.id)),
       ) as { fromName: string; subject: string; text: string; html: string };
-      const providerId = await this.transport.send({
+      const outgoing = {
         id: mail.id,
         fromName: content.fromName,
         to: mail.to_address,
@@ -201,7 +223,10 @@ export class MailRunner implements OnApplicationBootstrap, OnApplicationShutdown
         text: content.text,
         html: content.html,
         locale: mail.locale,
-      });
+      };
+      const providerId = server
+        ? await this.transport.sendVia(server, outgoing)
+        : await this.transport.send(outgoing);
       await done({
         status: 'SENT',
         sentAt: new Date(),

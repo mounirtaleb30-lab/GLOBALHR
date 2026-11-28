@@ -1648,13 +1648,17 @@
                         "FILE",
                         "DISABLED"
                       ]
+                    },
+                    "ownServer": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "reminderAfterDays",
                     "reminderRepeatDays",
                     "reminderMax",
-                    "delivery"
+                    "delivery",
+                    "ownServer"
                   ],
                   "additionalProperties": false
                 }
@@ -1732,13 +1736,17 @@
                         "FILE",
                         "DISABLED"
                       ]
+                    },
+                    "ownServer": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "reminderAfterDays",
                     "reminderRepeatDays",
                     "reminderMax",
-                    "delivery"
+                    "delivery",
+                    "ownServer"
                   ],
                   "additionalProperties": false
                 }
@@ -1915,6 +1923,864 @@
           }
         },
         "summary": "Journal des envois d’e-mails (métadonnées, sans contenu)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/mail-server": {
+      "get": {
+        "operationId": "MailServerController_get_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "port": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "security": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "STARTTLS",
+                        "TLS"
+                      ]
+                    },
+                    "username": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "replyTo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "allowed",
+                    "configured",
+                    "enabled",
+                    "host",
+                    "port",
+                    "security",
+                    "username",
+                    "hasPassword",
+                    "fromAddress",
+                    "fromName",
+                    "replyTo",
+                    "lastTest",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Serveur d’envoi du client (le mot de passe n’est jamais renvoyé)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "operationId": "MailServerController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 253,
+                    "pattern": "^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?|\\d{1,3}(?:\\.\\d{1,3}){3})$"
+                  },
+                  "port": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "security": {
+                    "type": "string",
+                    "enum": [
+                      "STARTTLS",
+                      "TLS"
+                    ]
+                  },
+                  "username": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 254
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  "fromAddress": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "fromName": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "replyTo": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  }
+                },
+                "required": [
+                  "host",
+                  "port",
+                  "security",
+                  "username",
+                  "fromAddress",
+                  "fromName",
+                  "replyTo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "port": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "security": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "STARTTLS",
+                        "TLS"
+                      ]
+                    },
+                    "username": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "replyTo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "allowed",
+                    "configured",
+                    "enabled",
+                    "host",
+                    "port",
+                    "security",
+                    "username",
+                    "hasPassword",
+                    "fromAddress",
+                    "fromName",
+                    "replyTo",
+                    "lastTest",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Enregistre le serveur (toute modification le désactive jusqu’au prochain test)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "delete": {
+        "operationId": "MailServerController_remove_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "port": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "security": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "STARTTLS",
+                        "TLS"
+                      ]
+                    },
+                    "username": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "replyTo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "allowed",
+                    "configured",
+                    "enabled",
+                    "host",
+                    "port",
+                    "security",
+                    "username",
+                    "hasPassword",
+                    "fromAddress",
+                    "fromName",
+                    "replyTo",
+                    "lastTest",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Supprime les réglages (mot de passe compris)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/mail-server/test": {
+      "post": {
+        "operationId": "MailServerController_test_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "port": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "security": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "STARTTLS",
+                        "TLS"
+                      ]
+                    },
+                    "username": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "replyTo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "allowed",
+                    "configured",
+                    "enabled",
+                    "host",
+                    "port",
+                    "security",
+                    "username",
+                    "hasPassword",
+                    "fromAddress",
+                    "fromName",
+                    "replyTo",
+                    "lastTest",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "E-mail de test à la personne connectée (résultat conservé)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/mail-server/enable": {
+      "post": {
+        "operationId": "MailServerController_enable_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "port": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "security": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "STARTTLS",
+                        "TLS"
+                      ]
+                    },
+                    "username": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "replyTo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "allowed",
+                    "configured",
+                    "enabled",
+                    "host",
+                    "port",
+                    "security",
+                    "username",
+                    "hasPassword",
+                    "fromAddress",
+                    "fromName",
+                    "replyTo",
+                    "lastTest",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Envoie les e-mails du client par ce serveur (après un test réussi)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/mail-server/disable": {
+      "post": {
+        "operationId": "MailServerController_disable_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "port": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "security": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "STARTTLS",
+                        "TLS"
+                      ]
+                    },
+                    "username": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "replyTo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "allowed",
+                    "configured",
+                    "enabled",
+                    "host",
+                    "port",
+                    "security",
+                    "username",
+                    "hasPassword",
+                    "fromAddress",
+                    "fromName",
+                    "replyTo",
+                    "lastTest",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Revient au serveur de l’installation (réglages conservés)",
         "tags": [
           "notifications"
         ]
@@ -6128,6 +6994,103 @@
             "description": ""
           }
         },
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/tenants/{id}/mail-server": {
+      "get": {
+        "operationId": "PlatformMailServerController_get_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "host": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "fromAddress": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastTest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "failure": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "HOST_NOT_FOUND",
+                            "HOST_NOT_ALLOWED",
+                            "CONNECTION",
+                            "TIMEOUT",
+                            "TLS",
+                            "AUTH",
+                            "SENDER_REFUSED",
+                            "RECIPIENT_REFUSED",
+                            "UNKNOWN"
+                          ]
+                        },
+                        "detail": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "ok",
+                        "failure",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "configured",
+                    "enabled",
+                    "host",
+                    "fromAddress",
+                    "lastTest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "summary": "Serveur d’envoi du client : état seulement (aucun identifiant)",
         "tags": [
           "platform"
         ]

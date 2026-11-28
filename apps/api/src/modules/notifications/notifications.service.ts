@@ -21,6 +21,7 @@ import { type CursorPage, cursorArgs, iso, toCursorPage } from '../../core/http/
 import { SecretBox } from '../../core/security/crypto.js';
 import { MailRunner, emailContentContext } from './mail-runner.js';
 import { MailTransport } from './mail-transport.js';
+import { ownMailServerEnabled } from './tenant-mail-server.service.js';
 import {
   type NotificationValues,
   asLocale,
@@ -101,6 +102,11 @@ export class NotificationsService {
     };
   }
 
+  /** Un e-mail peut-il partir : serveur de l'installation, ou serveur propre du client activé */
+  private async canEmail(tx: Tx, tenantId: string): Promise<boolean> {
+    return this.transport.enabled || ownMailServerEnabled(tx, tenantId, this.config);
+  }
+
   /** Lien absolu vers l'application, dans la langue du destinataire */
   appUrl(locale: Locale, link: string): string {
     return `${this.config.WEB_ORIGIN}/${locale}${link}`;
@@ -179,8 +185,9 @@ export class NotificationsService {
     });
     if (!users.length) return;
     const mandatory = MANDATORY_NOTIFICATION_CATEGORIES.includes(definition.category);
+    const emailing = await this.canEmail(tx, tenantId);
     const optedOut = new Set(
-      mandatory || !this.transport.enabled
+      mandatory || !emailing
         ? []
         : (
             await tx.notificationPreference.findMany({
@@ -218,7 +225,7 @@ export class NotificationsService {
         skipDuplicates: true,
       });
     }
-    if (this.transport.enabled) {
+    if (emailing) {
       const emails = prepared
         .filter((p) => !optedOut.has(p.user.id))
         .map((p) => this.emailRow(tenantId, input.eventType, p, p.fromName, input.dedupKey));
@@ -246,7 +253,7 @@ export class NotificationsService {
       dedupKey: string;
     },
   ): Promise<'EMAIL' | 'MANUAL'> {
-    if (!this.transport.enabled) return 'MANUAL';
+    if (!(await this.canEmail(tx, input.tenantId))) return 'MANUAL';
     // Colonnes d'identité seulement (lisibles aussi par le rôle ghr_platform)
     const user = await tx.user.findUniqueOrThrow({
       where: { id: input.userId },
@@ -283,8 +290,8 @@ export class NotificationsService {
       dedupKey: string;
     },
   ): Promise<boolean> {
-    if (!this.transport.enabled) return false;
     const tenantId = input.tenantId ?? this.tenantId();
+    if (!(await this.canEmail(tx, tenantId))) return false;
     const recipient = {
       id: 'external',
       email: input.to.email,

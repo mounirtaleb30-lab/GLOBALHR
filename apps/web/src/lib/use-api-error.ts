@@ -47,6 +47,9 @@ export function useApiErrorMessage(): (error: unknown) => string {
         if (error.code === 'REPORT_VIOLATION' && rule && t.has(`reportRules.${rule}`)) {
           return t(`reportRules.${rule}`);
         }
+        if (error.code === 'MAIL_SERVER_VIOLATION' && rule && t.has(`mailServerRules.${rule}`)) {
+          return t(`mailServerRules.${rule}`);
+        }
         if (error.code === 'ANALYTICS_VIOLATION' && rule && t.has(`analyticsRules.${rule}`)) {
           return t(`analyticsRules.${rule}`);
         }

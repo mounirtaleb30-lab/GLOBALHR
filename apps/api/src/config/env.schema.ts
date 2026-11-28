@@ -163,6 +163,15 @@ export const apiEnvSchema = z
     MAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     /** Conservation du journal des envois (métadonnées) */
     MAIL_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+    /** Serveur d'envoi propre à chaque client (ADR-084) ; false : serveur de l'installation seul */
+    MAIL_TENANT_SERVERS_ENABLED: envBoolean(true),
+    /**
+     * Autorise un serveur client sur une adresse interne (relais d'une installation sur site,
+     * tests). Par défaut refusé : un client ne peut pas faire joindre le réseau interne.
+     */
+    MAIL_TENANT_SMTP_ALLOW_PRIVATE: envBoolean(false),
+    /** Autorité de certification supplémentaire (PEM ou base64) acceptée pour ces serveurs */
+    MAIL_TENANT_SMTP_EXTRA_CA: z.string().default(''),
     /** Temps et présences (ADR-071) : interrogation des connecteurs et calcul quotidien */
     TIME_RUNNER_ENABLED: envBoolean(true),
     TIME_RUNNER_INTERVAL_MS: z.coerce.number().int().min(1000).default(60_000),

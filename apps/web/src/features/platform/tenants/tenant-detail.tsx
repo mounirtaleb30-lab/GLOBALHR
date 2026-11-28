@@ -11,6 +11,7 @@ import { PageHeader, TenantStatusBadge } from '../ui';
 import { TenantAdmins } from './tenant-admins';
 import { TenantBranding } from './tenant-branding';
 import { TenantLicenses } from './tenant-licenses';
+import { TenantMailServer } from './tenant-mail-server';
 import { TenantModules } from './tenant-modules';
 import { TenantOverview } from './tenant-overview';
 
@@ -53,6 +54,7 @@ export function TenantDetail({ tenantId }: { tenantId: string }) {
           <TabsTrigger value="modules">{t('tabs.modules')}</TabsTrigger>
           <TabsTrigger value="admins">{t('tabs.admins')}</TabsTrigger>
           <TabsTrigger value="branding">{t('tabs.branding')}</TabsTrigger>
+          <TabsTrigger value="mail">{t('tabs.mailServer')}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <TenantOverview tenant={data} />
@@ -68,6 +70,9 @@ export function TenantDetail({ tenantId }: { tenantId: string }) {
         </TabsContent>
         <TabsContent value="branding">
           <TenantBranding tenantId={data.id} />
+        </TabsContent>
+        <TabsContent value="mail">
+          <TenantMailServer tenantId={data.id} />
         </TabsContent>
       </Tabs>
     </div>
