@@ -2974,3 +2974,67 @@ Les textes d'e-mail **personnalisés** par un client (menu Notifications) ne son
 ### 4. Décision attendue
 
 Validez-vous « Évaluation » et la saisie des objectifs par le collaborateur (6.28) ?
+
+## Incrément 6.29 — Processus d'évaluation en quatre étapes et entretien d'évaluation
+
+> Demande : « étape 1 : initiation des objectifs par le collaborateur ; étape 2 : validation par le manager ; étape 3 : auto-évaluation, réalisations et taux pour chaque objectif ; étape 4 : évaluation du manager et entretien d'évaluation ». Choix : le manager modifie et valide, ou renvoie ; il peut encore ajuster les objectifs à l'étape 4 ; auto-évaluation ouverte à une date fixée dans la campagne ; contenu de l'entretien proposé par l'agent. ADR-086.
+
+### 1. Le processus
+
+| Étape | Statut | Qui | Passage à la suite |
+|---|---|---|---|
+| 1 | Objectifs à saisir | Collaborateur | « Soumettre mes objectifs » : au moins un objectif, total ≤ 100 % |
+| 2 | Objectifs à valider | Manager (ou RH) | « Valider » (total = 100 %) ou « Renvoyer » avec un commentaire (retour à l'étape 1) |
+| — | Objectifs validés | — | À la date d'ouverture de la campagne, ouverture automatique (tâche horaire) ; immédiate si la date est passée |
+| 3 | Auto-évaluation | Collaborateur | Réalisations **et** taux exigés pour chaque objectif |
+| 4 | Évaluation du manager | Manager | Compte rendu d'entretien exigé (date, modalité, synthèse) ; ajustement des objectifs possible (total 100 %) |
+
+Puis revue RH et signatures selon la campagne. Un collaborateur sans compte démarre à l'étape 2 : le manager saisit et valide ses objectifs, et le renvoi lui est refusé.
+
+### 2. L'entretien d'évaluation (proposition retenue)
+
+- **Planification**, dès les objectifs validés et jusqu'à l'évaluation du manager : date et heure, modalité (sur site, visioconférence, téléphone), lieu ou lien. Le collaborateur est **prévenu**, par notification et par e-mail.
+- **Compte rendu**, rempli pendant l'évaluation du manager : date de l'entretien, modalité, durée, **synthèse des échanges**, points forts, axes de progrès et **souhaits exprimés par le collaborateur** (formation, mobilité, conditions de travail). La date, la modalité et la synthèse sont obligatoires pour envoyer.
+- Le collaborateur lit le compte rendu à la signature, et peut le commenter avant de signer.
+
+### 3. Paramétrage
+
+Campagne : case **« Objectifs fixés par le collaborateur, validés par le manager »** et **date d'ouverture de l'auto-évaluation**.
+- La case est cochée par défaut à l'écran.
+- La date doit tomber au plus tard à l'échéance de la campagne.
+- Chaque grille de la campagne doit contenir une section Objectifs.
+
+Les campagnes existantes ne changent pas (option décochée). Variable d'exploitation : `PERFORMANCE_RUNNER_ENABLED` (tâche horaire d'ouverture).
+
+### 4. Données et notifications
+
+- Migration `20261129090000_evaluation_process` :
+  - 3 statuts ;
+  - 2 colonnes de campagne ;
+  - 8 colonnes d'évaluation : soumission, validation et renvoi des objectifs, planification et compte rendu de l'entretien ;
+  - 7 contraintes.
+- 5 nouvelles notifications, avec des textes personnalisables en français, anglais et arabe : objectifs à saisir, objectifs à valider, objectifs validés (avec la date d'ouverture), objectifs renvoyés (avec le commentaire), entretien planifié.
+- Chaque transition est inscrite au journal d'audit.
+
+### 5. Tests
+
+- Intégration : nouveau scénario `test/evaluation-process.integration.test.ts`, qui parcourt les quatre étapes. Il couvre :
+  - les règles de la campagne ;
+  - la saisie, le renvoi et la validation des objectifs, avec leur pondération ;
+  - l'ouverture datée par la tâche planifiée, y compris sans doublon ;
+  - les réalisations et taux exigés à l'auto-évaluation ;
+  - l'entretien planifié puis rapporté ;
+  - la visibilité du compte rendu ;
+  - les notifications de chaque étape ;
+  - le cas d'un collaborateur sans compte.
+- Suites complètes : intégration 142 (base) + 285 (API : 284 réussis, 1 test Redis ignoré) ; unitaires 115 + 179 + 41 ; lint, types et formatage sans erreur.
+- E2E : le scénario « campagne simple » décoche la nouvelle option. La suite E2E n'a pas été relancée.
+
+### 6. Points d'attention
+
+- **Démo en ligne** : la migration 47 sera appliquée à la base Aiven partagée par `pnpm dev`. Le voyant « Schema migrations » de la démo passera au rouge jusqu'au déploiement de cet incrément.
+- Écrans non vérifiés par capture : types, lint, textes des trois langues et parcours API vérifiés.
+
+### 7. Décision attendue
+
+Validez-vous le processus d'évaluation en quatre étapes et l'entretien d'évaluation (6.29) ?

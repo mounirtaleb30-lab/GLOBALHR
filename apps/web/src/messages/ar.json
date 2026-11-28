@@ -691,7 +691,10 @@
       "EVALUATOR_IS_EMPLOYEE": "لا أحد يُجري تقييمه الخاص.",
       "ALREADY_SIGNED": "لقد وقّعت بالفعل.",
       "REVIEW_FROZEN": "انتهى التقييم.",
-      "INVALID_DATES": "التواريخ غير متسقة."
+      "INVALID_DATES": "التواريخ غير متسقة.",
+      "OBJECTIVES_REQUIRED": "أدخل هدفًا واحدًا على الأقل.",
+      "INTERVIEW_REQUIRED": "سجّل أولاً محضر المقابلة (التاريخ، الطريقة، الخلاصة).",
+      "OPENING_DATE_REQUIRED": "اختر تاريخ افتتاح التقييم الذاتي."
     },
     "PAYROLL_EXPORT_INVALID": "نموذج التصدير غير صالح.",
     "PAYROLL_EXPORT_INVALID_AT": "نموذج تصدير غير صالح ({path}): {message}",
@@ -3644,7 +3647,12 @@
       "security_password_reset": "إعادة تعيين كلمة المرور",
       "security_password_changed": "تم تغيير كلمة المرور",
       "security_temporary_password": "كلمة مرور مؤقتة حدّدها المسؤول",
-      "security_mfa_enabled": "تم تفعيل المصادقة الثنائية"
+      "security_mfa_enabled": "تم تفعيل المصادقة الثنائية",
+      "performance_objectives_setting": "أهداف للإدخال",
+      "performance_objectives_validation": "أهداف للمصادقة",
+      "performance_objectives_validated": "المصادقة على الأهداف",
+      "performance_objectives_returned": "إعادة الأهداف",
+      "performance_interview_scheduled": "برمجة مقابلة التقييم"
     },
     "variables": {
       "recipientName": "المستلم",
@@ -5145,7 +5153,10 @@
         "SELF_ASSESSMENT": "التقييم الذاتي",
         "MANAGER_REVIEW": "تقييم المسؤول",
         "HR_REVIEW": "مراجعة الموارد البشرية",
-        "SIGNATURE": "التوقيع"
+        "SIGNATURE": "التوقيع",
+        "OBJECTIVES_SETTING": "أهداف للإدخال",
+        "OBJECTIVES_VALIDATION": "أهداف للمصادقة",
+        "OBJECTIVES_VALIDATED": "أهداف مصادق عليها"
       },
       "FLIGHT_RISK": {
         "LOW": "منخفض",
@@ -5661,7 +5672,10 @@
         "HR_REVIEW": "مراجعة الموارد البشرية",
         "SIGNATURE": "التوقيع",
         "COMPLETED": "منتهية",
-        "CANCELLED": "ملغاة"
+        "CANCELLED": "ملغاة",
+        "OBJECTIVES_SETTING": "أهداف للإدخال",
+        "OBJECTIVES_VALIDATION": "أهداف للمصادقة",
+        "OBJECTIVES_VALIDATED": "أهداف مصادق عليها"
       },
       "FLIGHT_RISK": {
         "LOW": "منخفض",
@@ -6134,7 +6148,10 @@
       "HR_REVIEW": "مراجعة الموارد البشرية",
       "SIGNATURE": "التوقيعات",
       "COMPLETED": "منتهية",
-      "CANCELLED": "ملغاة"
+      "CANCELLED": "ملغاة",
+      "OBJECTIVES_SETTING": "أهداف للإدخال",
+      "OBJECTIVES_VALIDATION": "أهداف للمصادقة",
+      "OBJECTIVES_VALIDATED": "أهداف مصادق عليها"
     },
     "ratings": {
       "1": "غير كافٍ",
@@ -6165,7 +6182,8 @@
       "step": {
         "selfAssessment": "التقييم الذاتي للموظف",
         "hrReview": "مراجعة الموارد البشرية",
-        "signature": "توقيع الموظف والمدير"
+        "signature": "توقيع الموظف والمدير",
+        "objectivesByEmployee": "أهداف يحددها الموظف ويصادق عليها المدير"
       },
       "populations": "النماذج حسب الفئة",
       "populationsHint": "تحدد أول قاعدة مطابقة النموذج؛ وإلا يُطبق النموذج الافتراضي.",
@@ -6182,7 +6200,12 @@
       "preview": "قبل الإطلاق",
       "eligible": "الموظفون المعنيون: {count}",
       "withoutEvaluator": "موظفون بدون مدير: {count} (يُعيَّن المقيِّم بعد الإطلاق)",
-      "reviews": "تقييمات الحملة"
+      "reviews": "تقييمات الحملة",
+      "process": "المسار",
+      "objectivesByEmployeeHint": "1. يدخل الموظف أهدافه بأوزانها؛ 2. يصادق عليها المدير (100%) أو يعيدها؛ 3. في التاريخ المختار، التقييم الذاتي: الإنجازات والنسبة لكل هدف؛ 4. تقييم المدير ومقابلة التقييم.",
+      "selfAssessmentOpensOn": "افتتاح التقييم الذاتي",
+      "selfAssessmentOpensOnHint": "تُحدَّد الأهداف حتى ذلك الحين؛ وفي هذا التاريخ يُبلَّغ الجميع.",
+      "opensOn": "التقييم الذاتي ابتداءً من {date}"
     },
     "templates": {
       "new": "نموذج جديد",
@@ -6299,7 +6322,23 @@
       "actionType": "نوع الإجراء",
       "actionTitle": "العنوان",
       "evaluator": "المقيِّم",
-      "assign": "تعيين"
+      "assign": "تعيين",
+      "objectivesIntro": "المرحلة 1: أدخل أهداف السنة وأوزانها (100% كحد أقصى)، ثم قدّمها إلى مديرك.",
+      "returnedComment": "أعاد إليك مديرك أهدافك: «{comment}»",
+      "validateIntro": "المرحلة 2: راجع الأهداف المقترحة وعدّلها عند الحاجة (يجب أن يبلغ المجموع 100%)، ثم صادق عليها أو أعدها إلى الموظف مع تعليق.",
+      "opensOn": "تمت المصادقة على الأهداف. سيُفتح التقييم الذاتي في {date}: وسيُبلَّغ الجميع.",
+      "objectivesValidated": "تمت المصادقة على الأهداف.",
+      "selfIntroProcess": "المرحلة 3: لكل هدف مصادق عليه، صف إنجازاتك وحدد نسبة تحقيقه (%)، ثم أرسل تقييمك الذاتي إلى مديرك.",
+      "managerIntroProcess": "المرحلة 4: برمج مقابلة التقييم وأجرها، ثم أكمل تقييمك (النسبة لكل هدف، التقدير) ومحضر المقابلة قبل الإرسال.",
+      "interviewMissing": "احفظ أولاً محضر المقابلة (التاريخ، الطريقة، الخلاصة).",
+      "submitObjectives": "تقديم أهدافي",
+      "returnObjectives": "إعادة إلى الموظف",
+      "validateObjectives": "المصادقة على الأهداف",
+      "returnComment": "ما يجب مراجعته",
+      "realizations": "إنجازاتك",
+      "selfRateLabel": "نسبة التحقيق (%)",
+      "selfRealizations": "إنجازات الموظف",
+      "selfRate": "النسبة التي حددها الموظف: {value}%"
     },
     "actionType": {
       "TRAINING": "تكوين",
@@ -6320,6 +6359,31 @@
       "CREATED": "تم إنشاء طلب التكوين",
       "NO_WORKFLOW": "لم يُنشأ طلب: لا يوجد مسار تكوين نشط",
       "MODULE_DISABLED": "لم يُنشأ طلب: وحدة التكوين غير مفعلة"
+    },
+    "interview": {
+      "title": "مقابلة التقييم",
+      "plannedOn": "مبرمجة في {date} ({mode})",
+      "notPlanned": "لم تُبرمج بعد.",
+      "scheduledAt": "التاريخ والساعة",
+      "mode": "الطريقة",
+      "location": "المكان أو الرابط",
+      "schedule": "برمجة المقابلة",
+      "reschedule": "إعادة البرمجة",
+      "report": "محضر المقابلة",
+      "heldOn": "تاريخ المقابلة",
+      "duration": "المدة (بالدقائق)",
+      "minutes": "{count} دقيقة",
+      "summary": "خلاصة النقاش",
+      "strengths": "نقاط القوة",
+      "improvements": "محاور التحسين",
+      "wishes": "رغبات عبّر عنها الموظف",
+      "wishesHint": "التكوين، التنقل، ظروف العمل…",
+      "saveReport": "حفظ المحضر",
+      "modes": {
+        "ON_SITE": "حضوريًا",
+        "VIDEO": "عن بعد بالفيديو",
+        "PHONE": "بالهاتف"
+      }
     }
   }
 }

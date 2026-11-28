@@ -10,6 +10,12 @@ import {
   missingAnswers,
   type objectiveInputSchema,
   objectivesScore,
+  type planReviewInterviewSchema,
+  type returnObjectivesSchema,
+  type ReviewInterview,
+  type ReviewInterviewReport,
+  type ReviewInterviewMode,
+  reviewInterviewReportComplete,
   type updateDevelopmentActionSchema,
   type updateObjectiveSchema,
 } from '@ghr/contracts';
@@ -18,10 +24,11 @@ import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 import { CapabilityService } from '../../core/authorization/capability.service.js';
 import { currentTenantActor } from '../../core/authorization/tenant-actor.js';
+import { RequestContext } from '../../core/context/request-context.js';
 import { TenantDatabase } from '../../core/database/tenant-database.js';
 import { ForbiddenError, ResourceNotFoundError } from '../../core/errors/domain-error.js';
 import { accessibleAmong, employeeWhere } from '../employee/index.js';
-import { NotificationsService } from '../notifications/index.js';
+import { type NotificationValue, NotificationsService } from '../notifications/index.js';
 import { TrainingRequestsService } from '../training/index.js';
 import {
   audit,
@@ -37,6 +44,18 @@ import {
 const READ = 'performance.review:read' as const;
 const MANAGE = 'performance.review:manage' as const;
 const FINAL = ['COMPLETED', 'CANCELLED'] as const;
+/** Étapes des objectifs (processus ADR-086) */
+const OBJECTIVE_PHASES: readonly string[] = [
+  'OBJECTIVES_SETTING',
+  'OBJECTIVES_VALIDATION',
+  'OBJECTIVES_VALIDATED',
+];
+/** L'entretien se planifie une fois les objectifs validés, jusqu'à l'évaluation du manager */
+const INTERVIEW_PLANNING: readonly string[] = [
+  'OBJECTIVES_VALIDATED',
+  'SELF_ASSESSMENT',
+  'MANAGER_REVIEW',
+];
 
 const include = {
   campaign: true,
@@ -132,13 +151,22 @@ export class ReviewsService {
     const onlyEmployee = role.employee && !role.evaluator;
     const showManager = !onlyEmployee || late;
     const showSelf = role.employee || r.selfSubmittedAt !== null;
+    const objectivesPhase = OBJECTIVE_PHASES.includes(r.status);
+    const conductor = role.evaluator && !role.employee;
+    // Objectifs de l'année suivante, plan de développement : pendant l'évaluation du manager
     const editing =
-      (role.evaluator && !role.employee && r.status === 'MANAGER_REVIEW') ||
-      (role.manage && open && r.status !== 'SELF_ASSESSMENT');
-    // Le collaborateur saisit ses objectifs de l'année pendant son auto-évaluation
+      (conductor && r.status === 'MANAGER_REVIEW') ||
+      (role.manage && open && r.status !== 'SELF_ASSESSMENT' && !objectivesPhase);
+    // Objectifs de l'année : aussi pendant leur validation (manager, RH)
+    const staffObjectives =
+      editing ||
+      ((conductor || role.manage) && r.status === 'OBJECTIVES_VALIDATION') ||
+      (role.manage && r.status === 'OBJECTIVES_VALIDATED');
+    // Le collaborateur saisit ses objectifs : étape 1 (processus ADR-086), sinon pendant son
+    // auto-évaluation (ADR-085)
     const selfObjectives =
       role.employee &&
-      r.status === 'SELF_ASSESSMENT' &&
+      r.status === (r.campaign.objectivesByEmployee ? 'OBJECTIVES_SETTING' : 'SELF_ASSESSMENT') &&
       this.sections(r).some((s) => s.type === 'OBJECTIVES');
     const objectives = await this.objectives(tx, r, false);
     const actions = showManager
@@ -168,7 +196,14 @@ export class ReviewsService {
         selfAssessment: r.campaign.selfAssessment,
         hrReview: r.campaign.hrReview,
         signature: r.campaign.signature,
+        objectivesByEmployee: r.campaign.objectivesByEmployee,
       },
+      selfAssessmentOpensOn: r.campaign.selfAssessmentOpensOn
+        ? isoDay(r.campaign.selfAssessmentOpensOn)
+        : null,
+      objectivesReturnComment: r.objectivesReturnComment,
+      objectivesValidatedAt: r.objectivesValidatedAt?.toISOString() ?? null,
+      interview: this.interview(r, showManager),
       selfAnswers: showSelf ? ((r.selfAnswers ?? null) as ReviewAnswers | null) : null,
       managerAnswers: showManager ? ((r.managerAnswers ?? null) as ReviewAnswers | null) : null,
       hrComment: showManager ? r.hrComment : null,
@@ -190,12 +225,27 @@ export class ReviewsService {
           ((role.employee && !r.signedByEmployeeAt) ||
             (role.evaluator && !role.employee && !r.signedByManagerAt)),
         assignEvaluator: role.manage && open,
-        editObjectives: editing || selfObjectives,
+        submitObjectives: role.employee && r.status === 'OBJECTIVES_SETTING',
+        validateObjectives: (conductor || role.manage) && r.status === 'OBJECTIVES_VALIDATION',
+        planInterview: conductor && INTERVIEW_PLANNING.includes(r.status),
+        reportInterview: conductor && r.status === 'MANAGER_REVIEW',
+        editObjectives: staffObjectives || selfObjectives,
         editNextObjectives: editing,
         editActions: editing,
         updateActionStatus:
           r.status === 'COMPLETED' && !role.employee && (role.evaluator || role.manage),
       },
+    };
+  }
+
+  /** Entretien : planification visible de tous ; compte rendu avec l'évaluation du manager */
+  private interview(r: Row, showManager: boolean): ReviewInterview {
+    const report = (r.interviewReport ?? null) as ReviewInterviewReport | null;
+    return {
+      scheduledAt: r.interviewScheduledAt?.toISOString() ?? null,
+      mode: (r.interviewMode as ReviewInterviewMode | null) ?? null,
+      location: r.interviewLocation,
+      report: showManager && report ? report : null,
     };
   }
 
@@ -309,14 +359,24 @@ export class ReviewsService {
   private notify(
     tx: TenantTransaction,
     r: Row,
-    eventType: 'performance.manager_review' | 'performance.signature' | 'performance.completed',
+    eventType:
+      | 'performance.manager_review'
+      | 'performance.signature'
+      | 'performance.completed'
+      | 'performance.self_assessment'
+      | 'performance.objectives_validation'
+      | 'performance.objectives_validated'
+      | 'performance.objectives_returned'
+      | 'performance.interview_scheduled',
     recipients: (string | null)[],
+    extra: Record<string, NotificationValue> = {},
   ) {
     return this.notifications.notify(tx, {
       eventType,
       recipients,
-      exclude: [currentTenantActor().userId],
-      values: this.values(r),
+      // Tâche planifiée : aucun auteur à exclure
+      exclude: [RequestContext.get()?.userId ?? null],
+      values: { ...this.values(r), ...extra },
       link: `/app/performance/reviews/${r.id}`,
       entity: { type: 'review', id: r.id },
       dedupKey: `${eventType}:${r.id}:${Date.now()}`,
@@ -329,11 +389,13 @@ export class ReviewsService {
       const role = await this.roleOf(tx, r);
       if (!role.employee) throw new ForbiddenError();
       this.step(r, 'SELF_ASSESSMENT');
+      const process = r.campaign.objectivesByEmployee;
       const missing = missingAnswers(
         this.sections(r),
         'SELF',
         (r.selfAnswers ?? {}) as ReviewAnswers,
-        [],
+        process ? (await this.objectives(tx, r, false)).map((o) => o.id) : [],
+        process,
       );
       if (missing.length) {
         throw performanceViolation('ANSWERS_INCOMPLETE', `Missing answers: ${missing.join(', ')}`);
@@ -344,6 +406,206 @@ export class ReviewsService {
       });
       await this.notify(tx, r, 'performance.manager_review', [r.evaluatorUserId]);
       await audit(tx, 'performance.self_submitted', { type: 'review', id }, {});
+      return this.detail(tx, await this.load(tx, id));
+    });
+  }
+
+  // ---- Processus ADR-086 : objectifs, ouverture datée, entretien ----------------------
+  /** Étape 1 : le collaborateur soumet ses objectifs à son manager */
+  submitObjectives(id: string): Promise<ReviewDetail> {
+    return this.db.run(async (tx) => {
+      const r = await this.load(tx, id);
+      const role = await this.roleOf(tx, r);
+      if (!role.employee) throw new ForbiddenError();
+      this.step(r, 'OBJECTIVES_SETTING');
+      const objectives = await this.objectives(tx, r, false);
+      if (!objectives.length) {
+        throw performanceViolation('OBJECTIVES_REQUIRED', 'Enter at least one objective.');
+      }
+      await tx.review.update({
+        where: { id },
+        data: {
+          status: 'OBJECTIVES_VALIDATION',
+          objectivesSubmittedAt: new Date(),
+          objectivesReturnComment: null,
+        },
+      });
+      await audit(
+        tx,
+        'performance.objectives_submitted',
+        { type: 'review', id },
+        {
+          objectives: objectives.length,
+        },
+      );
+      await this.notify(tx, r, 'performance.objectives_validation', [r.evaluatorUserId]);
+      return this.detail(tx, await this.load(tx, id));
+    });
+  }
+
+  /** Validateur de l'étape 2 : l'évaluateur, ou les RH du périmètre */
+  private async validator(tx: TenantTransaction, r: Row) {
+    const role = await this.roleOf(tx, r);
+    if (!((role.evaluator && !role.employee) || role.manage)) throw new ForbiddenError();
+    this.step(r, 'OBJECTIVES_VALIDATION');
+    return role;
+  }
+
+  /**
+   * Étape 2 : objectifs validés (au moins un, total 100 %). L'auto-évaluation s'ouvre à la
+   * date de la campagne ; si elle est déjà atteinte, tout de suite.
+   */
+  validateObjectives(id: string): Promise<ReviewDetail> {
+    const actor = currentTenantActor();
+    return this.db.run(async (tx) => {
+      const r = await this.load(tx, id);
+      await this.validator(tx, r);
+      const objectives = await this.objectives(tx, r, false);
+      if (!objectives.length) {
+        throw performanceViolation('OBJECTIVES_REQUIRED', 'At least one objective is needed.');
+      }
+      this.weights(objectives, 'current');
+      await tx.review.update({
+        where: { id },
+        data: {
+          status: 'OBJECTIVES_VALIDATED',
+          objectivesValidatedAt: new Date(),
+          objectivesValidatedBy: actor.userId,
+          objectivesReturnComment: null,
+        },
+      });
+      await audit(
+        tx,
+        'performance.objectives_validated',
+        { type: 'review', id },
+        {
+          objectives: objectives.length,
+        },
+      );
+      const opensOn = r.campaign.selfAssessmentOpensOn;
+      if (opensOn && opensOn <= utcToday()) {
+        await this.openEvaluation(tx, id);
+      } else {
+        await this.notify(
+          tx,
+          r,
+          'performance.objectives_validated',
+          [r.employment.employee.userId],
+          { startDate: { date: opensOn ? isoDay(opensOn) : isoDay(r.campaign.dueDate) } },
+        );
+      }
+      return this.detail(tx, await this.load(tx, id));
+    });
+  }
+
+  /** Étape 2 : renvoi au collaborateur, avec un commentaire */
+  returnObjectives(id: string, input: z.output<typeof returnObjectivesSchema>) {
+    return this.db.run(async (tx) => {
+      const r = await this.load(tx, id);
+      await this.validator(tx, r);
+      if (!r.employment.employee.userId) {
+        throw performanceViolation(
+          'NOT_YOUR_STEP',
+          'This employee has no account: adjust and approve the objectives yourself.',
+          409,
+        );
+      }
+      await tx.review.update({
+        where: { id },
+        data: { status: 'OBJECTIVES_SETTING', objectivesReturnComment: input.comment },
+      });
+      await audit(tx, 'performance.objectives_returned', { type: 'review', id }, {});
+      await this.notify(tx, r, 'performance.objectives_returned', [r.employment.employee.userId], {
+        comment: input.comment,
+      });
+      return this.detail(tx, await this.load(tx, id));
+    });
+  }
+
+  /**
+   * Ouverture de l'évaluation une fois les objectifs validés : auto-évaluation (collaborateur
+   * avec un compte, si la campagne la prévoit) ou évaluation du manager. Transition
+   * conditionnelle : une seule instance la fait ; renvoie false si déjà faite.
+   */
+  private async openEvaluation(tx: TenantTransaction, id: string): Promise<boolean> {
+    const r = await this.load(tx, id);
+    const self = r.campaign.selfAssessment && !!r.employment.employee.userId;
+    const moved = await tx.review.updateMany({
+      where: { id, status: 'OBJECTIVES_VALIDATED' },
+      data: { status: self ? 'SELF_ASSESSMENT' : 'MANAGER_REVIEW' },
+    });
+    if (!moved.count) return false;
+    if (self) {
+      await this.notify(tx, r, 'performance.self_assessment', [r.employment.employee.userId]);
+    } else {
+      await this.notify(tx, r, 'performance.manager_review', [r.evaluatorUserId]);
+    }
+    return true;
+  }
+
+  /** Ouvertures arrivées à échéance (tâche planifiée, par client) ; renvoie le nombre ouvert */
+  async openDueEvaluations(): Promise<number> {
+    return this.db.run(async (tx) => {
+      const due = await tx.review.findMany({
+        where: {
+          status: 'OBJECTIVES_VALIDATED',
+          campaign: { status: 'LAUNCHED', selfAssessmentOpensOn: { lte: utcToday() } },
+        },
+        select: { id: true },
+        take: 500,
+      });
+      let opened = 0;
+      for (const { id } of due) if (await this.openEvaluation(tx, id)) opened++;
+      return opened;
+    });
+  }
+
+  /** Entretien d'évaluation : planification par l'évaluateur ; le collaborateur est prévenu */
+  planInterview(id: string, input: z.output<typeof planReviewInterviewSchema>) {
+    return this.db.run(async (tx) => {
+      const r = await this.load(tx, id);
+      const role = await this.roleOf(tx, r);
+      if (!role.evaluator || role.employee) throw new ForbiddenError();
+      if (!INTERVIEW_PLANNING.includes(r.status)) {
+        throw performanceViolation('WRONG_STEP', `The review is at step ${r.status}.`, 409);
+      }
+      const scheduledAt = new Date(input.scheduledAt);
+      await tx.review.update({
+        where: { id },
+        data: {
+          interviewScheduledAt: scheduledAt,
+          interviewMode: input.mode,
+          interviewLocation: input.location,
+        },
+      });
+      await audit(
+        tx,
+        'performance.interview_planned',
+        { type: 'review', id },
+        {
+          scheduledAt: input.scheduledAt,
+          mode: input.mode,
+        },
+      );
+      await this.notify(tx, r, 'performance.interview_scheduled', [r.employment.employee.userId], {
+        scheduledAt: { datetime: scheduledAt.toISOString() },
+        location: input.location ?? '',
+      });
+      return this.detail(tx, await this.load(tx, id));
+    });
+  }
+
+  /** Compte rendu de l'entretien (brouillon de l'évaluateur, pendant son évaluation) */
+  saveInterviewReport(id: string, report: ReviewInterviewReport): Promise<ReviewDetail> {
+    return this.db.run(async (tx) => {
+      const r = await this.load(tx, id);
+      const role = await this.roleOf(tx, r);
+      if (!role.evaluator || role.employee) throw new ForbiddenError();
+      this.step(r, 'MANAGER_REVIEW');
+      await tx.review.update({
+        where: { id },
+        data: { interviewReport: report as unknown as Prisma.InputJsonValue },
+      });
       return this.detail(tx, await this.load(tx, id));
     });
   }
@@ -377,6 +639,15 @@ export class ReviewsService {
       );
       if (missing.length) {
         throw performanceViolation('ANSWERS_INCOMPLETE', `Missing answers: ${missing.join(', ')}`);
+      }
+      if (
+        r.campaign.objectivesByEmployee &&
+        !reviewInterviewReportComplete(r.interviewReport as ReviewInterview['report'])
+      ) {
+        throw performanceViolation(
+          'INTERVIEW_REQUIRED',
+          'Record the evaluation meeting (date, format and summary) first.',
+        );
       }
       const hasObjectives = sections.some((s) => s.type === 'OBJECTIVES');
       if (hasObjectives) this.weights(objectives, 'current');

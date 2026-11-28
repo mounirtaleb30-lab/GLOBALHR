@@ -179,6 +179,8 @@ export const apiEnvSchema = z
     TIME_PULL_ALLOW_PRIVATE: envBoolean(false),
     /** Recrutement (ADR-072) : anonymisation quotidienne des candidats arrivés à échéance */
     RECRUITMENT_RUNNER_ENABLED: envBoolean(true),
+    /** Évaluations (ADR-086) : ouverture datée de l'auto-évaluation, chaque heure */
+    PERFORMANCE_RUNNER_ENABLED: envBoolean(true),
     /** Tableau de bord RH (ADR-077) : évaluation quotidienne des objectifs avec alerte */
     ANALYTICS_RUNNER_ENABLED: envBoolean(true),
     /** Rapports personnalisés (ADR-078) : envois programmés */

@@ -51,6 +51,17 @@ export const performanceApi = {
     send<ReviewDetail>(`${R}/${id}/hr`, 'POST', { decision, comment }),
   sign: (id: string, comment: string | null) =>
     send<ReviewDetail>(`${R}/${id}/sign`, 'POST', { comment }),
+  // Processus ADR-086 : objectifs, entretien
+  submitObjectives: (id: string) => send<ReviewDetail>(`${R}/${id}/objectives/submit`, 'POST'),
+  validateObjectives: (id: string) => send<ReviewDetail>(`${R}/${id}/objectives/validate`, 'POST'),
+  returnObjectives: (id: string, comment: string) =>
+    send<ReviewDetail>(`${R}/${id}/objectives/return`, 'POST', { comment }),
+  planInterview: (
+    id: string,
+    body: { scheduledAt: string; mode: string; location: string | null },
+  ) => send<ReviewDetail>(`${R}/${id}/interview/plan`, 'POST', body),
+  saveInterview: (id: string, body: object) =>
+    send<ReviewDetail>(`${R}/${id}/interview`, 'PUT', body),
   assignEvaluator: (id: string, evaluatorUserId: string) =>
     send<ReviewDetail>(`${R}/${id}/evaluator`, 'PATCH', { evaluatorUserId }),
   addObjective: (id: string, body: object) =>

@@ -1643,6 +1643,9 @@ test('entretiens : grille, campagne, lancement, évaluateur désigné, évaluati
   await campaign.getByLabel('Libellé (français)').fill('Entretiens E2E');
   await campaign.getByRole('checkbox').first().check();
   await campaign.getByLabel('Grille par défaut').selectOption({ label: 'Grille E2E' });
+  await campaign
+    .getByLabel('Objectifs fixés par le collaborateur, validés par le manager')
+    .uncheck();
   await campaign.getByLabel('Auto-évaluation du collaborateur').uncheck();
   await campaign.getByLabel('Signature du collaborateur et du manager').uncheck();
   await campaign.getByRole('button', { name: 'Enregistrer' }).click();

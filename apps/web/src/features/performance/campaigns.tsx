@@ -53,6 +53,9 @@ export function CampaignDialog({
     selfAssessment: campaign?.selfAssessment ?? true,
     hrReview: campaign?.hrReview ?? false,
     signature: campaign?.signature ?? true,
+    // Processus ADR-086 proposé par défaut pour une nouvelle campagne
+    objectivesByEmployee: campaign?.objectivesByEmployee ?? true,
+    selfAssessmentOpensOn: campaign?.selfAssessmentOpensOn ?? inDays(30),
     defaultTemplateId: campaign?.defaultTemplateId ?? '',
     populations: campaign?.populations ?? ([] as CampaignPopulation[]),
   });
@@ -68,6 +71,8 @@ export function CampaignDialog({
         selfAssessment: d.selfAssessment,
         hrReview: d.hrReview,
         signature: d.signature,
+        objectivesByEmployee: d.objectivesByEmployee,
+        selfAssessmentOpensOn: d.objectivesByEmployee ? d.selfAssessmentOpensOn || null : null,
         defaultTemplateId: d.defaultTemplateId,
         populations: d.populations.filter((p) => p.templateId),
       };
@@ -187,6 +192,39 @@ export function CampaignDialog({
               </Select>
             </Field>
           </div>
+          <fieldset className="space-y-2 rounded-lg border p-3">
+            <legend className="px-1 text-sm font-medium">{t('campaigns.process')}</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-[var(--color-primary)]"
+                checked={d.objectivesByEmployee}
+                onChange={(e) => setD({ ...d, objectivesByEmployee: e.target.checked })}
+              />
+              <span>
+                {t('campaigns.step.objectivesByEmployee')}
+                <span className="block text-xs text-muted-foreground">
+                  {t('campaigns.objectivesByEmployeeHint')}
+                </span>
+              </span>
+            </label>
+            {d.objectivesByEmployee && (
+              <Field
+                id="cmp-opens"
+                label={t('campaigns.selfAssessmentOpensOn')}
+                hint={t('campaigns.selfAssessmentOpensOnHint')}
+                className="max-w-xs"
+              >
+                <Input
+                  id="cmp-opens"
+                  type="date"
+                  value={d.selfAssessmentOpensOn}
+                  max={d.dueDate}
+                  onChange={(e) => setD({ ...d, selfAssessmentOpensOn: e.target.value })}
+                />
+              </Field>
+            )}
+          </fieldset>
           <fieldset className="space-y-1.5">
             <legend className="text-sm font-medium">{t('campaigns.steps')}</legend>
             {(['selfAssessment', 'hrReview', 'signature'] as const).map((k) => (
@@ -376,13 +414,18 @@ export function CampaignPage({ id }: { id: string }) {
         <Badge tone={c.status === 'LAUNCHED' ? 'warning' : 'neutral'}>
           {t(`campaignStatus.${c.status}`)}
         </Badge>
-        {(['selfAssessment', 'hrReview', 'signature'] as const)
+        {(['objectivesByEmployee', 'selfAssessment', 'hrReview', 'signature'] as const)
           .filter((k) => c[k])
           .map((k) => (
             <Badge key={k} tone="neutral">
               {t(`campaigns.step.${k}`)}
             </Badge>
           ))}
+        {c.objectivesByEmployee && c.selfAssessmentOpensOn && (
+          <Badge tone="neutral">
+            {t('campaigns.opensOn', { date: format.date(c.selfAssessmentOpensOn) })}
+          </Badge>
+        )}
       </div>
       {draft && preview.data && (
         <Card>

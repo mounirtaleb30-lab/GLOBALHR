@@ -140,12 +140,22 @@ Menu **Temps et présences** :
 Menu **Évaluation** :
 
 1. **Grilles** (Direction RH) : assistant en trois étapes (informations, sections et questions par glisser-déposer, aperçu) ; sections : objectifs de l'année, objectifs suivants, compétences, questions, plan de développement, appréciation globale. **Dupliquer** une grille en un clic ; une grille ayant servi est figée.
-2. **Campagnes** (Direction RH) : type, sociétés, date d'embauche limite, échéance, étapes (auto-évaluation, revue RH, signature), grille par défaut et règles « population → grille » ; **prévisualiser** (personnes, grille de chacun, évaluateurs manquants) puis **lancer** : une évaluation par personne, évaluateur = manager N+1.
+2. **Campagnes** (Direction RH) : type, sociétés, date d'embauche limite, échéance, **processus « objectifs fixés par le collaborateur »** (coché par défaut, avec la **date d'ouverture de l'auto-évaluation**), étapes (auto-évaluation, revue RH, signature), grille par défaut et règles « population → grille » ; **prévisualiser** (personnes, grille de chacun, évaluateurs manquants) puis **lancer** : une évaluation par personne, évaluateur = manager N+1.
 3. **Suivi** : avancement par étape ; ouvrir une évaluation.
 4. **Revue RH** : valider ou renvoyer au manager.
 5. **Clôture de campagne** : les évaluations non terminées sont annulées.
 
-**Objectifs de l'année** : le collaborateur les saisit lui-même pendant son auto-évaluation, avec leur pondération (le total ne peut jamais dépasser 100 %) ; le manager les ajuste ensuite, et le total doit faire exactement 100 % pour qu'il envoie son évaluation. Les objectifs de l'année suivante et le plan de développement restent fixés par le manager.
+**Processus d'évaluation** (campagne avec « objectifs fixés par le collaborateur ») :
+
+| Étape | Qui | Ce qui se passe |
+|---|---|---|
+| 1. Objectifs à saisir | Collaborateur | Il saisit ses objectifs de l'année et leur pondération (100 % au plus), puis les soumet. |
+| 2. Objectifs à valider | Manager (ou RH) | Il ajuste, puis **valide** (total exactement 100 %) ou **renvoie** avec un commentaire (retour à l'étape 1). Collaborateur sans compte : le manager saisit et valide lui-même. |
+| Objectifs validés | — | Attente de la date d'ouverture choisie dans la campagne ; à cette date, l'auto-évaluation s'ouvre seule et chacun est prévenu. |
+| 3. Auto-évaluation | Collaborateur | Pour chaque objectif : ses **réalisations** et son **taux de réalisation**, tous deux obligatoires. |
+| 4. Évaluation du manager | Manager | Il **planifie l'entretien d'évaluation** (le collaborateur est prévenu), le mène, note le taux retenu par objectif (il peut encore ajuster les objectifs, total 100 %), et remplit le **compte rendu** : date, modalité, durée, synthèse (obligatoires : date, modalité, synthèse), points forts, axes de progrès, souhaits du collaborateur. |
+
+Puis revue RH et signatures selon la campagne ; le collaborateur lit le compte rendu à la signature. Sans ce processus (case décochée), le collaborateur saisit ses objectifs pendant son auto-évaluation et le manager les ajuste pendant la sienne. Les objectifs de l'année suivante et le plan de développement restent fixés par le manager.
 
 À la fin d'une évaluation, une action de développement « formation » devient une **demande de formation** soumise au circuit.
 

@@ -36,9 +36,12 @@ Vous ne décidez **jamais** d'une demande qui vous concerne, et vous ne gérez p
 
 **Évaluation → « Mon équipe »** :
 1. À l'ouverture de la campagne, vous êtes l'évaluateur (manager N+1).
-2. Vous voyez l'**auto-évaluation** une fois remise par le collaborateur.
-3. Conduisez l'évaluation : reprenez les **objectifs de l'année** saisis par le collaborateur (modifiez, ajoutez, supprimez ; la pondération totale ne dépasse jamais 100 % et doit faire exactement 100 % pour envoyer), notez leur taux d'atteinte (note pondérée calculée), compétences, questions, **objectifs de l'année suivante** (pondérations totalisant 100 %), **plan de développement**, appréciation globale.
-4. Envoyez en revue RH ou en signature selon la campagne ; signez.
+2. **Objectifs à valider** (vous êtes prévenu) : ajustez les objectifs proposés, puis **« Valider les objectifs »** (total exactement 100 %) ou **« Renvoyer au collaborateur »** avec un commentaire. Pour un collaborateur sans compte, saisissez-les vous-même puis validez.
+3. **Entretien d'évaluation** : **« Planifier l'entretien »** (date, heure, modalité, lieu ou lien) dès que les objectifs sont validés ; le collaborateur est prévenu.
+4. Vous voyez l'**auto-évaluation** une fois remise : réalisations et taux indiqués par le collaborateur pour chaque objectif.
+5. Après l'entretien, remplissez le **compte rendu** (date, modalité et synthèse obligatoires ; durée, points forts, axes de progrès, souhaits du collaborateur) et **« Enregistrer le compte rendu »**.
+6. Conduisez l'évaluation : reprenez les **objectifs de l'année** saisis par le collaborateur (modifiez, ajoutez, supprimez ; la pondération totale ne dépasse jamais 100 % et doit faire exactement 100 % pour envoyer), notez leur taux d'atteinte (note pondérée calculée), compétences, questions, **objectifs de l'année suivante** (pondérations totalisant 100 %), **plan de développement**, appréciation globale.
+7. Envoyez en revue RH ou en signature selon la campagne ; signez.
 
 Un collaborateur sans compte n'a pas d'auto-évaluation : votre signature suffit.
 

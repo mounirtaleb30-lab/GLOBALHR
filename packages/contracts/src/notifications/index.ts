@@ -154,6 +154,26 @@ export const NOTIFICATION_EVENTS = {
     category: 'TRAINING',
     variables: ['courseTitle', 'evaluationKind', 'employeeName', 'endDate'],
   },
+  'performance.objectives_setting': {
+    category: 'PERFORMANCE',
+    variables: ['campaignName', 'year', 'dueDate'],
+  },
+  'performance.objectives_validation': {
+    category: 'PERFORMANCE',
+    variables: ['campaignName', 'year', 'employeeName'],
+  },
+  'performance.objectives_validated': {
+    category: 'PERFORMANCE',
+    variables: ['campaignName', 'year', 'startDate'],
+  },
+  'performance.objectives_returned': {
+    category: 'PERFORMANCE',
+    variables: ['campaignName', 'year', 'comment'],
+  },
+  'performance.interview_scheduled': {
+    category: 'PERFORMANCE',
+    variables: ['campaignName', 'employeeName', 'scheduledAt', 'location'],
+  },
   'performance.self_assessment': {
     category: 'PERFORMANCE',
     variables: ['campaignName', 'year', 'dueDate'],

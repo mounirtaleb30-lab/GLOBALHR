@@ -158,6 +158,8 @@ export class PerformanceCampaignsService {
       selfAssessment: c.selfAssessment,
       hrReview: c.hrReview,
       signature: c.signature,
+      objectivesByEmployee: c.objectivesByEmployee,
+      selfAssessmentOpensOn: c.selfAssessmentOpensOn ? isoDay(c.selfAssessmentOpensOn) : null,
       defaultTemplateId: c.defaultTemplateId,
       populations: c.populations as unknown as CampaignPopulation[],
       status: c.status,
@@ -197,6 +199,8 @@ export class PerformanceCampaignsService {
       populations: CampaignPopulation[];
       hiredBefore: string;
       dueDate: string;
+      objectivesByEmployee: boolean;
+      selfAssessmentOpensOn: string | null;
     },
   ) {
     const templates = [c.defaultTemplateId, ...c.populations.map((p) => p.templateId)];
@@ -205,11 +209,42 @@ export class PerformanceCampaignsService {
     });
     if (foundTemplates !== new Set(templates).size)
       throw new ResourceNotFoundError('Unknown or inactive template.');
+    if (c.objectivesByEmployee) {
+      const rows = await tx.reviewTemplate.findMany({
+        where: { id: { in: [...new Set(templates)] } },
+        select: { sections: true },
+      });
+      const withoutObjectives = rows.some(
+        (t) => !(t.sections as { type: string }[]).some((s) => s.type === 'OBJECTIVES'),
+      );
+      if (withoutObjectives) {
+        throw performanceViolation(
+          'TEMPLATE_INVALID',
+          'Every form of this campaign needs an Objectives section.',
+          400,
+        );
+      }
+    }
     const companies = await tx.company.count({ where: { id: { in: c.companyIds } } });
     if (companies !== new Set(c.companyIds).size)
       throw new ResourceNotFoundError('Unknown company.');
     if (c.dueDate < isoDay(utcToday())) {
       throw performanceViolation('INVALID_DATES', 'The due date is in the past.', 400);
+    }
+    // Objectifs fixés par le collaborateur : l'auto-évaluation s'ouvre à une date choisie
+    if (c.objectivesByEmployee && !c.selfAssessmentOpensOn) {
+      throw performanceViolation(
+        'OPENING_DATE_REQUIRED',
+        'Choose the date the self-assessment opens.',
+        400,
+      );
+    }
+    if (c.selfAssessmentOpensOn && c.selfAssessmentOpensOn > c.dueDate) {
+      throw performanceViolation(
+        'INVALID_DATES',
+        'The self-assessment must open before the due date.',
+        400,
+      );
     }
   }
 
@@ -231,6 +266,10 @@ export class PerformanceCampaignsService {
             selfAssessment: input.selfAssessment,
             hrReview: input.hrReview,
             signature: input.signature,
+            objectivesByEmployee: input.objectivesByEmployee,
+            selfAssessmentOpensOn: input.selfAssessmentOpensOn
+              ? toDay(input.selfAssessmentOpensOn)
+              : null,
             defaultTemplateId: input.defaultTemplateId,
             populations: input.populations as unknown as Prisma.InputJsonValue,
             createdBy: actor.userId,
@@ -272,6 +311,13 @@ export class PerformanceCampaignsService {
         populations: input.populations ?? (c.populations as unknown as CampaignPopulation[]),
         hiredBefore: input.hiredBefore ?? isoDay(c.hiredBefore),
         dueDate: input.dueDate ?? isoDay(c.dueDate),
+        objectivesByEmployee: input.objectivesByEmployee ?? c.objectivesByEmployee,
+        selfAssessmentOpensOn:
+          input.selfAssessmentOpensOn !== undefined
+            ? input.selfAssessmentOpensOn
+            : c.selfAssessmentOpensOn
+              ? isoDay(c.selfAssessmentOpensOn)
+              : null,
       };
       await this.checkCampaign(tx, merged);
       const updated = await tx.reviewCampaign.update({
@@ -288,6 +334,10 @@ export class PerformanceCampaignsService {
           populations: merged.populations as unknown as Prisma.InputJsonValue,
           hiredBefore: toDay(merged.hiredBefore),
           dueDate: toDay(merged.dueDate),
+          objectivesByEmployee: merged.objectivesByEmployee,
+          selfAssessmentOpensOn: merged.selfAssessmentOpensOn
+            ? toDay(merged.selfAssessmentOpensOn)
+            : null,
           updatedBy: actor.userId,
         },
       });
@@ -397,8 +447,12 @@ export class PerformanceCampaignsService {
           templateId: p.templateId,
           sections: templates.get(p.templateId) as Prisma.InputJsonValue,
           evaluatorUserId: p.evaluator,
-          status:
-            c.selfAssessment && p.employeeUser
+          // Objectifs fixés par le collaborateur (ADR-086) ; sans compte : le manager les saisit
+          status: c.objectivesByEmployee
+            ? p.employeeUser
+              ? ('OBJECTIVES_SETTING' as const)
+              : ('OBJECTIVES_VALIDATION' as const)
+            : c.selfAssessment && p.employeeUser
               ? ('SELF_ASSESSMENT' as const)
               : ('MANAGER_REVIEW' as const),
         }));
@@ -422,7 +476,25 @@ export class PerformanceCampaignsService {
         };
         for (const r of reviews) {
           const person = people.find((p) => p.employmentId === r.employmentId)!;
-          if (r.status === 'SELF_ASSESSMENT') {
+          if (r.status === 'OBJECTIVES_SETTING') {
+            await this.notifications.notify(tx, {
+              eventType: 'performance.objectives_setting',
+              recipients: [person.employeeUser],
+              values,
+              link: `/app/performance/reviews/${r.id}`,
+              entity: { type: 'review', id: r.id },
+              dedupKey: `performance.objectives_setting:${r.id}`,
+            });
+          } else if (r.status === 'OBJECTIVES_VALIDATION') {
+            await this.notifications.notify(tx, {
+              eventType: 'performance.objectives_validation',
+              recipients: [r.evaluatorUserId],
+              values: { ...values, employeeName: names.get(r.employmentId) ?? '—' },
+              link: `/app/performance/reviews/${r.id}`,
+              entity: { type: 'review', id: r.id },
+              dedupKey: `performance.objectives_validation:${r.id}`,
+            });
+          } else if (r.status === 'SELF_ASSESSMENT') {
             await this.notifications.notify(tx, {
               eventType: 'performance.self_assessment',
               recipients: [person.employeeUser],

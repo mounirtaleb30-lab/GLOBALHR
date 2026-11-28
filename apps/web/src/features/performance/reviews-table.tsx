@@ -9,6 +9,9 @@ import { useFormatDate, useLabel } from '@/features/shared/ui';
 import { useRouter } from '@/i18n/navigation';
 
 export const REVIEW_TONE: Record<string, 'neutral' | 'success' | 'warning' | 'destructive'> = {
+  OBJECTIVES_SETTING: 'warning',
+  OBJECTIVES_VALIDATION: 'warning',
+  OBJECTIVES_VALIDATED: 'neutral',
   SELF_ASSESSMENT: 'warning',
   MANAGER_REVIEW: 'warning',
   HR_REVIEW: 'warning',

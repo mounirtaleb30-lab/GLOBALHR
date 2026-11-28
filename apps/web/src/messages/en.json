@@ -691,7 +691,10 @@
       "EVALUATOR_IS_EMPLOYEE": "Nobody conducts their own evaluation.",
       "ALREADY_SIGNED": "You have already signed.",
       "REVIEW_FROZEN": "The evaluation is over.",
-      "INVALID_DATES": "The dates are inconsistent."
+      "INVALID_DATES": "The dates are inconsistent.",
+      "OBJECTIVES_REQUIRED": "Enter at least one objective.",
+      "INTERVIEW_REQUIRED": "First record the meeting report (date, format, summary).",
+      "OPENING_DATE_REQUIRED": "Choose the date the self-assessment opens."
     },
     "PAYROLL_EXPORT_INVALID": "The export template is invalid.",
     "PAYROLL_EXPORT_INVALID_AT": "Invalid export template ({path}): {message}",
@@ -3649,7 +3652,12 @@
       "security_password_reset": "Password reset",
       "security_password_changed": "Password changed",
       "security_temporary_password": "Temporary password set by an administrator",
-      "security_mfa_enabled": "Two-factor authentication enabled"
+      "security_mfa_enabled": "Two-factor authentication enabled",
+      "performance_objectives_setting": "Objectives to enter",
+      "performance_objectives_validation": "Objectives to approve",
+      "performance_objectives_validated": "Objectives approved",
+      "performance_objectives_returned": "Objectives sent back",
+      "performance_interview_scheduled": "Evaluation meeting scheduled"
     },
     "variables": {
       "recipientName": "Recipient",
@@ -5150,7 +5158,10 @@
         "SELF_ASSESSMENT": "Self-assessment",
         "MANAGER_REVIEW": "Manager review",
         "HR_REVIEW": "HR review",
-        "SIGNATURE": "Signature"
+        "SIGNATURE": "Signature",
+        "OBJECTIVES_SETTING": "Objectives to enter",
+        "OBJECTIVES_VALIDATION": "Objectives to approve",
+        "OBJECTIVES_VALIDATED": "Objectives approved"
       },
       "FLIGHT_RISK": {
         "LOW": "Low",
@@ -5666,7 +5677,10 @@
         "HR_REVIEW": "HR review",
         "SIGNATURE": "Signature",
         "COMPLETED": "Completed",
-        "CANCELLED": "Cancelled"
+        "CANCELLED": "Cancelled",
+        "OBJECTIVES_SETTING": "Objectives to enter",
+        "OBJECTIVES_VALIDATION": "Objectives to approve",
+        "OBJECTIVES_VALIDATED": "Objectives approved"
       },
       "FLIGHT_RISK": {
         "LOW": "Low",
@@ -6139,7 +6153,10 @@
       "HR_REVIEW": "HR review",
       "SIGNATURE": "Signatures",
       "COMPLETED": "Completed",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "OBJECTIVES_SETTING": "Objectives to enter",
+      "OBJECTIVES_VALIDATION": "Objectives to approve",
+      "OBJECTIVES_VALIDATED": "Objectives approved"
     },
     "ratings": {
       "1": "Insufficient",
@@ -6170,7 +6187,8 @@
       "step": {
         "selfAssessment": "Employee self-assessment",
         "hrReview": "HR review",
-        "signature": "Signature by the employee and the manager"
+        "signature": "Signature by the employee and the manager",
+        "objectivesByEmployee": "Objectives set by the employee, approved by the manager"
       },
       "populations": "Templates by population",
       "populationsHint": "The first matching rule sets the template; otherwise the default template applies.",
@@ -6187,7 +6205,12 @@
       "preview": "Before launching",
       "eligible": "{count, plural, one {# employee concerned} other {# employees concerned}}",
       "withoutEvaluator": "{count, plural, one {# employee without a manager: evaluator to assign after the launch} other {# employees without a manager: evaluators to assign after the launch}}",
-      "reviews": "Evaluations of the campaign"
+      "reviews": "Evaluations of the campaign",
+      "process": "Process",
+      "objectivesByEmployeeHint": "1. the employee enters weighted objectives; 2. the manager approves them (100%) or sends them back; 3. on the chosen date, self-assessment: achievements and rate per objective; 4. manager evaluation and evaluation meeting.",
+      "selfAssessmentOpensOn": "Self-assessment opens on",
+      "selfAssessmentOpensOnHint": "Objectives are set until then; on that date, everyone is notified.",
+      "opensOn": "Self-assessment from {date}"
     },
     "templates": {
       "new": "New template",
@@ -6304,7 +6327,23 @@
       "actionType": "Action type",
       "actionTitle": "Title",
       "evaluator": "Evaluator",
-      "assign": "Assign"
+      "assign": "Assign",
+      "objectivesIntro": "Step 1: enter this year's objectives and their weights (100% at most), then submit them to your manager.",
+      "returnedComment": "Your manager sent your objectives back: \"{comment}\"",
+      "validateIntro": "Step 2: read the proposed objectives, adjust them if needed (the total must be 100%), then approve them or send them back to the employee with a comment.",
+      "opensOn": "Objectives approved. The self-assessment will open on {date}: everyone will be notified.",
+      "objectivesValidated": "Objectives approved.",
+      "selfIntroProcess": "Step 3: for each approved objective, describe your achievements and give your achievement rate (in %), then send your self-assessment to your manager.",
+      "managerIntroProcess": "Step 4: schedule the evaluation meeting, hold it, then complete your evaluation (rate per objective, rating) and the meeting report before sending.",
+      "interviewMissing": "First save the meeting report (date, format, summary).",
+      "submitObjectives": "Submit my objectives",
+      "returnObjectives": "Send back to the employee",
+      "validateObjectives": "Approve the objectives",
+      "returnComment": "What needs to change",
+      "realizations": "Your achievements",
+      "selfRateLabel": "Achievement rate (%)",
+      "selfRealizations": "Employee's achievements",
+      "selfRate": "Rate given by the employee: {value}%"
     },
     "actionType": {
       "TRAINING": "Training",
@@ -6325,6 +6364,31 @@
       "CREATED": "Training request created",
       "NO_WORKFLOW": "No request created: no active training workflow",
       "MODULE_DISABLED": "No request created: Training module not enabled"
+    },
+    "interview": {
+      "title": "Evaluation meeting",
+      "plannedOn": "Scheduled on {date} ({mode})",
+      "notPlanned": "Not scheduled yet.",
+      "scheduledAt": "Date and time",
+      "mode": "Format",
+      "location": "Place or link",
+      "schedule": "Schedule the meeting",
+      "reschedule": "Reschedule",
+      "report": "Meeting report",
+      "heldOn": "Meeting date",
+      "duration": "Duration (minutes)",
+      "minutes": "{count} min",
+      "summary": "Summary of the discussion",
+      "strengths": "Strengths",
+      "improvements": "Areas for improvement",
+      "wishes": "Wishes expressed by the employee",
+      "wishesHint": "Training, mobility, working conditions…",
+      "saveReport": "Save the report",
+      "modes": {
+        "ON_SITE": "On site",
+        "VIDEO": "Video call",
+        "PHONE": "Phone"
+      }
     }
   }
 }

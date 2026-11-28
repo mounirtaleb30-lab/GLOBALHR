@@ -691,7 +691,10 @@
       "EVALUATOR_IS_EMPLOYEE": "Personne ne conduit sa propre évaluation.",
       "ALREADY_SIGNED": "Vous avez déjà signé.",
       "REVIEW_FROZEN": "L'évaluation est terminée.",
-      "INVALID_DATES": "Les dates ne sont pas cohérentes."
+      "INVALID_DATES": "Les dates ne sont pas cohérentes.",
+      "OBJECTIVES_REQUIRED": "Saisissez au moins un objectif.",
+      "INTERVIEW_REQUIRED": "Enregistrez d'abord le compte rendu de l'entretien (date, modalité, synthèse).",
+      "OPENING_DATE_REQUIRED": "Choisissez la date d'ouverture de l'auto-évaluation."
     },
     "PAYROLL_EXPORT_INVALID": "Le modèle d'export est invalide.",
     "PAYROLL_EXPORT_INVALID_AT": "Modèle d'export invalide ({path}) : {message}",
@@ -3649,7 +3652,12 @@
       "security_password_reset": "Réinitialisation du mot de passe",
       "security_password_changed": "Mot de passe modifié",
       "security_temporary_password": "Mot de passe provisoire fixé par un administrateur",
-      "security_mfa_enabled": "Double authentification activée"
+      "security_mfa_enabled": "Double authentification activée",
+      "performance_objectives_setting": "Objectifs à saisir",
+      "performance_objectives_validation": "Objectifs à valider",
+      "performance_objectives_validated": "Objectifs validés",
+      "performance_objectives_returned": "Objectifs renvoyés",
+      "performance_interview_scheduled": "Entretien d'évaluation planifié"
     },
     "variables": {
       "recipientName": "Destinataire",
@@ -5150,7 +5158,10 @@
         "SELF_ASSESSMENT": "Auto-évaluation",
         "MANAGER_REVIEW": "Évaluation du manager",
         "HR_REVIEW": "Revue RH",
-        "SIGNATURE": "Signature"
+        "SIGNATURE": "Signature",
+        "OBJECTIVES_SETTING": "Objectifs à saisir",
+        "OBJECTIVES_VALIDATION": "Objectifs à valider",
+        "OBJECTIVES_VALIDATED": "Objectifs validés"
       },
       "FLIGHT_RISK": {
         "LOW": "Faible",
@@ -5666,7 +5677,10 @@
         "HR_REVIEW": "Revue RH",
         "SIGNATURE": "Signature",
         "COMPLETED": "Terminé",
-        "CANCELLED": "Annulé"
+        "CANCELLED": "Annulé",
+        "OBJECTIVES_SETTING": "Objectifs à saisir",
+        "OBJECTIVES_VALIDATION": "Objectifs à valider",
+        "OBJECTIVES_VALIDATED": "Objectifs validés"
       },
       "FLIGHT_RISK": {
         "LOW": "Faible",
@@ -6139,7 +6153,10 @@
       "HR_REVIEW": "Revue RH",
       "SIGNATURE": "Signatures",
       "COMPLETED": "Terminé",
-      "CANCELLED": "Annulé"
+      "CANCELLED": "Annulé",
+      "OBJECTIVES_SETTING": "Objectifs à saisir",
+      "OBJECTIVES_VALIDATION": "Objectifs à valider",
+      "OBJECTIVES_VALIDATED": "Objectifs validés"
     },
     "ratings": {
       "1": "Insuffisant",
@@ -6170,7 +6187,8 @@
       "step": {
         "selfAssessment": "Auto-évaluation du collaborateur",
         "hrReview": "Revue RH",
-        "signature": "Signature du collaborateur et du manager"
+        "signature": "Signature du collaborateur et du manager",
+        "objectivesByEmployee": "Objectifs fixés par le collaborateur, validés par le manager"
       },
       "populations": "Grilles par population",
       "populationsHint": "La première règle qui correspond fixe la grille ; sinon la grille par défaut s'applique.",
@@ -6187,7 +6205,12 @@
       "preview": "Avant le lancement",
       "eligible": "{count, plural, one {# collaborateur concerné} other {# collaborateurs concernés}}",
       "withoutEvaluator": "{count, plural, one {# collaborateur sans manager : évaluateur à désigner après le lancement} other {# collaborateurs sans manager : évaluateurs à désigner après le lancement}}",
-      "reviews": "Évaluations de la campagne"
+      "reviews": "Évaluations de la campagne",
+      "process": "Processus",
+      "objectivesByEmployeeHint": "1. le collaborateur saisit ses objectifs pondérés ; 2. le manager les valide (100 %) ou les renvoie ; 3. à la date choisie, auto-évaluation : réalisations et taux par objectif ; 4. évaluation du manager et entretien d'évaluation.",
+      "selfAssessmentOpensOn": "Ouverture de l'auto-évaluation",
+      "selfAssessmentOpensOnHint": "Les objectifs sont fixés d'ici là ; à cette date, chacun est prévenu.",
+      "opensOn": "Auto-évaluation à partir du {date}"
     },
     "templates": {
       "new": "Nouvelle grille",
@@ -6304,7 +6327,23 @@
       "actionType": "Type d'action",
       "actionTitle": "Intitulé",
       "evaluator": "Évaluateur",
-      "assign": "Désigner"
+      "assign": "Désigner",
+      "objectivesIntro": "Étape 1 : saisissez vos objectifs de l'année et leur pondération (100 % au plus), puis soumettez-les à votre manager.",
+      "returnedComment": "Votre manager vous a renvoyé vos objectifs : « {comment} »",
+      "validateIntro": "Étape 2 : relisez les objectifs proposés, ajustez-les si besoin (le total doit faire 100 %), puis validez-les ou renvoyez-les au collaborateur avec un commentaire.",
+      "opensOn": "Objectifs validés. L'auto-évaluation s'ouvrira le {date} : chacun sera prévenu.",
+      "objectivesValidated": "Objectifs validés.",
+      "selfIntroProcess": "Étape 3 : pour chaque objectif validé, décrivez vos réalisations et indiquez votre taux de réalisation (en %), puis envoyez votre auto-évaluation à votre manager.",
+      "managerIntroProcess": "Étape 4 : planifiez l'entretien d'évaluation, menez-le, puis complétez votre évaluation (taux par objectif, appréciation) et le compte rendu de l'entretien avant d'envoyer.",
+      "interviewMissing": "Enregistrez d'abord le compte rendu de l'entretien (date, modalité, synthèse).",
+      "submitObjectives": "Soumettre mes objectifs",
+      "returnObjectives": "Renvoyer au collaborateur",
+      "validateObjectives": "Valider les objectifs",
+      "returnComment": "Ce qui est à revoir",
+      "realizations": "Vos réalisations",
+      "selfRateLabel": "Taux de réalisation (%)",
+      "selfRealizations": "Réalisations du collaborateur",
+      "selfRate": "Taux indiqué par le collaborateur : {value} %"
     },
     "actionType": {
       "TRAINING": "Formation",
@@ -6325,6 +6364,31 @@
       "CREATED": "Demande de formation créée",
       "NO_WORKFLOW": "Pas de demande créée : aucun circuit de formation actif",
       "MODULE_DISABLED": "Pas de demande créée : module Formation non activé"
+    },
+    "interview": {
+      "title": "Entretien d'évaluation",
+      "plannedOn": "Prévu le {date} ({mode})",
+      "notPlanned": "Pas encore planifié.",
+      "scheduledAt": "Date et heure",
+      "mode": "Modalité",
+      "location": "Lieu ou lien",
+      "schedule": "Planifier l'entretien",
+      "reschedule": "Replanifier",
+      "report": "Compte rendu de l'entretien",
+      "heldOn": "Date de l’entretien",
+      "duration": "Durée (minutes)",
+      "minutes": "{count} min",
+      "summary": "Synthèse des échanges",
+      "strengths": "Points forts",
+      "improvements": "Axes de progrès",
+      "wishes": "Souhaits exprimés par le collaborateur",
+      "wishesHint": "Formation, mobilité, conditions de travail…",
+      "saveReport": "Enregistrer le compte rendu",
+      "modes": {
+        "ON_SITE": "Sur site",
+        "VIDEO": "Visioconférence",
+        "PHONE": "Téléphone"
+      }
     }
   }
 }

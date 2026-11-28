@@ -274,6 +274,76 @@ export const NOTIFICATION_DEFAULTS: Record<string, Texts> = {
       body: 'مرحبًا {{recipientName}}،\n\nتقييم {{evaluationKind}} للتكوين «{{courseTitle}}» الذي تابعه {{employeeName}} (انتهى في {{endDate}}) في انتظار إجاباتك. لن يستغرق سوى بضع دقائق.',
     },
   },
+  'performance.objectives_setting': {
+    fr: {
+      title: 'Saisissez vos objectifs : {{campaignName}}',
+      body: 'Bonjour {{recipientName}},\n\nLa campagne « {{campaignName}} » ({{year}}) est lancée. Saisissez vos objectifs de l’année et leur pondération, puis soumettez-les à votre manager.',
+    },
+    en: {
+      title: 'Enter your objectives: {{campaignName}}',
+      body: 'Hello {{recipientName}},\n\nThe "{{campaignName}}" campaign ({{year}}) has started. Enter this year’s objectives and their weights, then submit them to your manager.',
+    },
+    ar: {
+      title: 'أدخل أهدافك: {{campaignName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nانطلقت حملة «{{campaignName}}» ({{year}}). أدخل أهداف السنة وأوزانها، ثم قدّمها إلى مديرك.',
+    },
+  },
+  'performance.objectives_validation': {
+    fr: {
+      title: 'Objectifs à valider : {{employeeName}}',
+      body: 'Bonjour {{recipientName}},\n\n{{employeeName}} a soumis ses objectifs (campagne « {{campaignName}} », {{year}}). Ajustez-les si besoin, puis validez-les ou renvoyez-les avec un commentaire.',
+    },
+    en: {
+      title: 'Objectives to approve: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\n{{employeeName}} has submitted their objectives ("{{campaignName}}" campaign, {{year}}). Adjust them if needed, then approve them or send them back with a comment.',
+    },
+    ar: {
+      title: 'أهداف للمصادقة: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nقدّم {{employeeName}} أهدافه (حملة «{{campaignName}}»، {{year}}). عدّلها عند الحاجة، ثم صادق عليها أو أعدها مع تعليق.',
+    },
+  },
+  'performance.objectives_validated': {
+    fr: {
+      title: 'Vos objectifs sont validés : {{campaignName}}',
+      body: 'Bonjour {{recipientName}},\n\nVotre manager a validé vos objectifs (campagne « {{campaignName}} », {{year}}). Votre auto-évaluation s’ouvrira le {{startDate}}.',
+    },
+    en: {
+      title: 'Your objectives are approved: {{campaignName}}',
+      body: 'Hello {{recipientName}},\n\nYour manager has approved your objectives ("{{campaignName}}" campaign, {{year}}). Your self-assessment will open on {{startDate}}.',
+    },
+    ar: {
+      title: 'تمت المصادقة على أهدافك: {{campaignName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nصادق مديرك على أهدافك (حملة «{{campaignName}}»، {{year}}). سيُفتح تقييمك الذاتي في {{startDate}}.',
+    },
+  },
+  'performance.objectives_returned': {
+    fr: {
+      title: 'Objectifs à revoir : {{campaignName}}',
+      body: 'Bonjour {{recipientName}},\n\nVotre manager vous renvoie vos objectifs (campagne « {{campaignName}} », {{year}}).{{#comment}}\n\nSon commentaire : {{comment}}{{/comment}}\n\nModifiez-les, puis soumettez-les à nouveau.',
+    },
+    en: {
+      title: 'Objectives to review: {{campaignName}}',
+      body: 'Hello {{recipientName}},\n\nYour manager has sent your objectives back ("{{campaignName}}" campaign, {{year}}).{{#comment}}\n\nTheir comment: {{comment}}{{/comment}}\n\nUpdate them, then submit them again.',
+    },
+    ar: {
+      title: 'أهداف للمراجعة: {{campaignName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nأعاد إليك مديرك أهدافك (حملة «{{campaignName}}»، {{year}}).{{#comment}}\n\nتعليقه: {{comment}}{{/comment}}\n\nعدّلها ثم قدّمها من جديد.',
+    },
+  },
+  'performance.interview_scheduled': {
+    fr: {
+      title: 'Entretien d’évaluation : {{scheduledAt}}',
+      body: 'Bonjour {{recipientName}},\n\nVotre entretien d’évaluation (campagne « {{campaignName}} ») est planifié le {{scheduledAt}}{{#location}} — {{location}}{{/location}}.',
+    },
+    en: {
+      title: 'Evaluation meeting: {{scheduledAt}}',
+      body: 'Hello {{recipientName}},\n\nYour evaluation meeting ("{{campaignName}}" campaign) is scheduled on {{scheduledAt}}{{#location}} — {{location}}{{/location}}.',
+    },
+    ar: {
+      title: 'مقابلة التقييم: {{scheduledAt}}',
+      body: 'مرحبًا {{recipientName}}،\n\nتمت برمجة مقابلة تقييمك (حملة «{{campaignName}}») في {{scheduledAt}}{{#location}} — {{location}}{{/location}}.',
+    },
+  },
   'performance.self_assessment': {
     fr: {
       title: 'Votre auto-évaluation est ouverte : {{campaignName}}',

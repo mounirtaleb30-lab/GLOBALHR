@@ -12,7 +12,11 @@ import { type Question, answerIssues, evaluationQuestionSchema } from '../traini
  *   DÉVELOPPEMENT (plan de développement individuel), APPRÉCIATION GLOBALE.
  * - Campagnes (annuelle, mi-année…) : sociétés, population → grille, étapes choisies
  *   (auto-évaluation, revue RH, signature) ; lancement : un entretien par collaborateur.
- * - Entretien : auto-évaluation → manager → revue RH → signatures → terminé (figé).
+ * - Évaluation : auto-évaluation → manager → revue RH → signatures → terminé (figé).
+ * - Processus « objectifs fixés par le collaborateur » (ADR-086, option de campagne) :
+ *   saisie des objectifs (collaborateur) → validation (manager, ou renvoi) → attente de la
+ *   date d'ouverture → auto-évaluation (réalisations et taux par objectif) → évaluation du
+ *   manager avec l'entretien d'évaluation (planifié, puis compte rendu).
  */
 export const REVIEW_SECTION_TYPES = [
   'OBJECTIVES',
@@ -25,6 +29,9 @@ export const REVIEW_SECTION_TYPES = [
 export const REVIEW_KINDS = ['ANNUAL', 'MID_YEAR', 'PROBATION', 'OTHER'] as const;
 export const CAMPAIGN_STATUSES = ['DRAFT', 'LAUNCHED', 'CLOSED'] as const;
 export const REVIEW_STATUSES = [
+  'OBJECTIVES_SETTING',
+  'OBJECTIVES_VALIDATION',
+  'OBJECTIVES_VALIDATED',
   'SELF_ASSESSMENT',
   'MANAGER_REVIEW',
   'HR_REVIEW',
@@ -42,6 +49,9 @@ export const DEVELOPMENT_ACTION_TYPES = [
   'OTHER',
 ] as const;
 export const DEVELOPMENT_ACTION_STATUSES = ['PLANNED', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
+/** Modalité de l'entretien d'évaluation */
+export const REVIEW_INTERVIEW_MODES = ['ON_SITE', 'VIDEO', 'PHONE'] as const;
+export type ReviewInterviewMode = (typeof REVIEW_INTERVIEW_MODES)[number];
 /** Appréciation globale : 1 insuffisant … 5 exceptionnel */
 export const OVERALL_RATINGS = [1, 2, 3, 4, 5] as const;
 
@@ -61,6 +71,9 @@ export const PERFORMANCE_RULES = [
   'ANSWERS_INCOMPLETE',
   'OBJECTIVE_WEIGHTS',
   'OBJECTIVE_WEIGHTS_EXCEEDED',
+  'OBJECTIVES_REQUIRED',
+  'INTERVIEW_REQUIRED',
+  'OPENING_DATE_REQUIRED',
   'EVALUATOR_REQUIRED',
   'EVALUATOR_IS_EMPLOYEE',
   'ALREADY_SIGNED',
@@ -220,6 +233,10 @@ const campaignFields = {
   selfAssessment: z.boolean().default(true),
   hrReview: z.boolean().default(false),
   signature: z.boolean().default(true),
+  /** Objectifs saisis par le collaborateur puis validés par le manager (ADR-086) */
+  objectivesByEmployee: z.boolean().default(false),
+  /** Ouverture de l'auto-évaluation après validation des objectifs (requise avec l'option) */
+  selfAssessmentOpensOn: day.nullish().transform((v) => v ?? null),
   defaultTemplateId: z.uuid(),
   /** Règles évaluées dans l'ordre ; la première qui correspond fixe la grille */
   populations: z.array(campaignPopulationSchema).max(50).default([]),
@@ -241,6 +258,8 @@ export const campaignSchema = z.object({
   selfAssessment: z.boolean(),
   hrReview: z.boolean(),
   signature: z.boolean(),
+  objectivesByEmployee: z.boolean(),
+  selfAssessmentOpensOn: day.nullable(),
   defaultTemplateId: z.uuid(),
   populations: z.array(campaignPopulationSchema),
   status: z.enum(CAMPAIGN_STATUSES),
@@ -305,6 +324,8 @@ export function missingAnswers(
   party: 'SELF' | 'MANAGER',
   answers: ReviewAnswers,
   objectiveIds: readonly string[],
+  /** Processus ADR-086 : réalisations et taux du collaborateur pour chaque objectif */
+  selfObjectives = false,
 ): string[] {
   const missing: string[] = [];
   for (const s of sections) {
@@ -321,6 +342,14 @@ export function missingAnswers(
       for (const id of objectiveIds) {
         const v = a.objectives?.[id]?.achievement;
         if (v === undefined || v === null) missing.push(`${s.key}.${id}`);
+      }
+    }
+    if (party === 'SELF' && selfObjectives && s.type === 'OBJECTIVES') {
+      for (const id of objectiveIds) {
+        const v = a.objectives?.[id];
+        if (v?.achievement === undefined || v.achievement === null || !v.comment?.trim()) {
+          missing.push(`${s.key}.${id}`);
+        }
       }
     }
     if (party === 'MANAGER' && s.type === 'OVERALL' && !a.rating) missing.push(`${s.key}.rating`);
@@ -392,6 +421,62 @@ export const developmentActionSchema = z.object({
 });
 export type DevelopmentAction = z.infer<typeof developmentActionSchema>;
 
+/** Renvoi des objectifs au collaborateur (étape 2), commentaire obligatoire */
+export const returnObjectivesSchema = z.strictObject({
+  comment: z.string().trim().min(1).max(2000),
+});
+
+/** Entretien d'évaluation : planification (le collaborateur est prévenu) */
+export const planReviewInterviewSchema = z.strictObject({
+  scheduledAt: z.iso.datetime({ offset: true }),
+  mode: z.enum(REVIEW_INTERVIEW_MODES),
+  /** Lieu ou lien de visioconférence */
+  location: optionalText(300),
+});
+/** Compte rendu de l'entretien (brouillon ; date, modalité et synthèse exigées à l'envoi) */
+export const reviewInterviewReportSchema = z.strictObject({
+  heldOn: day.nullish().transform((v) => v ?? null),
+  mode: z
+    .enum(REVIEW_INTERVIEW_MODES)
+    .nullish()
+    .transform((v) => v ?? null),
+  durationMinutes: z
+    .number()
+    .int()
+    .min(5)
+    .max(600)
+    .nullish()
+    .transform((v) => v ?? null),
+  summary: optionalText(8000),
+  strengths: optionalText(4000),
+  improvements: optionalText(4000),
+  /** Souhaits exprimés par le collaborateur (formation, mobilité, conditions de travail…) */
+  wishes: optionalText(4000),
+});
+export type ReviewInterviewReport = z.output<typeof reviewInterviewReportSchema>;
+export const reviewInterviewSchema = z.object({
+  scheduledAt: z.iso.datetime().nullable(),
+  mode: z.enum(REVIEW_INTERVIEW_MODES).nullable(),
+  location: z.string().nullable(),
+  report: z
+    .object({
+      heldOn: day.nullable(),
+      mode: z.enum(REVIEW_INTERVIEW_MODES).nullable(),
+      durationMinutes: z.number().int().nullable(),
+      summary: z.string().nullable(),
+      strengths: z.string().nullable(),
+      improvements: z.string().nullable(),
+      wishes: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type ReviewInterview = z.infer<typeof reviewInterviewSchema>;
+
+/** Compte rendu complet : date, modalité et synthèse (partagé navigateur / serveur) */
+export function reviewInterviewReportComplete(report: ReviewInterview['report']): boolean {
+  return !!report?.heldOn && !!report.mode && !!report.summary?.trim();
+}
+
 export const hrDecisionSchema = z.strictObject({
   decision: z.enum(['APPROVE', 'RETURN']),
   comment: optionalText(4000),
@@ -418,7 +503,18 @@ export type ReviewSummary = z.infer<typeof reviewSummarySchema>;
 export const reviewDetailSchema = reviewSummarySchema.extend({
   templateLabels: z.record(z.string(), z.string()),
   sections: z.array(z.any()),
-  steps: z.object({ selfAssessment: z.boolean(), hrReview: z.boolean(), signature: z.boolean() }),
+  steps: z.object({
+    selfAssessment: z.boolean(),
+    hrReview: z.boolean(),
+    signature: z.boolean(),
+    objectivesByEmployee: z.boolean(),
+  }),
+  /** Ouverture de l'auto-évaluation une fois les objectifs validés */
+  selfAssessmentOpensOn: day.nullable(),
+  /** Commentaire du manager quand il renvoie les objectifs */
+  objectivesReturnComment: z.string().nullable(),
+  objectivesValidatedAt: z.iso.datetime().nullable(),
+  interview: reviewInterviewSchema,
   /** Ce que l'utilisateur voit (selon son rôle et l'étape) */
   selfAnswers: z.any().nullable(),
   managerAnswers: z.any().nullable(),
@@ -442,6 +538,14 @@ export const reviewDetailSchema = reviewSummarySchema.extend({
     hrReview: z.boolean(),
     sign: z.boolean(),
     assignEvaluator: z.boolean(),
+    /** Étape 1 : le collaborateur soumet ses objectifs */
+    submitObjectives: z.boolean(),
+    /** Étape 2 : le manager valide ou renvoie */
+    validateObjectives: z.boolean(),
+    /** Planifier l'entretien (évaluateur) */
+    planInterview: z.boolean(),
+    /** Compte rendu de l'entretien (évaluateur, pendant son évaluation) */
+    reportInterview: z.boolean(),
     /** Objectifs de l'année : aussi le collaborateur, pendant son auto-évaluation */
     editObjectives: z.boolean(),
     /** Objectifs de l'année suivante : manager et RH */

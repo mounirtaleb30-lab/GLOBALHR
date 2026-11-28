@@ -36,9 +36,15 @@ Chaque document porte un **code de vérification** que le destinataire contrôle
 ## 6. Évaluation
 
 **« Mes évaluations »** :
-1. Quand votre auto-évaluation s'ouvre (vous êtes prévenu), saisissez vos **objectifs de l'année** : **« Ajouter un objectif »** autant de fois que nécessaire, avec un intitulé, un indicateur, une cible et une **pondération** en %. Le total ne peut pas dépasser 100 % : l'écran indique ce qui reste à répartir. Vous pouvez modifier ou supprimer vos objectifs tant que vous n'avez pas envoyé.
-2. Remplissez l'**auto-évaluation** (commentaire par objectif, questions), puis envoyez-la : vos objectifs passent alors à votre manager, qui peut les ajuster.
-3. À l'étape des signatures, vous découvrez l'évaluation du manager, l'appréciation, les taux d'atteinte et le plan de développement ; **signez**, avec un commentaire si vous le souhaitez.
+1. **Étape 1 — vos objectifs** (vous êtes prévenu au lancement de la campagne) : **« Ajouter un objectif »** autant de fois que nécessaire, avec un intitulé, un indicateur, une cible et une **pondération** en %. Le total ne peut pas dépasser 100 % : l'écran indique ce qui reste à répartir. Puis **« Soumettre mes objectifs »**.
+2. **Étape 2 — validation** : votre manager les valide, ou vous les renvoie avec un commentaire (affiché en haut de la page) : modifiez-les et soumettez-les à nouveau.
+3. Une fois validés, vous êtes prévenu de la **date d'ouverture** de votre auto-évaluation, et de la date de votre **entretien d'évaluation** quand votre manager le planifie.
+4. **Étape 3 — auto-évaluation** (elle s'ouvre seule à la date prévue) : pour chaque objectif, décrivez **vos réalisations** et indiquez votre **taux de réalisation** (%), répondez aux questions, puis envoyez.
+5. **Étape 4** : votre manager mène l'entretien et rédige son évaluation et le compte rendu.
+
+Si la campagne n'utilise pas ce processus, vous saisissez vos objectifs pendant votre auto-évaluation, avec un commentaire par objectif.
+
+6. À l'étape des signatures, vous découvrez l'évaluation du manager, l'appréciation, les taux d'atteinte, le **compte rendu de l'entretien** et le plan de développement ; **signez**, avec un commentaire si vous le souhaitez.
 
 ## 7. Formation
 

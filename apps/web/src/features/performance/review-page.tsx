@@ -7,11 +7,13 @@ import {
   type Question,
   type ReviewAnswers,
   type ReviewDetail,
+  REVIEW_INTERVIEW_MODES,
   type ReviewSection,
   missingAnswers,
+  reviewInterviewReportComplete,
 } from '@ghr/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, Send, Trash2 } from 'lucide-react';
+import { CalendarClock, Check, Plus, Send, Trash2, Undo2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -29,7 +31,21 @@ import { useApiErrorMessage } from '@/lib/use-api-error';
 import { performanceApi, performanceKeys } from './api';
 import { REVIEW_TONE } from './reviews-table';
 
-const STEPS = ['SELF_ASSESSMENT', 'MANAGER_REVIEW', 'HR_REVIEW', 'SIGNATURE', 'COMPLETED'] as const;
+const STEPS = [
+  'OBJECTIVES_SETTING',
+  'OBJECTIVES_VALIDATION',
+  'OBJECTIVES_VALIDATED',
+  'SELF_ASSESSMENT',
+  'MANAGER_REVIEW',
+  'HR_REVIEW',
+  'SIGNATURE',
+  'COMPLETED',
+] as const;
+const OBJECTIVE_STEPS: readonly string[] = [
+  'OBJECTIVES_SETTING',
+  'OBJECTIVES_VALIDATION',
+  'OBJECTIVES_VALIDATED',
+];
 
 type Party = 'SELF' | 'MANAGER';
 
@@ -136,6 +152,7 @@ export function ReviewPage({ id }: { id: string }) {
   const party: Party | null = r?.can.selfAssess ? 'SELF' : r?.can.managerReview ? 'MANAGER' : null;
   const [answers, setAnswers] = useState<ReviewAnswers>({});
   const [comment, setComment] = useState('');
+  const [returning, setReturning] = useState(false);
   useEffect(() => {
     if (!r) return;
     setAnswers(
@@ -165,8 +182,14 @@ export function ReviewPage({ id }: { id: string }) {
         party,
         answers,
         r.objectives.map((o) => o.id),
+        party === 'SELF' && r.steps.objectivesByEmployee,
       )
     : [];
+  // Processus ADR-086 : compte rendu d'entretien enregistré avant l'envoi du manager
+  const interviewMissing =
+    party === 'MANAGER' &&
+    r.steps.objectivesByEmployee &&
+    !reviewInterviewReportComplete(r.interview.report);
   const saveDraft = () => run.mutate(() => performanceApi.saveAnswers(id, p, answers));
   const submit = () =>
     run.mutate(async () => {
@@ -175,6 +198,7 @@ export function ReviewPage({ id }: { id: string }) {
     });
   const steps = STEPS.filter(
     (s) =>
+      (!OBJECTIVE_STEPS.includes(s) || r.steps.objectivesByEmployee) &&
       (s !== 'SELF_ASSESSMENT' || r.steps.selfAssessment) &&
       (s !== 'HR_REVIEW' || r.steps.hrReview) &&
       (s !== 'SIGNATURE' || r.steps.signature),
@@ -219,7 +243,36 @@ export function ReviewPage({ id }: { id: string }) {
       </ol>
       {party && (
         <p className="rounded-lg border bg-muted/40 p-3 text-sm">
-          {t(party === 'SELF' ? 'review.selfIntro' : 'review.managerIntro')}
+          {t(
+            party === 'SELF'
+              ? r.steps.objectivesByEmployee
+                ? 'review.selfIntroProcess'
+                : 'review.selfIntro'
+              : r.steps.objectivesByEmployee
+                ? 'review.managerIntroProcess'
+                : 'review.managerIntro',
+          )}
+        </p>
+      )}
+      {r.can.submitObjectives && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm">{t('review.objectivesIntro')}</p>
+      )}
+      {r.status === 'OBJECTIVES_SETTING' && r.objectivesReturnComment && (
+        <p
+          className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm"
+          role="status"
+        >
+          {t('review.returnedComment', { comment: r.objectivesReturnComment })}
+        </p>
+      )}
+      {r.can.validateObjectives && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm">{t('review.validateIntro')}</p>
+      )}
+      {r.status === 'OBJECTIVES_VALIDATED' && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm" role="status">
+          {r.selfAssessmentOpensOn
+            ? t('review.opensOn', { date: format.date(r.selfAssessmentOpensOn) })
+            : t('review.objectivesValidated')}
         </p>
       )}
       {r.status === 'SIGNATURE' && r.role.employee && !r.role.evaluator && (
@@ -237,6 +290,11 @@ export function ReviewPage({ id }: { id: string }) {
           onChange={apply}
         />
       ))}
+
+      {(r.steps.objectivesByEmployee ||
+        r.interview.scheduledAt ||
+        r.interview.report ||
+        r.can.planInterview) && <InterviewCard review={r} onChange={apply} />}
 
       {r.hrComment && (
         <Card>
@@ -273,7 +331,10 @@ export function ReviewPage({ id }: { id: string }) {
             <Button variant="outline" disabled={run.isPending} onClick={saveDraft}>
               {t('review.saveDraft')}
             </Button>
-            <Button disabled={run.isPending || missing.length > 0} onClick={submit}>
+            <Button
+              disabled={run.isPending || missing.length > 0 || interviewMissing}
+              onClick={submit}
+            >
               <Send aria-hidden />
               {t(party === 'SELF' ? 'review.submitSelf' : 'review.submitManager')}
             </Button>
@@ -282,6 +343,39 @@ export function ReviewPage({ id }: { id: string }) {
                 {t('review.missing', { count: missing.length })}
               </span>
             )}
+            {interviewMissing && (
+              <span className="text-xs text-muted-foreground">{t('review.interviewMissing')}</span>
+            )}
+          </>
+        )}
+        {r.can.submitObjectives && (
+          <Button
+            disabled={run.isPending || r.objectives.length === 0}
+            onClick={() => run.mutate(() => performanceApi.submitObjectives(id))}
+          >
+            <Send aria-hidden />
+            {t('review.submitObjectives')}
+          </Button>
+        )}
+        {r.can.validateObjectives && (
+          <>
+            {r.employeeHasAccount && (
+              <Button variant="outline" disabled={run.isPending} onClick={() => setReturning(true)}>
+                <Undo2 aria-hidden />
+                {t('review.returnObjectives')}
+              </Button>
+            )}
+            <Button
+              disabled={
+                run.isPending ||
+                r.objectives.length === 0 ||
+                r.objectives.reduce((sum, o) => sum + o.weight, 0) !== 100
+              }
+              onClick={() => run.mutate(() => performanceApi.validateObjectives(id))}
+            >
+              <Check aria-hidden />
+              {t('review.validateObjectives')}
+            </Button>
           </>
         )}
         {r.can.hrReview && (
@@ -335,6 +429,8 @@ export function ReviewPage({ id }: { id: string }) {
         {!party &&
           !r.can.hrReview &&
           !r.can.sign &&
+          !r.can.submitObjectives &&
+          !r.can.validateObjectives &&
           r.status !== 'COMPLETED' &&
           r.status !== 'CANCELLED' && (
             <span className="text-sm text-muted-foreground">
@@ -343,7 +439,261 @@ export function ReviewPage({ id }: { id: string }) {
           )}
       </div>
       <span className="sr-only">{tt('loading')}</span>
+      {returning && (
+        <ReturnObjectivesDialog
+          onClose={() => setReturning(false)}
+          onSend={(text) =>
+            run.mutate(() => performanceApi.returnObjectives(id, text), {
+              onSuccess: () => setReturning(false),
+            })
+          }
+          pending={run.isPending}
+        />
+      )}
     </div>
+  );
+}
+
+/** Renvoi des objectifs au collaborateur : commentaire obligatoire */
+function ReturnObjectivesDialog({
+  onClose,
+  onSend,
+  pending,
+}: {
+  onClose: () => void;
+  onSend: (comment: string) => void;
+  pending: boolean;
+}) {
+  const t = useTranslations('performance');
+  const tc = useTranslations('common');
+  const [text, setText] = useState('');
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title={t('review.returnObjectives')} closeLabel={tc('close')}>
+        <Field id="return-comment" label={`${t('review.returnComment')} *`}>
+          <Textarea
+            id="return-comment"
+            rows={4}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Field>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {tc('cancel')}
+          </Button>
+          <Button disabled={!text.trim() || pending} onClick={() => onSend(text.trim())}>
+            {t('review.returnObjectives')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Valeur d'un champ date-heure locale (AAAA-MM-JJTHH:MM) à partir d'un instant ISO */
+const toLocalInput = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+/**
+ * Entretien d'évaluation (ADR-086) : planification par le manager (le collaborateur est
+ * prévenu), puis compte rendu pendant son évaluation ; le collaborateur le lit à la signature.
+ */
+function InterviewCard({
+  review: r,
+  onChange,
+}: {
+  review: ReviewDetail;
+  onChange: (d: ReviewDetail) => void;
+}) {
+  const t = useTranslations('performance');
+  const tc = useTranslations('common');
+  const format = useFormatDate();
+  const errorMessage = useApiErrorMessage();
+  const iv = r.interview;
+  const [plan, setPlan] = useState({
+    scheduledAt: toLocalInput(iv.scheduledAt),
+    mode: iv.mode ?? 'ON_SITE',
+    location: iv.location ?? '',
+  });
+  const report = iv.report;
+  const [d, setD] = useState({
+    heldOn: report?.heldOn ?? '',
+    mode: report?.mode ?? iv.mode ?? 'ON_SITE',
+    durationMinutes: report?.durationMinutes ? String(report.durationMinutes) : '',
+    summary: report?.summary ?? '',
+    strengths: report?.strengths ?? '',
+    improvements: report?.improvements ?? '',
+    wishes: report?.wishes ?? '',
+  });
+  const done = (data: ReviewDetail) => {
+    onChange(data);
+    toast.success(t('saved'));
+  };
+  const planMutation = useMutation({
+    mutationFn: () =>
+      performanceApi.planInterview(r.id, {
+        scheduledAt: new Date(plan.scheduledAt).toISOString(),
+        mode: plan.mode,
+        location: plan.location.trim() || null,
+      }),
+    onSuccess: done,
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const reportMutation = useMutation({
+    mutationFn: () =>
+      performanceApi.saveInterview(r.id, {
+        heldOn: d.heldOn || null,
+        mode: d.mode,
+        durationMinutes: d.durationMinutes ? Number(d.durationMinutes) : null,
+        summary: d.summary,
+        strengths: d.strengths,
+        improvements: d.improvements,
+        wishes: d.wishes,
+      }),
+    onSuccess: done,
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const modeSelect = (id: string, value: string, set: (v: string) => void) => (
+    <Select id={id} value={value} onChange={(e) => set(e.target.value)}>
+      {REVIEW_INTERVIEW_MODES.map((m) => (
+        <option key={m} value={m}>
+          {t(`interview.modes.${m}`)}
+        </option>
+      ))}
+    </Select>
+  );
+  const text = (key: 'summary' | 'strengths' | 'improvements' | 'wishes', rows: number) => (
+    <Field
+      id={`iv-${key}`}
+      label={`${t(`interview.${key}`)}${key === 'summary' ? ' *' : ''}`}
+      hint={key === 'wishes' ? t('interview.wishesHint') : undefined}
+    >
+      <Textarea
+        id={`iv-${key}`}
+        rows={rows}
+        maxLength={key === 'summary' ? 8000 : 4000}
+        value={d[key]}
+        onChange={(e) => setD({ ...d, [key]: e.target.value })}
+      />
+    </Field>
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <CalendarClock aria-hidden className="size-4" />
+          {t('interview.title')}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <p role="status">
+          {iv.scheduledAt
+            ? t('interview.plannedOn', {
+                date: format.dateTime(iv.scheduledAt),
+                mode: t(`interview.modes.${iv.mode ?? 'ON_SITE'}`),
+              }) + (iv.location ? ` — ${iv.location}` : '')
+            : t('interview.notPlanned')}
+        </p>
+        {r.can.planInterview && (
+          <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto]">
+            <Field id="iv-at" label={t('interview.scheduledAt')}>
+              <Input
+                id="iv-at"
+                type="datetime-local"
+                value={plan.scheduledAt}
+                onChange={(e) => setPlan({ ...plan, scheduledAt: e.target.value })}
+              />
+            </Field>
+            <Field id="iv-plan-mode" label={t('interview.mode')}>
+              {modeSelect('iv-plan-mode', plan.mode, (v) =>
+                setPlan({ ...plan, mode: v as typeof plan.mode }),
+              )}
+            </Field>
+            <Field id="iv-location" label={t('interview.location')}>
+              <Input
+                id="iv-location"
+                maxLength={300}
+                value={plan.location}
+                onChange={(e) => setPlan({ ...plan, location: e.target.value })}
+              />
+            </Field>
+            <Button
+              variant="outline"
+              disabled={!plan.scheduledAt || planMutation.isPending}
+              onClick={() => planMutation.mutate()}
+            >
+              {iv.scheduledAt ? t('interview.reschedule') : t('interview.schedule')}
+            </Button>
+          </div>
+        )}
+        {r.can.reportInterview ? (
+          <div className="space-y-3 border-t pt-4">
+            <p className="font-medium">{t('interview.report')}</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field id="iv-held" label={`${t('interview.heldOn')} *`}>
+                <Input
+                  id="iv-held"
+                  type="date"
+                  value={d.heldOn}
+                  onChange={(e) => setD({ ...d, heldOn: e.target.value })}
+                />
+              </Field>
+              <Field id="iv-mode" label={`${t('interview.mode')} *`}>
+                {modeSelect('iv-mode', d.mode, (v) => setD({ ...d, mode: v as typeof d.mode }))}
+              </Field>
+              <Field id="iv-duration" label={t('interview.duration')}>
+                <Input
+                  id="iv-duration"
+                  inputMode="numeric"
+                  value={d.durationMinutes}
+                  onChange={(e) =>
+                    setD({ ...d, durationMinutes: e.target.value.replace(/[^0-9]/g, '') })
+                  }
+                />
+              </Field>
+            </div>
+            {text('summary', 4)}
+            <div className="grid gap-3 md:grid-cols-2">
+              {text('strengths', 3)}
+              {text('improvements', 3)}
+            </div>
+            {text('wishes', 2)}
+            <Button
+              variant="outline"
+              disabled={reportMutation.isPending}
+              onClick={() => reportMutation.mutate()}
+            >
+              {t('interview.saveReport')}
+            </Button>
+          </div>
+        ) : report ? (
+          <dl className="grid gap-x-6 gap-y-2 border-t pt-4 sm:grid-cols-[auto_1fr]">
+            <dt className="text-muted-foreground">{t('interview.heldOn')}</dt>
+            <dd>
+              {format.date(report.heldOn)}
+              {report.mode && ` · ${t(`interview.modes.${report.mode}`)}`}
+              {report.durationMinutes &&
+                ` · ${t('interview.minutes', { count: report.durationMinutes })}`}
+            </dd>
+            {(['summary', 'strengths', 'improvements', 'wishes'] as const)
+              .filter((k) => report[k])
+              .map((k) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted-foreground">{t(`interview.${k}`)}</dt>
+                  <dd className="whitespace-pre-line">{report[k]}</dd>
+                </div>
+              ))}
+          </dl>
+        ) : null}
+        <span className="sr-only">{tc('loading')}</span>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -614,11 +964,21 @@ function ObjectivesEditor({
                         {t('review.achievementValue', { value: o.achievement })}
                       </p>
                     )}
-                    {self?.comment && (
-                      <p className="text-xs text-muted-foreground">
-                        {t('review.selfColumn')} : {self.comment}
+                    {party !== 'SELF' && self?.comment && (
+                      <p className="whitespace-pre-line text-xs text-muted-foreground">
+                        {r.steps.objectivesByEmployee
+                          ? t('review.selfRealizations')
+                          : t('review.selfColumn')}{' '}
+                        : {self.comment}
                       </p>
                     )}
+                    {party !== 'SELF' &&
+                      self?.achievement !== undefined &&
+                      self.achievement !== null && (
+                        <p className="text-xs text-muted-foreground">
+                          {t('review.selfRate', { value: self.achievement })}
+                        </p>
+                      )}
                   </div>
                   {canEdit && (
                     <div className="flex gap-1">
@@ -636,7 +996,54 @@ function ObjectivesEditor({
                     </div>
                   )}
                 </div>
-                {!next && party === 'SELF' && (
+                {!next && party === 'SELF' && r.steps.objectivesByEmployee && (
+                  <div className="grid gap-2 sm:grid-cols-[1fr_10rem]">
+                    <Field id={`obj-real-${o.id}`} label={`${t('review.realizations')} *`}>
+                      <Textarea
+                        id={`obj-real-${o.id}`}
+                        rows={3}
+                        maxLength={2000}
+                        value={answers.objectives?.[o.id]?.comment ?? ''}
+                        onChange={(e) =>
+                          setSection(sectionKey, {
+                            objectives: {
+                              ...(answers.objectives ?? {}),
+                              [o.id]: {
+                                ...(answers.objectives?.[o.id] ?? {}),
+                                comment: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field id={`obj-rate-${o.id}`} label={`${t('review.selfRateLabel')} *`}>
+                      <Input
+                        id={`obj-rate-${o.id}`}
+                        inputMode="decimal"
+                        value={answers.objectives?.[o.id]?.achievement ?? ''}
+                        onChange={(e) =>
+                          setSection(sectionKey, {
+                            objectives: {
+                              ...(answers.objectives ?? {}),
+                              [o.id]: {
+                                ...(answers.objectives?.[o.id] ?? {}),
+                                achievement:
+                                  e.target.value === ''
+                                    ? null
+                                    : Math.min(
+                                        200,
+                                        Math.max(0, Number(e.target.value.replace(',', '.'))),
+                                      ),
+                              },
+                            },
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                )}
+                {!next && party === 'SELF' && !r.steps.objectivesByEmployee && (
                   <Field id={`obj-self-${o.id}`} label={t('review.selfObjectiveComment')}>
                     <Input
                       id={`obj-self-${o.id}`}

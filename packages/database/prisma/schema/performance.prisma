@@ -22,6 +22,9 @@ enum ReviewCampaignStatus {
 }
 
 enum ReviewStatus {
+  OBJECTIVES_SETTING
+  OBJECTIVES_VALIDATION
+  OBJECTIVES_VALIDATED
   SELF_ASSESSMENT
   MANAGER_REVIEW
   HR_REVIEW
@@ -95,6 +98,10 @@ model ReviewCampaign {
   selfAssessment    Boolean              @default(true) @map("self_assessment")
   hrReview          Boolean              @default(false) @map("hr_review")
   signature         Boolean              @default(true)
+  /// Objectifs saisis par le collaborateur puis validés par le manager (ADR-086)
+  objectivesByEmployee  Boolean          @default(false) @map("objectives_by_employee")
+  /// Ouverture de l'auto-évaluation une fois les objectifs validés
+  selfAssessmentOpensOn DateTime?        @map("self_assessment_opens_on") @db.Date
   defaultTemplateId String               @map("default_template_id") @db.Uuid
   /// Règles population → grille (ordre significatif)
   populations       Json
@@ -135,6 +142,16 @@ model Review {
   employeeComment    String?      @map("employee_comment")
   overallRating      Int?         @map("overall_rating")
   objectivesScore    Decimal?     @map("objectives_score") @db.Decimal(5, 1)
+  /// Processus ADR-086 : objectifs soumis, validés (ou renvoyés avec un commentaire)
+  objectivesSubmittedAt   DateTime? @map("objectives_submitted_at") @db.Timestamptz(6)
+  objectivesValidatedAt   DateTime? @map("objectives_validated_at") @db.Timestamptz(6)
+  objectivesValidatedBy   String?   @map("objectives_validated_by") @db.Uuid
+  objectivesReturnComment String?   @map("objectives_return_comment")
+  /// Entretien d'évaluation : planification, puis compte rendu (JSON contrôlé par l'API)
+  interviewScheduledAt    DateTime? @map("interview_scheduled_at") @db.Timestamptz(6)
+  interviewMode           String?   @map("interview_mode")
+  interviewLocation       String?   @map("interview_location")
+  interviewReport         Json?     @map("interview_report")
   selfSubmittedAt    DateTime?    @map("self_submitted_at") @db.Timestamptz(6)
   managerSubmittedAt DateTime?    @map("manager_submitted_at") @db.Timestamptz(6)
   hrReviewedAt       DateTime?    @map("hr_reviewed_at") @db.Timestamptz(6)

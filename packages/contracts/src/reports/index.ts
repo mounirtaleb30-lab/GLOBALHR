@@ -192,6 +192,9 @@ export const REPORT_DATASET_DEFINITIONS = {
       CAMPAIGN: f('TEXT'),
       CAMPAIGN_YEAR: f('NUMBER'),
       REVIEW_STATUS: f('ENUM', 'C1', [
+        'OBJECTIVES_SETTING',
+        'OBJECTIVES_VALIDATION',
+        'OBJECTIVES_VALIDATED',
         'SELF_ASSESSMENT',
         'MANAGER_REVIEW',
         'HR_REVIEW',

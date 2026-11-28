@@ -7,7 +7,10 @@ import {
   developmentActionInputSchema,
   hrDecisionSchema,
   objectiveInputSchema,
+  planReviewInterviewSchema,
+  returnObjectivesSchema,
   reviewDetailSchema,
+  reviewInterviewReportSchema,
   reviewSummarySchema,
   reviewTemplateInputSchema,
   reviewTemplateSchema,
@@ -39,6 +42,7 @@ import { EmployeeModule } from '../employee/index.js';
 import { TrainingModule } from '../training/index.js';
 import { WorkflowModule } from '../workflow/index.js';
 import { PerformanceCampaignsService } from './performance-campaigns.service.js';
+import { PerformanceRunner } from './performance-runner.js';
 import { ReviewsService } from './reviews.service.js';
 
 const uuid = { schema: z.uuid() };
@@ -244,6 +248,61 @@ export class ReviewsController {
     return this.reviews.sign(id, body.comment);
   }
 
+  // ---- Processus ADR-086 : objectifs, entretien -------------------------------------
+  @Post(':id/objectives/submit')
+  @HttpCode(200)
+  @TenantAccess()
+  @ApiOperation({ summary: 'Étape 1 : le collaborateur soumet ses objectifs à son manager' })
+  @ApiOkResponse(review)
+  submitObjectives(@Param('id', uuid) id: string) {
+    return this.reviews.submitObjectives(id);
+  }
+
+  @Post(':id/objectives/validate')
+  @HttpCode(200)
+  @TenantAccess()
+  @ApiOperation({ summary: 'Étape 2 : objectifs validés (total 100 %)' })
+  @ApiOkResponse(review)
+  validateObjectives(@Param('id', uuid) id: string) {
+    return this.reviews.validateObjectives(id);
+  }
+
+  @Post(':id/objectives/return')
+  @HttpCode(200)
+  @TenantAccess()
+  @ApiOperation({ summary: 'Étape 2 : objectifs renvoyés au collaborateur, avec un commentaire' })
+  @ApiOkResponse(review)
+  returnObjectives(
+    @Param('id', uuid) id: string,
+    @Body({ schema: returnObjectivesSchema }) body: z.output<typeof returnObjectivesSchema>,
+  ) {
+    return this.reviews.returnObjectives(id, body);
+  }
+
+  @Post(':id/interview/plan')
+  @HttpCode(200)
+  @TenantAccess()
+  @ApiOperation({ summary: 'Planifie l’entretien d’évaluation (le collaborateur est prévenu)' })
+  @ApiOkResponse(review)
+  planInterview(
+    @Param('id', uuid) id: string,
+    @Body({ schema: planReviewInterviewSchema }) body: z.output<typeof planReviewInterviewSchema>,
+  ) {
+    return this.reviews.planInterview(id, body);
+  }
+
+  @Put(':id/interview')
+  @TenantAccess()
+  @ApiOperation({ summary: 'Compte rendu de l’entretien (brouillon de l’évaluateur)' })
+  @ApiOkResponse(review)
+  saveInterview(
+    @Param('id', uuid) id: string,
+    @Body({ schema: reviewInterviewReportSchema })
+    body: z.output<typeof reviewInterviewReportSchema>,
+  ) {
+    return this.reviews.saveInterviewReport(id, body);
+  }
+
   @Patch(':id/evaluator')
   @TenantAccess('performance.review:manage')
   @ApiOkResponse(review)
@@ -318,6 +377,8 @@ export class ReviewsController {
 @Module({
   imports: [WorkflowModule, EmployeeModule, TrainingModule],
   controllers: [PerformanceCampaignsController, ReviewsController],
-  providers: [PerformanceCampaignsService, ReviewsService],
+  providers: [PerformanceCampaignsService, ReviewsService, PerformanceRunner],
 })
 export class PerformanceModule {}
+
+export { PerformanceRunner } from './performance-runner.js';

@@ -28,6 +28,7 @@ export function testConfig(overrides: Record<string, string> = {}) {
     TIME_RUNNER_ENABLED: 'false',
     TIME_PULL_ALLOW_PRIVATE: 'true',
     RECRUITMENT_RUNNER_ENABLED: 'false',
+    PERFORMANCE_RUNNER_ENABLED: 'false',
     ANALYTICS_RUNNER_ENABLED: 'false',
     REPORTS_RUNNER_ENABLED: 'false',
     NOTIFICATIONS_REMINDERS_ENABLED: 'false',
