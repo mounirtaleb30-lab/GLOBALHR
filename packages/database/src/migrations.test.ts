@@ -21,7 +21,16 @@ describe('compareMigrations', () => {
       expectedLatest: '20260102000000_b',
       appliedLatest: '20260102000000_b',
       pending: 0,
+      ahead: 0,
     });
+  });
+
+  it('reconnaît une base en avance sur le code (migrée avant le déploiement)', () => {
+    const status = compareMigrations(
+      { latestMigration: '20260103000000_c', appliedCount: 3 },
+      expected,
+    );
+    expect(status).toMatchObject({ upToDate: false, pending: 0, ahead: 1 });
   });
 
   it('compte les migrations en attente', () => {

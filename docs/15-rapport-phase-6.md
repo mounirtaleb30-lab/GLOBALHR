@@ -3038,3 +3038,18 @@ Les campagnes existantes ne changent pas (option décochée). Variable d'exploit
 ### 7. Décision attendue
 
 Validez-vous le processus d'évaluation en quatre étapes et l'entretien d'évaluation (6.29) ?
+
+## Complément — Nettoyage et base de démonstration séparée (2026-11-28)
+
+> Demande : « nettoie et corrige tout ». Choix : base séparée pour la démo, avec données fictives. ADR-087.
+
+| Sujet | Fait | Reste |
+|---|---|---|
+| Services Railway `mellow-blessing` et `ghr-worker` (en panne, inutilisés) | 58 variables retirées, dont les mots de passe des rôles de la base | **Suppression des deux services** : à faire dans la console Railway (le jeton de projet n'en a pas le droit) |
+| Démo au rouge à chaque migration | Base `ghr_demo` créée, migrée (47), données fictives ; API de démo basculée ; sonde : base en avance acceptée ; `pnpm demo:db` | Créer le compte SuperAdmin de la démo (`pnpm demo:db superadmin`) |
+| Tests E2E non relancés depuis 6.27 | Suite complète : 48 sur 48 (4,8 min) | — |
+| Version v0.2.0 | — | Jeton GitHub de lecture des paquets et accord de l'utilisateur |
+
+Tests : unitaires de la sonde et de la comparaison des migrations (+1) ; types sans erreur.
+
+**À savoir** : les mots de passe des rôles PostgreSQL ont séjourné dans les variables de ce service Railway (privées). Les changer est une précaution possible ; ce n'est pas indispensable.

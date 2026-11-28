@@ -24,7 +24,11 @@ const temporaryPassword = () =>
   Array.from({ length: 24 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 
 async function main(): Promise<void> {
+  // pnpm transmet le « -- » de « pnpm … platform:user -- create … » : il ne doit pas clore les options
+  const args = process.argv.slice(2);
+  if (args[0] === '--') args.shift();
   const { positionals, values } = parseArgs({
+    args,
     allowPositionals: true,
     options: {
       email: { type: 'string' },

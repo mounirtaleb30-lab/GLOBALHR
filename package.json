@@ -26,6 +26,7 @@
     "db:migrate:dev": "pnpm --filter @ghr/database migrate:dev",
     "db:seed": "pnpm --filter @ghr/database seed",
     "db:sync": "pnpm --filter @ghr/database sync",
+    "demo:db": "node infra/deploy/demo-db.mjs",
     "db:reset": "pnpm --filter @ghr/database migrate:reset",
     "secrets": "node infra/scripts/secrets.mjs",
     "secrets:rotate-master-key": "pnpm --filter @ghr/api build && pnpm --filter @ghr/api secrets:rotate-master-key",

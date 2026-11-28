@@ -23,15 +23,27 @@ export interface MigrationStatus {
   expectedLatest: string | null;
   appliedLatest: string | null;
   pending: number;
+  /**
+   * Migrations appliquées que cette version ne connaît pas encore : la base a été migrée
+   * AVANT le déploiement du code (pratique normale, migrations additives) — pas une panne.
+   */
+  ahead: number;
 }
 
 export function compareMigrations(applied: SchemaVersion, expected: string[]): MigrationStatus {
   const expectedLatest = expected.at(-1) ?? null;
   const pending = Math.max(0, expected.length - applied.appliedCount);
+  const ahead =
+    applied.latestMigration !== null &&
+    expectedLatest !== null &&
+    applied.latestMigration > expectedLatest
+      ? Math.max(0, applied.appliedCount - expected.length)
+      : 0;
   return {
     upToDate: pending === 0 && applied.latestMigration === expectedLatest,
     expectedLatest,
     appliedLatest: applied.latestMigration,
     pending,
+    ahead,
   };
 }

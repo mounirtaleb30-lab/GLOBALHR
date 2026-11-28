@@ -114,7 +114,13 @@ export class HealthService {
         database: { status: 'up', latencyMs },
         migrations: status.upToDate
           ? { status: 'up', message: `${row.applied_count} migrations applied` }
-          : { status: 'down', message: `${status.pending} pending migration(s)` },
+          : status.pending === 0 && status.ahead > 0
+            ? // Base migrée avant le déploiement de cette version : elle reste servie
+              {
+                status: 'up',
+                message: `${row.applied_count} migrations applied (${status.ahead} ahead of this version)`,
+              }
+            : { status: 'down', message: `${status.pending} pending migration(s)` },
       };
     } catch (error) {
       // Fonction de version absente : base joignable mais migrations non appliquées
