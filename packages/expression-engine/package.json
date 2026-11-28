@@ -1,6 +1,6 @@
 {
   "name": "@ghr/expression-engine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Moteur d'expressions sécurisé et déterministe (formules, conditions de workflow et de formulaires) — sans eval, liste blanche, arithmétique décimale",
