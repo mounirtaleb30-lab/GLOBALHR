@@ -16,6 +16,10 @@ import { totpCode } from './totp.js';
 
 const suffix = Date.now().toString(36);
 const slug = `e2e-client-${suffix}`;
+// Mode vitrine (E2E_SHOWCASE_DIR) : noms présentables (données fictives) dans les captures
+const SHOWCASE = Boolean(process.env['E2E_SHOWCASE_DIR']);
+const TENANT_NAME = SHOWCASE ? 'Groupe Atlas' : `Client E2E ${suffix}`;
+const ADMIN_NAME = SHOWCASE ? 'Karim Bennani' : 'Admin Client E2E';
 const ADMIN_EMAIL = `admin-${suffix}@client.test`;
 const ADMIN_PASSWORD = 'Arganier-Medina-Sahara-2026!'; // ghr-allow-secret : mot de passe de test
 const USER_EMAIL = `nadia-${suffix}@client.test`;
@@ -80,8 +84,8 @@ test.beforeAll(async ({ browser }) => {
   });
 
   const client = await call<{ id: string }>('POST', `${P}/clients`, {
-    name: `Client E2E ${suffix}`,
-    legalName: `Client E2E ${suffix} SA`,
+    name: TENANT_NAME,
+    legalName: `${TENANT_NAME} SA`,
     countryCode: 'MA',
   });
   const year = new Date().getUTCFullYear();
@@ -91,7 +95,7 @@ test.beforeAll(async ({ browser }) => {
     {
       clientId: client.id,
       slug,
-      name: `Client E2E ${suffix}`,
+      name: TENANT_NAME,
       environment: 'PRODUCTION',
       modules: [
         'leave',
@@ -112,7 +116,7 @@ test.beforeAll(async ({ browser }) => {
         maxEmployees: 100,
         maxUsers: 10,
       },
-      admin: { email: ADMIN_EMAIL, displayName: 'Admin Client E2E' },
+      admin: { email: ADMIN_EMAIL, displayName: ADMIN_NAME },
     },
   );
   adminInvitation = provisioned.invitation.invitationUrl;
@@ -167,7 +171,7 @@ test('se connecte : espace + identifiants, puis enrôlement MFA imposé au rôle
   await page.getByRole('button', { name: "J'ai conservé mes codes de secours" }).click();
 
   await expect(page).toHaveURL(/\/fr\/app$/);
-  await expect(page.getByRole('heading', { name: 'Bonjour Admin Client E2E' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Bonjour ${ADMIN_NAME}` })).toBeVisible();
   for (const entry of [
     'Utilisateurs',
     'Rôles et permissions',
@@ -227,7 +231,7 @@ test('crée un rôle personnalisé (matrice de permissions) et l’attribue', as
 
 test('refuse d’agir sur son propre compte (séparation des tâches)', async () => {
   await nav('Utilisateurs').click();
-  await page.getByRole('cell', { name: /Admin Client E2E/ }).click();
+  await page.getByRole('cell', { name: new RegExp(ADMIN_NAME) }).click();
   await expect(page.getByText(/Il s'agit de votre propre compte/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Désactiver' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Attribuer un rôle' })).toHaveCount(0);
@@ -717,7 +721,7 @@ test('paramètre les référentiels puis gère contrat, avenant, mouvement et d�
   await departure.getByLabel('Restitution du matériel').click();
   await expect(page.getByText('Tâche mise à jour.')).toBeVisible();
   await expect(departure.getByLabel('Restitution du matériel')).toBeChecked();
-  await expect(departure.getByText(/faite par Admin Client E2E/)).toBeVisible();
+  await expect(departure.getByText(new RegExp(`faite par ${ADMIN_NAME}`))).toBeVisible();
   await departure.getByRole('button', { name: 'Annuler le départ' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Annuler le départ' }).click();
   await expect(departure.getByText('Aucun départ enregistré.')).toBeVisible();
@@ -1342,7 +1346,9 @@ test('identité visuelle : couleur et logo du client, thème sombre retenu', asy
     ),
   });
   await expect(page.getByText('Logo enregistré.')).toBeVisible();
-  await expect(page.getByRole('img', { name: /^Logo de Client E2E/ })).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: new RegExp(`^Logo de ${TENANT_NAME}`) }),
+  ).toBeVisible();
   await shot('branding-light');
 
   // Thème sombre : appliqué aussitôt, retenu après rechargement (cookie + compte)
@@ -1612,7 +1618,7 @@ test('notifications : cloche, texte personnalisé contrôlé avec aperçu, relan
 
 test('entretiens : grille, campagne, lancement, évaluateur désigné, évaluation terminée', async () => {
   await page.goto('/fr/app/performance');
-  await expect(page.getByRole('heading', { name: 'Entretiens', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Évaluation', level: 1 })).toBeVisible();
   // Grille : une question notée par le manager et l'appréciation globale
   await page.getByRole('tab', { name: 'Grilles' }).click();
   // Assistant en trois étapes : aucun code ni clé à saisir (ADR-079)
@@ -1651,12 +1657,12 @@ test('entretiens : grille, campagne, lancement, évaluateur désigné, évaluati
   // Entretien de Yasmine : l'administrateur se désigne évaluateur, évalue, envoie
   await page.getByRole('row').filter({ hasText: 'Yasmine' }).click();
   await expect(page).toHaveURL(/\/fr\/app\/performance\/reviews\//);
-  await page.getByLabel('Évaluateur', { exact: true }).selectOption({ label: 'Admin Client E2E' });
+  await page.getByLabel('Évaluateur', { exact: true }).selectOption({ label: ADMIN_NAME });
   await page.getByRole('button', { name: 'Désigner' }).click();
   await expect(
     page
-      .getByText('Conduisez l’entretien', { exact: false })
-      .or(page.getByText("Conduisez l'entretien", { exact: false })),
+      .getByText('Conduisez l’évaluation', { exact: false })
+      .or(page.getByText("Conduisez l'évaluation", { exact: false })),
   ).toBeVisible();
   await page.getByRole('radio', { name: '4' }).click();
   await page.getByLabel('Appréciation globale *').selectOption({ label: 'Au-delà des attentes' });
@@ -2136,6 +2142,217 @@ test('fixe un mot de passe provisoire, que le collaborateur remplace à la conne
 
   await page.reload();
   await expect(page.getByText(/Mot de passe provisoire à changer/)).toHaveCount(0);
+});
+
+/**
+ * Captures du site vitrine (facultatif) : E2E_SHOWCASE_DIR=<dossier>. Le client de test
+ * (données fictives, base de test locale) reçoit 40 collaborateurs supplémentaires répartis dans
+ * ses unités, puis les écrans représentatifs sont capturés en 1440 × 900.
+ */
+test('vitrine : données fictives et captures des écrans clés', async () => {
+  const dir = process.env['E2E_SHOWCASE_DIR'];
+  test.skip(!dir, 'E2E_SHOWCASE_DIR non défini');
+  test.setTimeout(15 * 60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/fr/app');
+
+  // Appels de l'API depuis la page (cookie de session + jeton CSRF double soumission)
+  const api = <T>(method: string, path: string, body?: unknown) =>
+    page.evaluate(
+      async ({ method, path, body }) => {
+        const csrf = () => {
+          const v = /(?:^|; )ghr_tcsrf=([^;]+)/.exec(document.cookie)?.[1];
+          return v ? decodeURIComponent(v) : undefined;
+        };
+        const send = () =>
+          fetch(path, {
+            method,
+            credentials: 'same-origin',
+            headers: {
+              Accept: 'application/json',
+              ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+              ...(method !== 'GET' && csrf() ? { 'x-csrf-token': csrf()! } : {}),
+            },
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+          });
+        let res = await send();
+        if (res.status === 401) {
+          // Jeton d'accès expiré (10 min) : renouvellement, comme le client web
+          await fetch('/api/v1/auth/refresh', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: csrf() ? { 'x-csrf-token': csrf()! } : {},
+          });
+          res = await send();
+        }
+        return { status: res.status, body: (await res.json().catch(() => null)) as unknown };
+      },
+      { method, path, body },
+    ) as Promise<{ status: number; body: T }>;
+
+  type Page<T> = { items?: T[]; data?: T[] } | T[];
+  const list = <T>(r: { body: Page<T> }) =>
+    Array.isArray(r.body) ? r.body : (r.body.items ?? r.body.data ?? []);
+
+  const companies = list(await api<Page<{ id: string }>>('GET', '/api/v1/organization/companies'));
+  expect(companies.length).toBeGreaterThan(0);
+  const company = companies[0]!.id;
+  const tree = await api<{ nodes?: { id: string }[] } | { id: string }[]>(
+    'GET',
+    `/api/v1/organization/units/tree?companyId=${company}`,
+  );
+  const units = (Array.isArray(tree.body) ? tree.body : (tree.body.nodes ?? [])).map((u) => u.id);
+  const jobs = list(await api<Page<{ id: string }>>('GET', '/api/v1/organization/jobs')).map(
+    (j) => j.id,
+  );
+  // Contrats à durée indéterminée seulement (un CDD exigerait une date de fin)
+  const contractTypes = list(
+    await api<Page<{ id: string; isFixedTerm?: boolean; active?: boolean }>>(
+      'GET',
+      '/api/v1/employee-settings/contract-types',
+    ),
+  )
+    .filter((c) => c.isFixedTerm !== true && c.active !== false)
+    .map((c) => c.id);
+
+  // Noms FICTIFS (combinaisons inventées), genres, âges et anciennetés variés
+  const women = [
+    'Salma',
+    'Imane',
+    'Nadia',
+    'Kenza',
+    'Sara',
+    'Leila',
+    'Meryem',
+    'Ghita',
+    'Houda',
+    'Zineb',
+  ];
+  const men = [
+    'Youssef',
+    'Hamza',
+    'Omar',
+    'Mehdi',
+    'Rachid',
+    'Anas',
+    'Karim',
+    'Amine',
+    'Ilyas',
+    'Tarik',
+  ];
+  const lastNames = [
+    'Benali',
+    'El Amrani',
+    'Tazi',
+    'Berrada',
+    'Chraibi',
+    'Alaoui',
+    'Bennani',
+    'Idrissi',
+    'Lahlou',
+    'Kettani',
+    'Sefrioui',
+    'Ouazzani',
+  ];
+  const managerOf = new Map<string, string>();
+  let created = 0;
+  let firstError = '';
+  const day = (offset: number) =>
+    new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+  for (let i = 0; i < 40; i++) {
+    const female = i % 2 === 0;
+    const first = (female ? women : men)[(i * 3) % 10]!;
+    const last = lastNames[(i * 7) % lastNames.length]!;
+    const unit = units.length ? units[i % units.length]! : null;
+    // Entrée récente (après la création des unités du client de test) ; ancienneté reprise variée
+    const person = {
+      firstName: first,
+      lastName: last,
+      companyId: company,
+      hireDate: day(5 + ((i * 11) % 40)),
+      seniorityDate: `${2008 + ((i * 5) % 17)}-${String(1 + (i % 12)).padStart(2, '0')}-01`,
+      gender: female ? 'FEMALE' : 'MALE',
+      birthDate: `${1966 + ((i * 7) % 36)}-${String(1 + ((i * 5) % 12)).padStart(2, '0')}-15`,
+      nationalityCode: 'MA',
+    };
+    type Hired = { employments?: { id: string }[]; employment?: { id: string } };
+    let res = await api<Hired>('POST', '/api/v1/employees', {
+      ...person,
+      assignment: {
+        ...(unit ? { orgUnitId: unit } : {}),
+        ...(unit && managerOf.has(unit) ? { managerEmploymentId: managerOf.get(unit)! } : {}),
+        ...(jobs.length ? { jobId: jobs[i % jobs.length]! } : {}),
+        fte: i % 9 === 0 ? 0.8 : 1,
+      },
+      ...(contractTypes.length
+        ? { contract: { contractTypeId: contractTypes[i % contractTypes.length]! } }
+        : {}),
+    });
+    if (res.status !== 201) {
+      firstError ||= `${res.status} ${JSON.stringify(res.body).slice(0, 300)}`;
+      res = await api<Hired>('POST', '/api/v1/employees', person);
+    }
+    if (res.status === 201) {
+      created += 1;
+      const employment = res.body.employments?.[0]?.id ?? res.body.employment?.id;
+      if (unit && employment && !managerOf.has(unit)) managerOf.set(unit, employment);
+    } else firstError ||= `${res.status} ${JSON.stringify(res.body).slice(0, 300)}`;
+  }
+  expect(created, `embauches refusées, première erreur : ${firstError}`).toBeGreaterThan(30);
+
+  // Captures (JPEG, fenêtre 1440 × 900) : chaque page est laissée se stabiliser
+  const capture = async (name: string, path: string, ready?: () => Promise<void>) => {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    if (ready) await ready().catch(() => undefined);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${dir}/${name}.jpg`, type: 'jpeg', quality: 82 });
+  };
+  const clickTab = (name: string) => () => page.getByRole('tab', { name }).first().click();
+
+  // Défilement jusqu'à un repère (texte visible), quelques pixels au-dessus
+  const scrollTo = (text: string | RegExp) => async () => {
+    await page.getByText(text).first().scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, -120));
+  };
+
+  await capture('01-accueil', '/fr/app');
+  await capture('02-effectifs', '/fr/app/analytics', clickTab('Effectifs et mouvements'));
+  await capture('03-analyses', '/fr/app/analytics', async () => {
+    await clickTab('Effectifs et mouvements')();
+    await page.waitForTimeout(1500);
+    await scrollTo(/Pyramide des âges/)();
+  });
+  await capture('04-collaborateurs', '/fr/app/employees');
+  await capture('05-fiche', '/fr/app/employees', async () => {
+    await page.getByRole('cell', { name: 'Sara Tazi' }).first().click();
+    await page.waitForURL(/\/app\/employees\/[0-9a-f-]{36}/);
+  });
+  await capture('06-organisation', '/fr/app/organization');
+  await capture('07-paie', '/fr/app/payroll', async () => {
+    await page.getByRole('link', { name: 'Ouvrir' }).first().click();
+    await page.waitForURL(/\/app\/payroll\/periods\//);
+  });
+  await capture('08-workflow', '/fr/app/workflows', async () => {
+    await page.getByText('Validation des rôles').first().click();
+    await page.waitForURL(/\/app\/workflows\/[0-9a-f-]{36}/);
+  });
+  await capture('09-rapports', '/fr/app/reports', clickTab('Bibliothèque de modèles'));
+  await capture('10-arabe', '/ar/app/analytics', clickTab('المستخدمون والحركات'));
+  // Thème sombre : bouton de l'en-tête (la préférence du compte prime sur le système)
+  await capture('11-sombre', '/fr/app/analytics', async () => {
+    await page
+      .getByRole('button', { name: /sombre/i })
+      .first()
+      .click();
+    await page.waitForTimeout(800);
+    await clickTab('Effectifs et mouvements')();
+  });
+  await page
+    .getByRole('button', { name: /clair/i })
+    .first()
+    .click()
+    .catch(() => undefined);
 });
 
 test('la connexion client s’affiche de droite à gauche en arabe', async () => {

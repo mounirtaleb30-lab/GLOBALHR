@@ -2938,3 +2938,39 @@ Migration `20261127090000_tenant_mail_servers` : table `tenant_mail_servers`, RL
 ### 6. Décision attendue
 
 Validez-vous le serveur d'envoi par client (6.27) ?
+
+## Incrément 6.28 — « Évaluation » et objectifs saisis par le collaborateur
+
+> Demande : renommer la partie « Entretiens » en « Évaluation » ; dans la grille, le collaborateur saisit plusieurs objectifs avec une pondération qui ne dépasse pas 100 %. Choix : objectifs de l'année en cours ; total ≤ 100 % à chaque saisie et 100 % à la fin ; renommage partout à l'écran. ADR-085.
+
+### 1. Ce qui change
+
+| Qui | Avant | Maintenant |
+|---|---|---|
+| Collaborateur, pendant son auto-évaluation | Voyait les objectifs fixés par le manager, sans pouvoir les modifier | **Ajoute, modifie, supprime** ses objectifs de l'année (intitulé, indicateur, cible, **pondération**) ; l'écran affiche le total et ce qui reste à répartir |
+| Collaborateur, après l'envoi | — | Ne modifie plus ses objectifs |
+| Manager, pendant son évaluation | Fixait les objectifs | Ajuste ceux du collaborateur, note leur atteinte ; objectifs de l'année suivante et plan de développement comme avant |
+| Tous | Total des poids contrôlé seulement à l'envoi du manager | Total **plafonné à 100 %** à chaque ajout ou modification ; **100 %** toujours exigés à l'envoi du manager |
+
+Le menu, les pages, l'onglet du tableau de bord RH, les rapports, les e-mails, les libellés des droits et les exports disent désormais « Évaluation » (« Evaluation », « التقييم »). Les entretiens de recrutement et l'entretien de départ gardent leur nom. Le code, les routes et les permissions ne changent pas : aucune migration, rien à reconfigurer.
+
+### 2. Tests
+
+- Intégration : nouveau scénario `test/evaluation-objectives.integration.test.ts`. Il couvre :
+  - trois objectifs pondérés saisis par le collaborateur ;
+  - un dépassement refusé, à l'ajout comme à la modification ;
+  - un rééquilibrage accepté ;
+  - le refus des objectifs de l'année suivante et du plan de développement pour le collaborateur ;
+  - le blocage après l'envoi de l'auto-évaluation ;
+  - l'ajustement par le manager, avec un envoi refusé à 90 % puis accepté à 100 %.
+- Scénario talents (qui s'appuie sur les évaluations) et menus : réussis.
+- Unitaires : 115 (contrats) + 179 (API) + 41 (web), réussis ; lint et types : sans erreur.
+- E2E : textes du scénario « entretiens » mis à jour (titre « Évaluation », « Conduisez l'évaluation ») ; suite E2E non relancée.
+
+### 3. Point d'attention
+
+Les textes d'e-mail **personnalisés** par un client (menu Notifications) ne sont pas modifiés : s'il a réécrit « Entretien à conduire », son texte reste tel quel. Les textes standard, eux, disent désormais « Évaluation ».
+
+### 4. Décision attendue
+
+Validez-vous « Évaluation » et la saisie des objectifs par le collaborateur (6.28) ?

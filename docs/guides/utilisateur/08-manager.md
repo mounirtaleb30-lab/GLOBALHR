@@ -8,7 +8,7 @@
 ## 1. Votre journée type
 
 1. **Mes tâches** : demandes de votre équipe à valider (congés, formations, mouvements…) — [Premiers pas § 4](01-premiers-pas.md#4-mes-tâches).
-2. **Cloche** : feuilles de temps envoyées, heures supplémentaires à valider, entretiens à conduire, alertes de contingent.
+2. **Cloche** : feuilles de temps envoyées, heures supplémentaires à valider, évaluations à conduire, alertes de contingent.
 3. **Temps et présences** : anomalies de la veille.
 
 Vous ne décidez **jamais** d'une demande qui vous concerne, et vous ne gérez pas votre propre planning.
@@ -32,12 +32,12 @@ Vous ne décidez **jamais** d'une demande qui vous concerne, et vous ne gérez p
 | **Feuilles de temps** | Valider ou refuser (motif) les feuilles de votre équipe. |
 | **Heures supplémentaires** | Autoriser d'avance ou répondre aux demandes ; **valider** la semaine : retenir moins d'heures que détecté, choisir **paiement** ou **repos compensateur**, ou refuser avec motif ; rouvrir votre décision tant que rien n'est parti en paie ni crédité. Suivre le **contingent annuel** (alertes à 80 % puis au dépassement). |
 
-## 5. Entretiens
+## 5. Évaluation
 
-**Entretiens → « Mon équipe »** :
+**Évaluation → « Mon équipe »** :
 1. À l'ouverture de la campagne, vous êtes l'évaluateur (manager N+1).
 2. Vous voyez l'**auto-évaluation** une fois remise par le collaborateur.
-3. Conduisez l'entretien : taux d'atteinte des objectifs (note pondérée calculée), compétences, questions, **objectifs de l'année suivante** (poids totalisant 100), **plan de développement**, appréciation globale.
+3. Conduisez l'évaluation : reprenez les **objectifs de l'année** saisis par le collaborateur (modifiez, ajoutez, supprimez ; la pondération totale ne dépasse jamais 100 % et doit faire exactement 100 % pour envoyer), notez leur taux d'atteinte (note pondérée calculée), compétences, questions, **objectifs de l'année suivante** (pondérations totalisant 100 %), **plan de développement**, appréciation globale.
 4. Envoyez en revue RH ou en signature selon la campagne ; signez.
 
 Un collaborateur sans compte n'a pas d'auto-évaluation : votre signature suffit.

@@ -20,8 +20,8 @@
 | Attestations : modèles | ✓ | |
 | Temps : planning, présences, feuilles de temps, heures supplémentaires | ✓ | ✓ |
 | Temps : paramètres, connecteurs de pointeuses | ✓ | |
-| Entretiens : revue RH | ✓ | ✓ |
-| Entretiens : campagnes et grilles | ✓ | |
+| Évaluation : revue RH | ✓ | ✓ |
+| Évaluation : campagnes et grilles | ✓ | |
 | Talents : revues, postes clés, viviers | ✓ | |
 | Talents : vue 360°, feedback 360° | ✓ | ✓ |
 | Recrutement : demandes, offres, candidats | ✓ | ✓ |
@@ -66,7 +66,7 @@
 | Congés | Soldes, historique, demandes. |
 | Éléments de paie | Pour les profils paie : voir [Paie](05-paie.md). |
 | Compétences | Niveaux et leurs origines (auto-déclarée, évaluée, acquise en formation). |
-| Vue 360° | Depuis la fiche : parcours, compétences, entretiens, formations, mobilité, feedbacks ([§ 9](#9-carrière-et-talents)). |
+| Vue 360° | Depuis la fiche : parcours, compétences, évaluations, formations, mobilité, feedbacks ([§ 9](#9-carrière-et-talents)). |
 
 ### 3.4 Référentiels du personnel
 
@@ -135,17 +135,19 @@ Menu **Temps et présences** :
 | **Connecteurs** (Direction RH) | Pointeuses : envoi par API signé, fichier déposé (avec simulation), interrogation planifiée d'une API ; personnes reconnues par badge ou matricule ; journal de chaque réception. |
 | **Paramètres** (Direction RH) | Modèles d'horaires, mode de saisie (pointage ou feuille de temps), pointage depuis l'application (et réseaux autorisés), seuil hebdomadaire et majorations des heures supplémentaires, contrôles de durée et de repos. |
 
-## 8. Entretiens et performance
+## 8. Évaluation et performance
 
-Menu **Entretiens** :
+Menu **Évaluation** :
 
 1. **Grilles** (Direction RH) : assistant en trois étapes (informations, sections et questions par glisser-déposer, aperçu) ; sections : objectifs de l'année, objectifs suivants, compétences, questions, plan de développement, appréciation globale. **Dupliquer** une grille en un clic ; une grille ayant servi est figée.
-2. **Campagnes** (Direction RH) : type, sociétés, date d'embauche limite, échéance, étapes (auto-évaluation, revue RH, signature), grille par défaut et règles « population → grille » ; **prévisualiser** (personnes, grille de chacun, évaluateurs manquants) puis **lancer** : un entretien par personne, évaluateur = manager N+1.
-3. **Suivi** : avancement par étape ; ouvrir un entretien.
+2. **Campagnes** (Direction RH) : type, sociétés, date d'embauche limite, échéance, étapes (auto-évaluation, revue RH, signature), grille par défaut et règles « population → grille » ; **prévisualiser** (personnes, grille de chacun, évaluateurs manquants) puis **lancer** : une évaluation par personne, évaluateur = manager N+1.
+3. **Suivi** : avancement par étape ; ouvrir une évaluation.
 4. **Revue RH** : valider ou renvoyer au manager.
-5. **Clôture de campagne** : les entretiens non terminés sont annulés.
+5. **Clôture de campagne** : les évaluations non terminées sont annulées.
 
-À la fin d'un entretien, une action de développement « formation » devient une **demande de formation** soumise au circuit.
+**Objectifs de l'année** : le collaborateur les saisit lui-même pendant son auto-évaluation, avec leur pondération (le total ne peut jamais dépasser 100 %) ; le manager les ajuste ensuite, et le total doit faire exactement 100 % pour qu'il envoie son évaluation. Les objectifs de l'année suivante et le plan de développement restent fixés par le manager.
+
+À la fin d'une évaluation, une action de développement « formation » devient une **demande de formation** soumise au circuit.
 
 ## 9. Carrière et talents
 
@@ -153,14 +155,14 @@ Menu **Carrière et talents** :
 
 | Onglet | Actions |
 |---|---|
-| **Revues des talents** (Direction RH) | Préparer (sociétés, unité, comité, échéance) → lancer (le manager N+1 propose ; la performance vient du dernier entretien) → calibrer en comité → clôturer. **Matrice 9 cases** (performance × potentiel) : un clic sur une case filtre la liste. |
+| **Revues des talents** (Direction RH) | Préparer (sociétés, unité, comité, échéance) → lancer (le manager N+1 propose ; la performance vient de la dernière évaluation) → calibrer en comité → clôturer. **Matrice 9 cases** (performance × potentiel) : un clic sur une case filtre la liste. |
 | **Postes clés** (Direction RH) | Poste nominatif, titulaire, motif ; plan de succession (successeurs, maturité, rang) ; **carte des risques**. |
 | **Viviers** (Direction RH) | Membres datés ; suggestions des hauts potentiels de la dernière revue. |
 | **Mobilité** | Souhaits des collaborateurs ; avis RH. |
 | **Feedback 360°** | Lancer avec des répondants nommés ; résultats regroupés et **anonymisés** sous le seuil (3 par défaut), restitués à la clôture. |
 | **Paramètres** | Critères de potentiel, seuil d'anonymat. |
 
-**Vue 360°** d'un collaborateur : parcours, compétences, entretiens, formations, mobilité, feedbacks. Les données confidentielles (matrice, risque de départ, successions, viviers) ne sont jamais montrées à la personne elle-même.
+**Vue 360°** d'un collaborateur : parcours, compétences, évaluations, formations, mobilité, feedbacks. Les données confidentielles (matrice, risque de départ, successions, viviers) ne sont jamais montrées à la personne elle-même.
 
 ## 10. Tableau de bord RH
 

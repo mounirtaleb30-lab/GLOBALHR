@@ -277,57 +277,57 @@ export const NOTIFICATION_DEFAULTS: Record<string, Texts> = {
   'performance.self_assessment': {
     fr: {
       title: 'Votre auto-évaluation est ouverte : {{campaignName}}',
-      body: 'Bonjour {{recipientName}},\n\nLa campagne « {{campaignName}} » ({{year}}) est lancée. Préparez votre entretien en remplissant votre auto-évaluation avant le {{dueDate}}.',
+      body: 'Bonjour {{recipientName}},\n\nLa campagne « {{campaignName}} » ({{year}}) est lancée. Préparez votre évaluation : saisissez vos objectifs de l’année et remplissez votre auto-évaluation avant le {{dueDate}}.',
     },
     en: {
       title: 'Your self-assessment is open: {{campaignName}}',
-      body: 'Hello {{recipientName}},\n\nThe "{{campaignName}}" campaign ({{year}}) has started. Prepare your review by completing your self-assessment before {{dueDate}}.',
+      body: 'Hello {{recipientName}},\n\nThe "{{campaignName}}" campaign ({{year}}) has started. Prepare your evaluation: enter this year’s objectives and complete your self-assessment before {{dueDate}}.',
     },
     ar: {
       title: 'تقييمك الذاتي مفتوح: {{campaignName}}',
-      body: 'مرحبًا {{recipientName}}،\n\nانطلقت حملة «{{campaignName}}» ({{year}}). حضّر مقابلتك بملء تقييمك الذاتي قبل {{dueDate}}.',
+      body: 'مرحبًا {{recipientName}}،\n\nانطلقت حملة «{{campaignName}}» ({{year}}). حضّر تقييمك: أدخل أهداف السنة واملأ تقييمك الذاتي قبل {{dueDate}}.',
     },
   },
   'performance.manager_review': {
     fr: {
-      title: 'Entretien à conduire : {{employeeName}}',
-      body: "Bonjour {{recipientName}},\n\nL'entretien de {{employeeName}} (campagne « {{campaignName}} », {{year}}) vous attend. Échéance : {{dueDate}}.",
+      title: 'Évaluation à conduire : {{employeeName}}',
+      body: "Bonjour {{recipientName}},\n\nL'évaluation de {{employeeName}} (campagne « {{campaignName}} », {{year}}) vous attend. Échéance : {{dueDate}}.",
     },
     en: {
-      title: 'Review to conduct: {{employeeName}}',
-      body: 'Hello {{recipientName}},\n\nThe review of {{employeeName}} ("{{campaignName}}" campaign, {{year}}) is waiting for you. Due: {{dueDate}}.',
+      title: 'Evaluation to conduct: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\nThe evaluation of {{employeeName}} ("{{campaignName}}" campaign, {{year}}) is waiting for you. Due: {{dueDate}}.',
     },
     ar: {
-      title: 'مقابلة للإجراء: {{employeeName}}',
-      body: 'مرحبًا {{recipientName}}،\n\nمقابلة {{employeeName}} (حملة «{{campaignName}}»، {{year}}) في انتظارك. الأجل: {{dueDate}}.',
+      title: 'تقييم للإجراء: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nتقييم {{employeeName}} (حملة «{{campaignName}}»، {{year}}) في انتظارك. الأجل: {{dueDate}}.',
     },
   },
   'performance.signature': {
     fr: {
-      title: 'Entretien à signer : {{employeeName}}',
-      body: "Bonjour {{recipientName}},\n\nL'entretien de {{employeeName}} (campagne « {{campaignName}} », {{year}}) est prêt : relisez-le et signez-le. Vous pouvez y ajouter un commentaire.",
+      title: 'Évaluation à signer : {{employeeName}}',
+      body: "Bonjour {{recipientName}},\n\nL'évaluation de {{employeeName}} (campagne « {{campaignName}} », {{year}}) est prête : relisez-la et signez-la. Vous pouvez y ajouter un commentaire.",
     },
     en: {
-      title: 'Review to sign: {{employeeName}}',
-      body: 'Hello {{recipientName}},\n\nThe review of {{employeeName}} ("{{campaignName}}" campaign, {{year}}) is ready: read it and sign it. You can add a comment.',
+      title: 'Evaluation to sign: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\nThe evaluation of {{employeeName}} ("{{campaignName}}" campaign, {{year}}) is ready: read it and sign it. You can add a comment.',
     },
     ar: {
-      title: 'مقابلة للتوقيع: {{employeeName}}',
-      body: 'مرحبًا {{recipientName}}،\n\nمقابلة {{employeeName}} (حملة «{{campaignName}}»، {{year}}) جاهزة: راجعها ووقّعها. يمكنك إضافة تعليق.',
+      title: 'تقييم للتوقيع: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nتقييم {{employeeName}} (حملة «{{campaignName}}»، {{year}}) جاهز: راجعه ووقّعه. يمكنك إضافة تعليق.',
     },
   },
   'performance.completed': {
     fr: {
-      title: 'Entretien terminé : {{employeeName}}',
-      body: "Bonjour {{recipientName}},\n\nL'entretien de {{employeeName}} (campagne « {{campaignName}} », {{year}}) est terminé. Il reste consultable dans l'application.",
+      title: 'Évaluation terminée : {{employeeName}}',
+      body: "Bonjour {{recipientName}},\n\nL'évaluation de {{employeeName}} (campagne « {{campaignName}} », {{year}}) est terminée. Elle reste consultable dans l'application.",
     },
     en: {
-      title: 'Review completed: {{employeeName}}',
-      body: 'Hello {{recipientName}},\n\nThe review of {{employeeName}} ("{{campaignName}}" campaign, {{year}}) is completed. It remains available in the application.',
+      title: 'Evaluation completed: {{employeeName}}',
+      body: 'Hello {{recipientName}},\n\nThe evaluation of {{employeeName}} ("{{campaignName}}" campaign, {{year}}) is completed. It remains available in the application.',
     },
     ar: {
-      title: 'انتهت المقابلة: {{employeeName}}',
-      body: 'مرحبًا {{recipientName}}،\n\nانتهت مقابلة {{employeeName}} (حملة «{{campaignName}}»، {{year}}). تبقى متاحة في التطبيق.',
+      title: 'انتهى التقييم: {{employeeName}}',
+      body: 'مرحبًا {{recipientName}}،\n\nانتهى تقييم {{employeeName}} (حملة «{{campaignName}}»، {{year}}). يبقى متاحًا في التطبيق.',
     },
   },
   'talent.proposal_requested': {

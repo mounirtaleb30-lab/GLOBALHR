@@ -53,7 +53,7 @@ Le menu n'affiche **que** les pages autorisées par les droits de la personne ; 
 | Paie | ✓ | ✓ (règles, lecture) | | ✓ | ✓ | | | | | ✓ (règles, lecture) |
 | Mes bulletins | ✓ | | | ✓ | ✓ | | | | ✓ | |
 | Formation | ✓ | ✓ | ✓ | | | ✓ | | ✓ | ✓ | ✓ |
-| Entretiens | ✓ | ✓ | ✓ | ✓¹ | ✓¹ | ✓¹ | ✓¹ | ✓ | ✓ | ✓ |
+| Évaluation | ✓ | ✓ | ✓ | ✓¹ | ✓¹ | ✓¹ | ✓¹ | ✓ | ✓ | ✓ |
 | Recrutement | ✓ | ✓ | ✓ | | | | ✓ | ✓ (demandes) | | ✓ (lecture) |
 | Temps et présences | ✓ | ✓ | ✓ | ✓¹ | ✓¹ | ✓¹ | ✓¹ | ✓ | ✓ | ✓ (lecture) |
 | Carrière et talents | ✓ | ✓ | ✓ | ✓¹ | ✓¹ | ✓¹ | ✓¹ | ✓ | ✓ | ✓ (lecture) |
@@ -65,7 +65,7 @@ Le menu n'affiche **que** les pages autorisées par les droits de la personne ; 
 | Paramétrage (champs, formulaires, menu) | ✓ | | | | | | | | | |
 | Identité visuelle, Notifications | ✓ | | | | | | | | | |
 
-¹ Espace personnel seulement (« Mes documents », « Mes entretiens », « Ma présence », « Moi ») : ces menus sont ouverts à tout utilisateur dont le compte est rattaché à un dossier collaborateur, dès que le module est souscrit. Les onglets de gestion n'apparaissent qu'avec les droits correspondants.
+¹ Espace personnel seulement (« Mes documents », « Mes évaluations », « Ma présence », « Moi ») : ces menus sont ouverts à tout utilisateur dont le compte est rattaché à un dossier collaborateur, dès que le module est souscrit. Les onglets de gestion n'apparaissent qu'avec les droits correspondants.
 
 Les rôles système peuvent être complétés par des **rôles personnalisés** créés par l'administrateur client (voir [Administrateur client § Rôles](03-administrateur-client.md#4-rôles-et-permissions)).
 

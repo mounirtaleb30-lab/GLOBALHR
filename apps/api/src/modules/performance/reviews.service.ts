@@ -135,6 +135,11 @@ export class ReviewsService {
     const editing =
       (role.evaluator && !role.employee && r.status === 'MANAGER_REVIEW') ||
       (role.manage && open && r.status !== 'SELF_ASSESSMENT');
+    // Le collaborateur saisit ses objectifs de l'année pendant son auto-évaluation
+    const selfObjectives =
+      role.employee &&
+      r.status === 'SELF_ASSESSMENT' &&
+      this.sections(r).some((s) => s.type === 'OBJECTIVES');
     const objectives = await this.objectives(tx, r, false);
     const actions = showManager
       ? (
@@ -185,7 +190,8 @@ export class ReviewsService {
           ((role.employee && !r.signedByEmployeeAt) ||
             (role.evaluator && !role.employee && !r.signedByManagerAt)),
         assignEvaluator: role.manage && open,
-        editObjectives: editing,
+        editObjectives: editing || selfObjectives,
+        editNextObjectives: editing,
         editActions: editing,
         updateActionStatus:
           r.status === 'COMPLETED' && !role.employee && (role.evaluator || role.manage),
@@ -562,20 +568,54 @@ export class ReviewsService {
   }
 
   // ---- Objectifs et plan de développement --------------------------------------------
-  private async editable(tx: TenantTransaction, id: string) {
+  private async editable(
+    tx: TenantTransaction,
+    id: string,
+    what: 'objectives' | 'nextObjectives' | 'actions',
+  ) {
     const r = await this.load(tx, id);
-    const d = await this.detail(tx, r);
-    if (!d.can.editObjectives) {
+    const { can } = await this.detail(tx, r);
+    const allowed =
+      what === 'objectives'
+        ? can.editObjectives
+        : what === 'nextObjectives'
+          ? can.editNextObjectives
+          : can.editActions;
+    if (!allowed) {
       throw performanceViolation('NOT_YOUR_STEP', 'You cannot change this review now.', 403);
     }
     return r;
   }
 
+  /**
+   * Pondération : le total des objectifs d'une année ne dépasse jamais 100 % (contrôlé à
+   * chaque saisie, sous verrou de l'entretien) ; il doit valoir 100 % à l'envoi du manager.
+   */
+  private async capWeights(
+    tx: TenantTransaction,
+    r: Row,
+    next: boolean,
+    weight: number,
+    excludeId: string | null,
+  ) {
+    await tx.$queryRaw`SELECT 1 FROM reviews WHERE id = ${r.id}::uuid FOR UPDATE`;
+    const others = (await this.objectives(tx, r, next)).filter((o) => o.id !== excludeId);
+    const total = others.reduce((s, o) => s + o.weight, 0) + weight;
+    if (total > 100) {
+      throw performanceViolation(
+        'OBJECTIVE_WEIGHTS_EXCEEDED',
+        `The weights of the objectives would total ${total} (maximum 100).`,
+        422,
+      );
+    }
+  }
+
   addObjective(id: string, input: z.output<typeof objectiveInputSchema>): Promise<ReviewDetail> {
     const actor = currentTenantActor();
     return this.db.run(async (tx) => {
-      const r = await this.editable(tx, id);
+      const r = await this.editable(tx, id, input.next ? 'nextObjectives' : 'objectives');
       const { next, ...fields } = input;
+      await this.capWeights(tx, r, next, fields.weight, null);
       await tx.objective.create({
         data: {
           tenantId: actor.tenantId,
@@ -603,8 +643,11 @@ export class ReviewsService {
 
   updateObjective(id: string, objectiveId: string, input: z.output<typeof updateObjectiveSchema>) {
     return this.db.run(async (tx) => {
-      const r = await this.editable(tx, id);
-      await this.objectiveOf(tx, r, objectiveId);
+      const r = await this.load(tx, id);
+      const o = await this.objectiveOf(tx, r, objectiveId);
+      const next = o.year !== r.campaign.year;
+      await this.editable(tx, id, next ? 'nextObjectives' : 'objectives');
+      if (input.weight !== undefined) await this.capWeights(tx, r, next, input.weight, o.id);
       await tx.objective.update({ where: { id: objectiveId }, data: input });
       return this.detail(tx, await this.load(tx, id));
     });
@@ -612,8 +655,9 @@ export class ReviewsService {
 
   removeObjective(id: string, objectiveId: string) {
     return this.db.run(async (tx) => {
-      const r = await this.editable(tx, id);
-      await this.objectiveOf(tx, r, objectiveId);
+      const r = await this.load(tx, id);
+      const o = await this.objectiveOf(tx, r, objectiveId);
+      await this.editable(tx, id, o.year !== r.campaign.year ? 'nextObjectives' : 'objectives');
       await tx.objective.delete({ where: { id: objectiveId } });
       return this.detail(tx, await this.load(tx, id));
     });
@@ -625,7 +669,7 @@ export class ReviewsService {
   ): Promise<ReviewDetail> {
     const actor = currentTenantActor();
     return this.db.run(async (tx) => {
-      const r = await this.editable(tx, id);
+      const r = await this.editable(tx, id, 'actions');
       if (input.type === 'TRAINING') {
         const reason = await tx.trainingReason.findUnique({ where: { id: input.reasonId! } });
         if (!reason) throw new ResourceNotFoundError('Unknown training reason.');
@@ -688,7 +732,7 @@ export class ReviewsService {
 
   removeAction(id: string, actionId: string) {
     return this.db.run(async (tx) => {
-      const r = await this.editable(tx, id);
+      const r = await this.editable(tx, id, 'actions');
       const a = await tx.developmentAction.findFirst({ where: { id: actionId, reviewId: r.id } });
       if (!a) throw new ResourceNotFoundError();
       // Suppression pendant l'entretien seulement (droit DELETE retiré : passage par annulation)

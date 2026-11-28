@@ -60,6 +60,7 @@ export const PERFORMANCE_RULES = [
   'NOT_YOUR_STEP',
   'ANSWERS_INCOMPLETE',
   'OBJECTIVE_WEIGHTS',
+  'OBJECTIVE_WEIGHTS_EXCEEDED',
   'EVALUATOR_REQUIRED',
   'EVALUATOR_IS_EMPLOYEE',
   'ALREADY_SIGNED',
@@ -441,7 +442,10 @@ export const reviewDetailSchema = reviewSummarySchema.extend({
     hrReview: z.boolean(),
     sign: z.boolean(),
     assignEvaluator: z.boolean(),
+    /** Objectifs de l'année : aussi le collaborateur, pendant son auto-évaluation */
     editObjectives: z.boolean(),
+    /** Objectifs de l'année suivante : manager et RH */
+    editNextObjectives: z.boolean(),
     editActions: z.boolean(),
     updateActionStatus: z.boolean(),
   }),

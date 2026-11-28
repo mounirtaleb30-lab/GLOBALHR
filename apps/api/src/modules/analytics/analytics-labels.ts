@@ -84,14 +84,14 @@ export const INDICATOR_LABELS: Record<AnalyticsIndicatorCode, Text> = {
     ar: 'نسبة قبول العروض',
   },
   REVIEWS_COMPLETED: {
-    fr: 'Entretiens terminés',
-    en: 'Reviews completed',
-    ar: 'المقابلات المنتهية',
+    fr: 'Évaluations terminées',
+    en: 'Evaluations completed',
+    ar: 'التقييمات المنتهية',
   },
   REVIEWS_IN_PROGRESS: {
-    fr: 'Entretiens en cours',
-    en: 'Reviews in progress',
-    ar: 'المقابلات الجارية',
+    fr: 'Évaluations en cours',
+    en: 'Evaluations in progress',
+    ar: 'التقييمات الجارية',
   },
   DEVELOPMENT_ACTIONS: {
     fr: 'Actions de développement',
@@ -158,9 +158,9 @@ export const INDICATOR_LABELS: Record<AnalyticsIndicatorCode, Text> = {
   RECRUITMENT_HIRES: { fr: 'Recrutements', en: 'Recruitment hires', ar: 'التعيينات' },
   TIME_TO_HIRE: { fr: 'Délai de recrutement', en: 'Time to hire', ar: 'مدة التوظيف' },
   REVIEW_COMPLETION_RATE: {
-    fr: 'Entretiens réalisés',
-    en: 'Reviews completed',
-    ar: 'المقابلات المنجزة',
+    fr: 'Évaluations réalisées',
+    en: 'Evaluations completed',
+    ar: 'التقييمات المنجزة',
   },
   AVERAGE_RATING: { fr: 'Appréciation moyenne', en: 'Average rating', ar: 'متوسط التقييم' },
   HIGH_POTENTIAL_SHARE: {
@@ -183,7 +183,7 @@ export const DOMAIN_LABELS: Record<AnalyticsDomain, Text> = {
   TIME: { fr: 'Temps', en: 'Time', ar: 'الوقت' },
   TRAINING: { fr: 'Formation', en: 'Training', ar: 'التكوين' },
   RECRUITMENT: { fr: 'Recrutement', en: 'Recruitment', ar: 'التوظيف' },
-  PERFORMANCE: { fr: 'Entretiens', en: 'Reviews', ar: 'المقابلات' },
+  PERFORMANCE: { fr: 'Évaluation', en: 'Evaluation', ar: 'التقييم' },
   TALENT: { fr: 'Talents', en: 'Talents', ar: 'المواهب' },
 };
 
@@ -196,7 +196,7 @@ export const DIMENSION_LABELS: Record<AnalyticsDimension, Text> = {
   CANDIDATE_SOURCE: { fr: 'Source', en: 'Source', ar: 'المصدر' },
   PIPELINE_STAGE: { fr: 'Étape', en: 'Stage', ar: 'المرحلة' },
   RATING: { fr: 'Appréciation', en: 'Rating', ar: 'التقييم' },
-  REVIEW_STATUS: { fr: 'Étape de l’entretien', en: 'Review stage', ar: 'مرحلة المقابلة' },
+  REVIEW_STATUS: { fr: 'Étape de l’évaluation', en: 'Evaluation stage', ar: 'مرحلة التقييم' },
   NINE_BOX: { fr: 'Case de la matrice', en: 'Matrix box', ar: 'خانة المصفوفة' },
   FLIGHT_RISK: { fr: 'Risque de départ', en: 'Flight risk', ar: 'خطر المغادرة' },
   READINESS: { fr: 'Préparation du successeur', en: 'Successor readiness', ar: 'جاهزية الخلف' },

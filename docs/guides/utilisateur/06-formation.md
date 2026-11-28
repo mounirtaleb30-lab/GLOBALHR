@@ -33,7 +33,7 @@ Formation commune à toutes les sociétés : durée, modalité, coût indicatif,
 - Le collaborateur demande pour lui-même, le manager pour son équipe, les RH pour leur périmètre ; formation du catalogue ou **hors catalogue** ; **motif obligatoire**.
 - Validation par le circuit **« Demande de formation »** ; sans circuit actif, seule la saisie RH directe est possible.
 - Personne ne décide de sa propre formation ; le demandeur peut retirer une demande en attente.
-- Une action de développement « formation » issue d'un entretien arrive aussi ici.
+- Une action de développement « formation » issue d'une évaluation arrive aussi ici.
 
 ## 5. Sessions
 
@@ -58,4 +58,4 @@ Par société et par année : **budget** saisi ; **réalisé** (sessions termin�
 
 ## 8. Compétences des collaborateurs
 
-Fiche collaborateur → **Compétences** : niveau retenu et ses origines — *auto-déclarée*, *évaluée* (manager, RH, responsable formation), *acquise en formation*. Les entretiens peuvent évaluer les compétences de la grille.
+Fiche collaborateur → **Compétences** : niveau retenu et ses origines — *auto-déclarée*, *évaluée* (manager, RH, responsable formation), *acquise en formation*. Les évaluations peuvent noter les compétences de la grille.

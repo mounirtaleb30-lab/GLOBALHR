@@ -33,11 +33,12 @@ Chaque document porte un **code de vérification** que le destinataire contrôle
 
 **« Ma présence »** : planning du jour, pointages, bouton **« Pointer mon arrivée / mon départ »** (si activé), ma semaine et mes anomalies ; **feuille de temps** à remplir et envoyer en mode déclaratif ; **demande d'autorisation d'heures supplémentaires** ; votre **compteur** d'heures supplémentaires.
 
-## 6. Entretiens
+## 6. Évaluation
 
-**« Mes entretiens »** :
-1. Remplissez l'**auto-évaluation** quand elle s'ouvre (vous êtes prévenu).
-2. À l'étape des signatures, vous découvrez l'évaluation du manager, l'appréciation, les taux d'atteinte et le plan de développement ; **signez**, avec un commentaire si vous le souhaitez.
+**« Mes évaluations »** :
+1. Quand votre auto-évaluation s'ouvre (vous êtes prévenu), saisissez vos **objectifs de l'année** : **« Ajouter un objectif »** autant de fois que nécessaire, avec un intitulé, un indicateur, une cible et une **pondération** en %. Le total ne peut pas dépasser 100 % : l'écran indique ce qui reste à répartir. Vous pouvez modifier ou supprimer vos objectifs tant que vous n'avez pas envoyé.
+2. Remplissez l'**auto-évaluation** (commentaire par objectif, questions), puis envoyez-la : vos objectifs passent alors à votre manager, qui peut les ajuster.
+3. À l'étape des signatures, vous découvrez l'évaluation du manager, l'appréciation, les taux d'atteinte et le plan de développement ; **signez**, avec un commentaire si vous le souhaitez.
 
 ## 7. Formation
 

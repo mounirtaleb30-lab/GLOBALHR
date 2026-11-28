@@ -577,6 +577,8 @@ function ObjectivesEditor({
   const errorMessage = useApiErrorMessage();
   const list = next ? r.nextObjectives : r.objectives;
   const total = list.reduce((s, o) => s + o.weight, 0);
+  // Objectifs de l'année : aussi le collaborateur pendant son auto-évaluation
+  const canEdit = next ? r.can.editNextObjectives : r.can.editObjectives;
   const [editing, setEditing] = useState<Objective | 'new' | null>(null);
   const remove = useMutation({
     mutationFn: (oid: string) => performanceApi.removeObjective(r.id, oid),
@@ -618,7 +620,7 @@ function ObjectivesEditor({
                       </p>
                     )}
                   </div>
-                  {r.can.editObjectives && (
+                  {canEdit && (
                     <div className="flex gap-1">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(o)}>
                         {tt('edit')}
@@ -713,11 +715,22 @@ function ObjectivesEditor({
             {t('review.weights', { total })}
           </span>
         )}
+        {canEdit && total < 100 && (
+          <span className="text-xs text-muted-foreground">
+            {t('review.weightsLeft', { left: 100 - total })}
+          </span>
+        )}
         {!next && r.objectivesScore !== null && (
           <Badge tone="success">{t('review.score', { value: r.objectivesScore })}</Badge>
         )}
-        {r.can.editObjectives && (
-          <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
+        {canEdit && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={total >= 100}
+            title={total >= 100 ? t('review.weightsFull') : undefined}
+            onClick={() => setEditing('new')}
+          >
             <Plus aria-hidden />
             {t('review.addObjective')}
           </Button>
@@ -727,6 +740,7 @@ function ObjectivesEditor({
         <ObjectiveDialog
           review={r}
           next={next}
+          available={100 - total + (editing === 'new' ? 0 : editing.weight)}
           objective={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={onChange}
@@ -739,12 +753,15 @@ function ObjectivesEditor({
 function ObjectiveDialog({
   review,
   next,
+  available,
   objective,
   onClose,
   onSaved,
 }: {
   review: ReviewDetail;
   next: boolean;
+  /** Pondération encore disponible pour cet objectif (le total ne dépasse pas 100 %) */
+  available: number;
   objective: Objective | null;
   onClose: () => void;
   onSaved: (d: ReviewDetail) => void;
@@ -779,6 +796,7 @@ function ObjectiveDialog({
     onError: (error) => toast.error(errorMessage(error)),
   });
   const weight = Number(d.weight);
+  const tooHeavy = d.weight !== '' && weight > available;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -795,10 +813,16 @@ function ObjectiveDialog({
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field id="obj-weight" label={t('review.weight')}>
+            <Field
+              id="obj-weight"
+              label={t('review.weight')}
+              hint={t('review.weightMax', { max: available })}
+              error={tooHeavy ? t('review.weightTooHigh', { max: available }) : undefined}
+            >
               <Input
                 id="obj-weight"
                 inputMode="numeric"
+                aria-invalid={tooHeavy || undefined}
                 value={d.weight}
                 onChange={(e) => setD({ ...d, weight: e.target.value })}
               />
@@ -835,7 +859,7 @@ function ObjectiveDialog({
             {tc('cancel')}
           </Button>
           <Button
-            disabled={!d.title.trim() || !(weight >= 1 && weight <= 100) || save.isPending}
+            disabled={!d.title.trim() || !(weight >= 1 && weight <= available) || save.isPending}
             onClick={() => save.mutate()}
           >
             {tc('save')}
