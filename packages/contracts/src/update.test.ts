@@ -18,7 +18,8 @@ describe('modifications partielles', () => {
 
   it('aucun schéma de modification des contrats n’injecte de valeur par défaut', () => {
     const leaking: string[] = [];
-    for (const [name, schema] of Object.entries(contracts)) {
+    // Typage large : l'union de tous les exports dépasse ce que TypeScript sait représenter
+    for (const [name, schema] of Object.entries(contracts as Record<string, unknown>)) {
       if (!/^update[A-Z]\w*Schema$/.test(name) || !(schema instanceof z.ZodType)) continue;
       const parsed = schema.safeParse({});
       // Schémas qui exigent au moins un champ : sans objet ici
