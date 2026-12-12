@@ -1,6 +1,6 @@
 {
   "name": "@ghr/server-kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Utilitaires serveur partagés (API, worker) : chargement de l'environnement, logs structurés avec masquage",

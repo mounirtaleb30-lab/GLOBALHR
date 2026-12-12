@@ -1,6 +1,6 @@
 {
   "name": "@ghr/payroll-engine",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Moteur de paie pur et déterministe : rubriques, barèmes, graphe de dépendances, explication ligne à ligne — aucune règle légale dans le code (packs pays = données)",

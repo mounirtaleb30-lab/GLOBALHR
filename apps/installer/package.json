@@ -1,6 +1,6 @@
 {
   "name": "@ghr/installer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Assistant web d'installation et d'exploitation (serveur Linux, poste Windows, poste de développeur) — ADR-081",

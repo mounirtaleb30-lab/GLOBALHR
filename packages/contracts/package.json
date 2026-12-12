@@ -1,6 +1,6 @@
 {
   "name": "@ghr/contracts",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Contrats partagés frontend/backend : schémas Zod (forme des données), codes d'erreur, constantes",

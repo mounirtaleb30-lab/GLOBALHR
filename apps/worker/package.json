@@ -1,6 +1,6 @@
 {
   "name": "@ghr/worker",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Worker NestJS (processus séparé) : relais Outbox, puis files de traitements lourds et tâches planifiées",
