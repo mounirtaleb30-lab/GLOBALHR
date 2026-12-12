@@ -51,12 +51,13 @@ jobs:
         with:
           node-version: 24
 
+      # Wrangler valide sa configuration à chaque commande : image renseignée AVANT la publication
       - name: Publication dans le registre Cloudflare
-        working-directory: infra/cloudflare
-        run: npx --yes "wrangler@${WRANGLER_VERSION}" containers push "ghr-test:${GITHUB_SHA}"
-
-      - name: Déploiement du Worker et du conteneur
         working-directory: infra/cloudflare
         run: |
           sed -i "s#__IMAGE__#registry.cloudflare.com/${CLOUDFLARE_ACCOUNT_ID}/ghr-test:${GITHUB_SHA}#" wrangler.jsonc
-          npx --yes "wrangler@${WRANGLER_VERSION}" deploy
+          npx --yes "wrangler@${WRANGLER_VERSION}" containers push "ghr-test:${GITHUB_SHA}"
+
+      - name: Déploiement du Worker et du conteneur
+        working-directory: infra/cloudflare
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" deploy
