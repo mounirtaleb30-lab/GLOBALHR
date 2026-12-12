@@ -27,6 +27,13 @@ export const fr = (v: string) => ({ fr: v });
 export function futureMonday(weeksAhead = 2): string {
   const d = new Date(`${addDays(7 * weeksAhead)}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  // Les scénarios s'étendent sur ~4 semaines : en fin d'année, semaine de test reportée en
+  // janvier (une demande à cheval sur deux années de congés est refusée : REQUEST_CROSSES_PERIOD)
+  const year = d.getUTCFullYear();
+  if (new Date(d.getTime() + 28 * 86_400_000).getUTCFullYear() !== year) {
+    d.setUTCFullYear(year + 1, 0, 8);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  }
   return d.toISOString().slice(0, 10);
 }
 export const plus = (iso: string, n: number) =>

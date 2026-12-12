@@ -132,7 +132,13 @@ async function world() {
     birthDate: '2001-01-01',
     hireDate: `${PREV}-02`,
   });
-  const eve = await hire('Eve', ma, { gender: 'FEMALE', birthDate: '1985-01-01' });
+  // Présente il y a un an (comparaison N-1) et partie moins d'un an après son embauche (le 10 du
+  // mois dernier) : « départ précoce », quel que soit le jour du test
+  const eve = await hire('Eve', ma, {
+    gender: 'FEMALE',
+    birthDate: '1985-01-01',
+    hireDate: `${shiftMonths(PREV, -12)}-15`,
+  });
   const reason = (
     await t.browser
       .send('post', '/api/v1/employee-settings/termination-reasons', {
