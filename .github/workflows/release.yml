@@ -82,7 +82,7 @@ jobs:
           upload-artifact: false
 
       - name: Analyse de vulnérabilités (bloquante sur CRITIQUE corrigeable)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (empreinte : étiquettes réécrites en mars 2026)
         with:
           image-ref: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
           severity: CRITICAL
@@ -92,7 +92,7 @@ jobs:
 
       - name: Rapport de vulnérabilités (HIGH et CRITICAL, informatif)
         if: always()
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (empreinte : étiquettes réécrites en mars 2026)
         with:
           image-ref: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
           severity: HIGH,CRITICAL

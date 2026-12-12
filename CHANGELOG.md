@@ -2,6 +2,13 @@
 
 Chaque version publiée (étiquette `vX.Y.Z`) produit les images `ghr-api`, `ghr-worker`, `ghr-web`, `ghr-migrate` et `ghr-installer`, leur inventaire de composants (SBOM), un rapport de vulnérabilités et les scripts `install.sh` / `install.ps1` (workflow Release, ADR-080, ADR-081).
 
+## Non publié
+
+- Hébergements de démonstration (Vercel, Railway, Aiven, Upstash) retirés ; le code reste sur GitHub (ADR-088)
+- Édition de test sur Cloudflare : un conteneur (site, API, traitements, Redis), base Neon, déploiement par GitHub Actions, commande `pnpm test-env` (ADR-088)
+- CI : typage du test des contrats et dossiers d'agents (.agents, .claude, .aider-desk, .crush, .goose, .windsurf) exclus du contrôle de formatage
+- Publication : action d'analyse Trivy fixée par empreinte (v0.36.0) ; l'étiquette 0.33.1 n'existait plus et bloquait toute la publication de la 0.2.0
+
 ## 0.2.0 — 2026-11-28
 
 - Incrément 6.1 — Organisation à date (T5-01, T5-02 pour les structures)

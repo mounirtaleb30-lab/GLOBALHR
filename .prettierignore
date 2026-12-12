@@ -18,3 +18,11 @@ apps/e2e/.auth/
 .claude
 **/.agents
 **/.claude
+.aider-desk
+.crush
+.goose
+.windsurf
+**/.aider-desk
+**/.crush
+**/.goose
+**/.windsurf
