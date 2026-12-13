@@ -6,6 +6,9 @@ node_modules/
 dist/
 .next/
 .next-e2e/
+.next-demo/
+# Démonstration locale (journaux, e-mails) — ADR-089
+.demo/
 out/
 *.tsbuildinfo
 .turbo/

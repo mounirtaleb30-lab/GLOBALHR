@@ -1,5 +1,5 @@
 {
-  // Utilisé par Next.js quand NEXT_DIST_DIR est défini (E2E) : Next y inscrit les types de
+  // Utilisé par Next.js quand NEXT_DIST_DIR est défini (E2E, démo) : Next y inscrit les types de
   // son dossier de build sans modifier tsconfig.json.
   "extends": "./tsconfig.json",
   "include": [
@@ -7,7 +7,8 @@
     "**/*.ts",
     "**/*.tsx",
     ".next-e2e/types/**/*.ts",
-    ".next-e2e/dev/types/**/*.ts"
+    ".next-e2e/dev/types/**/*.ts",
+    ".next-demo/types/**/*.ts"
   ],
   "exclude": ["node_modules", ".next"]
 }

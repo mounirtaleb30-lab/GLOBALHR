@@ -12,6 +12,7 @@
     "build": "turbo run build",
     "dev": "pnpm db:sync && pnpm dev:no-sync",
     "dev:no-sync": "node infra/scripts/dev.mjs",
+    "demo": "node infra/scripts/demo.mjs",
     "dev:pnpm": "pnpm db:sync && node infra/scripts/dev.mjs --no-turbo",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

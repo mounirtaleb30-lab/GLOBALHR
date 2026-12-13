@@ -5,6 +5,7 @@ Chaque version publiée (étiquette `vX.Y.Z`) produit les images `ghr-api`, `ghr
 ## Non publié
 
 - Nettoyage : édition Cloudflare retirée (payante), dossiers d'assistants IA sortis du dépôt, documentation périmée retirée, rapport d'audit archivé dans docs/, exports et dépendances inutilisés supprimés
+- Démonstration pour les prospects sans hébergement : `pnpm demo` (base `ghr_demo`, build de production, tunnel ngrok gratuit, ADR-089)
 
 ## 0.2.1 — 2026-12-12
 
