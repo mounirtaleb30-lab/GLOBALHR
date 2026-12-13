@@ -798,7 +798,7 @@ function Dashboard() {
                         style={{ height: `${(m.pendingMinutes / max) * 128}px` }}
                       />
                     </span>
-                    <span className="text-[10px] tabular-nums text-muted-foreground">
+                    <span className="text-xs tabular-nums text-muted-foreground">
                       {m.period.slice(5)}
                     </span>
                     <span className="sr-only">

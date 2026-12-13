@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, Inbox, ShieldAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { BlurFade, NumberTicker, PulseDot, SpotlightCard } from '@/components/effects';
+import { BlurFade, NumberTicker, SpotlightCard } from '@/components/effects';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { leaveApi, leaveKeys } from '@/features/leave/api';
 import { workflowApi, workflowKeys } from '@/features/workflow/api';
@@ -99,31 +99,16 @@ function Metrics() {
   );
 }
 
-/** Bandeau d'accueil aux couleurs du client : quadrillage, halos, salutation */
+/** Bandeau d'accueil sobre (ADR-090) : liseré de la couleur du client, date, salutation */
 function Hero({ title, subtitle }: { title: string; subtitle: string }) {
   const locale = useLocale();
   const today = new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(new Date());
   return (
     <BlurFade>
-      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-brand px-6 py-8 text-primary-foreground shadow-[var(--shadow-raised)] sm:px-10 sm:py-10">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgb(255_255_255/0.08)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.08)_1px,transparent_1px)] bg-[size:36px_36px] [mask-image:radial-gradient(ellipse_70%_90%_at_85%_10%,#000_30%,transparent_100%)]"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -end-16 -top-24 -z-10 size-80 animate-aurora rounded-full bg-white/20 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -bottom-28 start-1/3 -z-10 size-72 animate-aurora rounded-full bg-[color-mix(in_oklab,var(--color-brand-2)_70%,transparent)] blur-3xl [animation-delay:-7s]"
-        />
-        <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium capitalize ring-1 ring-white/25 backdrop-blur-md">
-          <PulseDot className="[&>span]:bg-white" />
-          {today}
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm opacity-90 sm:text-base">{subtitle}</p>
+      <section className="relative overflow-hidden rounded-2xl border bg-card px-6 py-6 shadow-card before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-primary sm:px-8">
+        <p className="text-xs font-medium capitalize text-muted-foreground">{today}</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{subtitle}</p>
       </section>
     </BlurFade>
   );

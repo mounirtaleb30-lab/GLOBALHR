@@ -244,7 +244,7 @@ export function TargetsPanel({ options }: { options: AnalyticsOptions | undefine
                       {x.comparator === 'AT_MOST' ? '≤ ' : '≥ '}
                       {fmt(x, x.target)}
                       {x.basis === 'MONTH' && (
-                        <span className="block text-[11px] text-muted-foreground">
+                        <span className="block text-xs text-muted-foreground">
                           {t('target.perMonth')}
                         </span>
                       )}

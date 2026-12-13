@@ -642,7 +642,7 @@ export function ComparisonTable({
                         >
                           {g ? f.value({ ...r, currency: g.currency }, g.value) : '—'}
                           {g?.delta && (
-                            <span className={cn('block text-[11px]', tone(r, g.delta.absolute))}>
+                            <span className={cn('block text-xs', tone(r, g.delta.absolute))}>
                               {f.change(r, g.delta.absolute)}
                             </span>
                           )}

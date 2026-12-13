@@ -151,7 +151,7 @@ function LeafLink({ entry, onNavigate }: { entry: MenuLeaf; onNavigate?: () => v
 
 function GroupLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="px-3 pb-1.5 pt-5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground/80">
+    <p className="px-3 pb-1.5 pt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground/80">
       {children}
     </p>
   );

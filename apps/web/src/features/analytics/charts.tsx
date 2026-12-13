@@ -175,7 +175,7 @@ export function TrendChart({
                 x={pad.l - 6}
                 y={y(t) + 3}
                 textAnchor="end"
-                className="fill-muted-foreground text-[10px] tabular-nums"
+                className="fill-muted-foreground text-xs tabular-nums"
               >
                 {format(t)}
               </text>
@@ -188,7 +188,7 @@ export function TrendChart({
                 x={x(i)}
                 y={H - 8}
                 textAnchor={n > 1 && i === n - 1 ? 'end' : n > 1 && i === 0 ? 'start' : 'middle'}
-                className="fill-muted-foreground text-[10px]"
+                className="fill-muted-foreground text-xs"
               >
                 {monthLabel(s.month)}
               </text>
@@ -399,7 +399,7 @@ export function TargetMeter({
           />
         )}
       </div>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   );
 }
@@ -622,9 +622,9 @@ export function MatrixChart({
               const n = counts.get(String(box)) ?? 0;
               const content = (
                 <>
-                  <span className="text-[11px] text-muted-foreground">{labels.box(box)}</span>
+                  <span className="text-xs text-muted-foreground">{labels.box(box)}</span>
                   <span className="text-xl font-semibold tabular-nums text-foreground">{n}</span>
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                  <span className="text-xs tabular-nums text-muted-foreground">
                     {total ? `${Math.round((n / total) * 100)} %` : ''}
                   </span>
                 </>
@@ -685,7 +685,7 @@ export function FunnelChart({
         return (
           <li key={r.key} className="space-y-0.5">
             {pass !== null && (
-              <p className="ps-2 text-[11px] text-muted-foreground">↓ {passLabel(`${pass} %`)}</p>
+              <p className="ps-2 text-xs text-muted-foreground">↓ {passLabel(`${pass} %`)}</p>
             )}
             <div className="flex items-center gap-3">
               <span className="w-36 shrink-0 truncate text-sm text-foreground" title={r.label}>
@@ -763,7 +763,7 @@ export function FlowsChart({
               x={pad.l - 6}
               y={y(tick) + 3}
               textAnchor="end"
-              className="fill-muted-foreground text-[10px] tabular-nums"
+              className="fill-muted-foreground text-xs tabular-nums"
             >
               {tick}
             </text>
@@ -798,7 +798,7 @@ export function FlowsChart({
                   x={cx}
                   y={H - 8}
                   textAnchor="middle"
-                  className="fill-muted-foreground text-[10px]"
+                  className="fill-muted-foreground text-xs"
                 >
                   {monthLabel(m)}
                 </text>

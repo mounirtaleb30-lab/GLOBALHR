@@ -1,7 +1,7 @@
 import { Globe, Languages, ShieldCheck, Users } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { type ReactNode, Suspense } from 'react';
-import { BlurFade, BorderBeam } from '@/components/effects';
+import { BlurFade } from '@/components/effects';
 import { LocaleSwitcher } from './locale-switcher';
 import { ThemeSwitcher } from './theme-switcher';
 
@@ -27,11 +27,11 @@ export async function AuthFrame({ children }: { children: ReactNode }) {
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -end-24 -top-24 size-96 animate-aurora rounded-full bg-white/20 blur-3xl"
+          className="pointer-events-none absolute -end-24 -top-24 size-96 rounded-full bg-white/20 blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -bottom-32 -start-16 size-96 animate-aurora rounded-full bg-[color-mix(in_oklab,var(--color-brand-2)_70%,transparent)] blur-3xl [animation-delay:-8s]"
+          className="pointer-events-none absolute -bottom-32 -start-16 size-96 rounded-full bg-[color-mix(in_oklab,var(--color-brand-2)_70%,transparent)] blur-3xl [animation-delay:-8s]"
         />
         <div className="relative flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/30 backdrop-blur-md">
@@ -77,7 +77,6 @@ export async function AuthFrame({ children }: { children: ReactNode }) {
         <main className="relative flex flex-1 items-center justify-center px-4 pb-16">
           <BlurFade y={12} className="relative w-full max-w-md rounded-2xl">
             <Suspense>{children}</Suspense>
-            <BorderBeam size={180} duration={10} />
           </BlurFade>
         </main>
       </div>

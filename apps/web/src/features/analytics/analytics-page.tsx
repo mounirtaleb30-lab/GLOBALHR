@@ -674,7 +674,7 @@ export function AnalyticsPage() {
       />
 
       {/* Barre de contrôle : reste visible sous l'en-tête pendant le défilement */}
-      <div className="glass sticky top-14 z-10 space-y-3 rounded-2xl border p-3 shadow-sm">
+      <div className="sticky top-14 z-10 space-y-3 rounded-2xl border bg-card p-3 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
             label={t('period.label')}

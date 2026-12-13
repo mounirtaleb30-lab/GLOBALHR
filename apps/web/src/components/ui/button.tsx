@@ -25,10 +25,10 @@ export const buttonVariants = cva(
           'bg-destructive text-white shadow-sm ring-1 ring-inset ring-white/10 hover:brightness-110',
       },
       size: {
-        default: 'h-9 px-4',
-        sm: 'h-8 px-3 text-xs',
+        default: 'h-9 px-4 pointer-coarse:h-11',
+        sm: 'h-8 px-3 text-xs pointer-coarse:h-11 pointer-coarse:text-sm',
         lg: 'h-11 rounded-xl px-6 text-[0.95rem]',
-        icon: 'size-9',
+        icon: 'size-9 pointer-coarse:size-11',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

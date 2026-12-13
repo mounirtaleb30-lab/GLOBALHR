@@ -129,7 +129,7 @@ const CHROME: Record<
   },
 };
 
-export const PLATFORM_COLOR = '#4f46e5';
+export const PLATFORM_COLOR = '#1d4ed8';
 
 const escapeHtml = (s: string) =>
   s

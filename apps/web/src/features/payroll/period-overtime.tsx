@@ -82,7 +82,7 @@ export function PeriodOvertime({ period }: { period: PayrollPeriod }) {
               <tr>
                 <th className="py-1 text-start font-medium">{t('person')}</th>
                 {s.codes.map((c) => (
-                  <th key={c} className="py-1 text-end font-mono text-[11px] font-medium" dir="ltr">
+                  <th key={c} className="py-1 text-end font-mono text-xs font-medium" dir="ltr">
                     {c}
                   </th>
                 ))}

@@ -238,7 +238,7 @@ function IdentityCard({ employee }: { employee: EmployeeDetail }) {
             <div key={k} className="space-y-0.5">
               <dt className="flex items-center gap-1 text-xs uppercase tracking-wide">
                 {k}
-                {c2 && <Badge className="px-1.5 py-0 text-[10px]">C2</Badge>}
+                {c2 && <Badge className="px-1.5 py-0 text-xs">C2</Badge>}
               </dt>
               <dd dir="auto" className="text-sm text-foreground">
                 {v ?? tc('none')}

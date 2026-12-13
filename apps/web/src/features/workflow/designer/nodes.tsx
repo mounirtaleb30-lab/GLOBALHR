@@ -82,7 +82,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
         />
       ))}
       {handles.length > 1 && (
-        <div className="pointer-events-none absolute -end-1 top-0 flex h-full translate-x-full flex-col justify-around ps-2 text-[10px] text-muted-foreground">
+        <div className="pointer-events-none absolute -end-1 top-0 flex h-full translate-x-full flex-col justify-around ps-2 text-xs text-muted-foreground">
           {handles.map((h) => (
             <span key={h}>{outcomeLabels[h]}</span>
           ))}

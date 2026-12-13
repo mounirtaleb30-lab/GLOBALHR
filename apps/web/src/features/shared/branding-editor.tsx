@@ -27,7 +27,7 @@ export interface BrandingAccess {
   logoUrl: (version: string) => string;
 }
 
-const DEFAULT_COLOR = '#4f46e5';
+const DEFAULT_COLOR = '#1d4ed8';
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** Aperçu des usages de la couleur, avec les contrastes réellement appliqués */

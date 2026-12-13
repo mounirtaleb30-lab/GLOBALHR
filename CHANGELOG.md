@@ -4,6 +4,7 @@ Chaque version publiée (étiquette `vX.Y.Z`) produit les images `ghr-api`, `ghr
 
 ## Non publié
 
+- Incrément 6.30 — Charte « sobre et professionnelle » : couleur du client en accent, bleu #1D4ED8 par défaut, plus d'animations permanentes ni de dégradés violet-rose, zones tactiles de 44 px et champs en 16 px sur mobile, textes d'au moins 12 px, barre de filtres du tableau de bord opaque (ADR-090)
 - Nettoyage : édition Cloudflare retirée (payante), dossiers d'assistants IA sortis du dépôt, documentation périmée retirée, rapport d'audit archivé dans docs/, exports et dépendances inutilisés supprimés
 - Correction : page blanche sur les navigateurs qui refusent la mémoire locale (ex. Samsung Internet en confidentialité stricte, navigation privée) à l'écran de connexion
 - Démonstration pour les prospects sans hébergement : `pnpm demo` (base `ghr_demo`, build de production, tunnel ngrok gratuit, ADR-089)

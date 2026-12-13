@@ -1,10 +1,10 @@
 @import 'tailwindcss';
 
 /*
- * Système visuel (ADR-061, refonte ADR-073) : style « design engineering » inspiré d'Eldora UI
- * (MIT) et de Spectrum UI (Apache-2.0) — neutres raffinés, bordures fines, verre dépoli, halos,
- * dégradés et micro-animations — avec la COULEUR DU CLIENT DOMINANTE (choix utilisateur) :
- * elle teinte les fonds, les dégradés, les halos et les effets lumineux.
+ * Système visuel (ADR-061, ADR-073, charte « sobre et professionnelle » ADR-090) : neutres,
+ * bordures fines, la COULEUR DU CLIENT DOMINANTE en accent (boutons, élément actif, liens,
+ * graphiques) ; aucune animation permanente, halos discrets, dégradés d'une seule teinte.
+ * Couleur par défaut de la plateforme : bleu #1D4ED8.
  * - Toutes les couleurs passent par des jetons : aucun composant ne fixe de couleur en dur.
  * - <html data-theme="light|dark|system"> (cookie lu au rendu serveur : pas de flash).
  * - Couleur du client : variables --brand-* posées sur <html> (palette contrôlée par
@@ -48,73 +48,17 @@
     0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px 0 rgb(9 9 11 / 0.04),
     0 2px 8px -2px rgb(9 9 11 / 0.06);
   --shadow-raised:
-    0 24px 60px -24px color-mix(in oklab, var(--brand) 35%, rgb(9 9 11 / 0.55)),
+    0 18px 40px -20px color-mix(in oklab, var(--brand) 12%, rgb(9 9 11 / 0.35)),
     0 2px 6px -1px rgb(9 9 11 / 0.08);
-  --shadow-glow: 0 8px 24px -10px color-mix(in oklab, var(--brand) 70%, transparent);
+  --shadow-glow: 0 6px 16px -8px color-mix(in oklab, var(--brand) 40%, transparent);
 
   --font-sans:
     'Inter Variable', 'Noto Sans Arabic Variable', ui-sans-serif, system-ui, -apple-system,
     'Segoe UI', Roboto, Tahoma, Arial, sans-serif;
 
-  --animate-shine: shine 2.8s ease-in-out infinite;
-  --animate-gradient-pan: gradient-pan 8s linear infinite;
-  --animate-aurora: aurora 18s ease-in-out infinite alternate;
-  --animate-border-beam: border-beam var(--beam-duration, 9s) linear infinite;
-  --animate-float: float 7s ease-in-out infinite;
-  --animate-pulse-ring: pulse-ring 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
   --animate-dialog-in: dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-overlay-in: overlay-in 200ms ease-out;
-  --animate-marquee: marquee var(--marquee-duration, 30s) linear infinite;
 
-  @keyframes shine {
-    0% {
-      background-position: 200% 0;
-    }
-    60%,
-    100% {
-      background-position: -200% 0;
-    }
-  }
-  @keyframes gradient-pan {
-    to {
-      background-position: 200% center;
-    }
-  }
-  @keyframes aurora {
-    0% {
-      transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-    }
-    50% {
-      transform: translate3d(4%, -3%, 0) rotate(8deg) scale(1.08);
-    }
-    100% {
-      transform: translate3d(-3%, 2%, 0) rotate(-6deg) scale(0.96);
-    }
-  }
-  @keyframes border-beam {
-    to {
-      offset-distance: 100%;
-    }
-  }
-  @keyframes float {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-8px);
-    }
-  }
-  @keyframes pulse-ring {
-    0% {
-      transform: scale(0.9);
-      opacity: 0.7;
-    }
-    100% {
-      transform: scale(2.2);
-      opacity: 0;
-    }
-  }
   @keyframes dialog-in {
     from {
       opacity: 0;
@@ -128,23 +72,18 @@
       opacity: 0;
     }
   }
-  @keyframes marquee {
-    to {
-      transform: translateX(calc(-50% - 0.5rem));
-    }
-  }
 }
 
 /* ---- Couleur du client et ses déclinaisons --------------------------------------------
- * --brand : couleur des boutons (contrôlée par brandPalette). --brand-2 / --brand-3 : teintes
- * voisines (rotation de teinte en oklch) pour les dégradés ; repli par mélange si le
+ * --brand : couleur des boutons (contrôlée par brandPalette). --brand-2 / --brand-3 : éclaircis
+ * de la MÊME teinte (ADR-090 : plus de virage vers le rose ou le cyan) ; repli par mélange si le
  * navigateur ne connaît pas la syntaxe de couleur relative. */
 :root {
-  --brand: var(--brand-primary, #4f46e5);
-  --brand-2: color-mix(in oklab, var(--brand) 70%, #ec4899);
-  --brand-2: oklch(from var(--brand) calc(l + 0.06) c calc(h + 38));
-  --brand-3: color-mix(in oklab, var(--brand) 65%, #22d3ee);
-  --brand-3: oklch(from var(--brand) calc(l + 0.12) calc(c * 0.85) calc(h - 42));
+  --brand: var(--brand-primary, #1d4ed8);
+  --brand-2: color-mix(in oklab, var(--brand) 78%, #ffffff);
+  --brand-2: oklch(from var(--brand) calc(l + 0.08) calc(c * 0.9) h);
+  --brand-3: color-mix(in oklab, var(--brand) 60%, #ffffff);
+  --brand-3: oklch(from var(--brand) calc(l + 0.16) calc(c * 0.7) h);
 }
 
 /* ---- Thème clair (défaut) ---------------------------------------------------------- */
@@ -158,9 +97,9 @@
   --t-muted-foreground: #52525b;
   --t-border: color-mix(in oklab, var(--brand) 9%, #e4e4e7);
   --t-input: color-mix(in oklab, var(--brand) 12%, #d4d4d8);
-  --t-primary: #4f46e5;
-  --t-link: var(--brand-text-light, #4338ca);
-  --t-primary-soft: var(--brand-soft-light, #eef2ff);
+  --t-primary: #1d4ed8;
+  --t-link: var(--brand-text-light, #1d4ed8);
+  --t-primary-soft: var(--brand-soft-light, #eff6ff);
   --t-success: #047857;
   --t-success-soft: #ecfdf5;
   --t-warning: #b45309;
@@ -168,8 +107,8 @@
   --t-destructive: #c81e1e;
   --t-destructive-soft: #fef2f2;
   --t-neutral-soft: color-mix(in oklab, var(--brand) 5%, #f4f4f5);
-  --t-glass: rgb(255 255 255 / 0.72);
-  --t-glow-strength: 14%;
+  --t-glass: rgb(255 255 255 / 0.97);
+  --t-glow-strength: 6%;
 }
 
 /* ---- Thème sombre ------------------------------------------------------------------
@@ -186,9 +125,9 @@
   --t-muted-foreground: #a1a1aa;
   --t-border: rgb(255 255 255 / 0.09);
   --t-input: rgb(255 255 255 / 0.15);
-  --t-primary: #4f46e5;
-  --t-link: var(--brand-text-dark, #a5b4fc);
-  --t-primary-soft: var(--brand-soft-dark, #1e1b4b);
+  --t-primary: #1d4ed8;
+  --t-link: var(--brand-text-dark, #93c5fd);
+  --t-primary-soft: var(--brand-soft-dark, #172554);
   --t-success: #34d399;
   --t-success-soft: #052e22;
   --t-warning: #fbbf24;
@@ -196,8 +135,8 @@
   --t-destructive: #f87171;
   --t-destructive-soft: #3b0d0d;
   --t-neutral-soft: color-mix(in oklab, var(--brand) 9%, #1c1c21);
-  --t-glass: color-mix(in oklab, var(--brand) 6%, rgb(17 17 20 / 0.7));
-  --t-glow-strength: 22%;
+  --t-glass: color-mix(in oklab, var(--brand) 6%, rgb(17 17 20 / 0.97));
+  --t-glow-strength: 9%;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
@@ -210,9 +149,9 @@
     --t-muted-foreground: #a1a1aa;
     --t-border: rgb(255 255 255 / 0.09);
     --t-input: rgb(255 255 255 / 0.15);
-    --t-primary: #4f46e5;
-    --t-link: var(--brand-text-dark, #a5b4fc);
-    --t-primary-soft: var(--brand-soft-dark, #1e1b4b);
+    --t-primary: #1d4ed8;
+    --t-link: var(--brand-text-dark, #93c5fd);
+    --t-primary-soft: var(--brand-soft-dark, #172554);
     --t-success: #34d399;
     --t-success-soft: #052e22;
     --t-warning: #fbbf24;
@@ -220,8 +159,8 @@
     --t-destructive: #f87171;
     --t-destructive-soft: #3b0d0d;
     --t-neutral-soft: color-mix(in oklab, var(--brand) 9%, #1c1c21);
-    --t-glass: color-mix(in oklab, var(--brand) 6%, rgb(17 17 20 / 0.7));
-    --t-glow-strength: 22%;
+    --t-glass: color-mix(in oklab, var(--brand) 6%, rgb(17 17 20 / 0.97));
+    --t-glow-strength: 9%;
   }
 }
 
@@ -263,6 +202,10 @@
     outline: 2px solid var(--color-link);
     outline-offset: 2px;
   }
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
+  }
   ::selection {
     background-color: color-mix(in oklab, var(--brand) 22%, transparent);
   }
@@ -278,11 +221,9 @@
     color-mix(in oklab, var(--brand-3) 70%, var(--color-foreground)) 70%,
     var(--color-link) 100%
   );
-  background-size: 200% auto;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: var(--animate-gradient-pan);
 }
 
 /** Fond quadrillé estompé (pages publiques, connexion) */

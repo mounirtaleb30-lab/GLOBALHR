@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, MapPin } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { BlurFade, BorderBeam, PulseDot, SpotlightCard } from '@/components/effects';
+import { BlurFade, PulseDot, SpotlightCard } from '@/components/effects';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Textarea } from '@/components/ui/form-controls';
@@ -196,7 +196,6 @@ export function CareersOpening({ tenant, id }: { tenant: string; id: string }) {
         </BlurFade>
         <BlurFade delay={0.16} className="lg:col-span-2">
           <Card>
-            <BorderBeam size={150} duration={11} />
             <CardHeader>
               <CardTitle>{t('apply')}</CardTitle>
             </CardHeader>
