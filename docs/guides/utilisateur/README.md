@@ -36,7 +36,7 @@ Une même personne peut cumuler plusieurs rôles (par exemple Manager **et** Ges
 | **Vérification d'attestation** | `/verify/<espace>` | tout destinataire d'un document (public) | aucune |
 | **Assistant d'installation** | `https://<serveur>:8443` (temporaire) | exploitant | code à usage unique affiché dans le terminal |
 
-Exemples d'adresses (édition de test) : `https://ghr-test.<sous-domaine>.workers.dev/fr/login`, `https://ghr-test.<sous-domaine>.workers.dev/fr/platform/login`.
+Exemples d'adresses (installation locale) : `https://hr.localhost/fr/login`, `https://hr.localhost/fr/platform/login`.
 
 ## 3. Ce que voit chaque rôle (menu de l'espace client)
 

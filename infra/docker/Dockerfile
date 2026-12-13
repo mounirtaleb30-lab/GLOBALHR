@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # =============================================================================
-# GLOBAL HR PLATFORM — image multi-cibles (api, worker, web, migrate, installer, test-edition)
+# GLOBAL HR PLATFORM — image multi-cibles (api, worker, web, migrate, installer)
 # Construction depuis la racine du dépôt :
 #   docker build -f infra/docker/Dockerfile --target api -t ghr/api .
 # Les images d'exécution tournent avec l'utilisateur non-root `node`.
@@ -73,23 +73,6 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
-
-# --- Édition de test Cloudflare (ADR-088) ---------------------------------------
-# Site + API + traitements + Redis interne dans UN conteneur (infra/cloudflare/start.sh) ;
-# le site relaie /api vers l'API locale (API_INTERNAL_URL par défaut : http://localhost:4000).
-FROM runtime AS test-edition
-RUN apt-get update && apt-get install -y --no-install-recommends redis-server \
-  && rm -rf /var/lib/apt/lists/*
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-WORKDIR /app
-COPY --from=build --chown=node:node /out/api ./api
-COPY --from=build --chown=node:node /out/worker ./worker
-COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./web
-COPY --from=build --chown=node:node /repo/apps/web/.next/static ./web/apps/web/.next/static
-COPY --chown=node:node infra/cloudflare/start.sh ./start.sh
-USER node
-EXPOSE 3000
-CMD ["bash", "/app/start.sh"]
 
 # --- Assistant d'installation (ADR-081) ----------------------------------------
 # Pilote Docker de l'hôte par /var/run/docker.sock (monté par install.sh / install.ps1) :

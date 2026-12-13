@@ -2666,7 +2666,7 @@ Lint, typecheck, contrôle des dépendances, formatage, audit des dépendances (
 
 | Sujet | Constat | Correction |
 |---|---|---|
-| **Secrets publiés** | `SECURITY_AUDIT_REPORT.md`, poussé sur GitHub, contenait les vraies valeurs de 7 secrets | Valeurs masquées ; historique de `main` et `vercel-ci/…` réécrit et poussé avec votre accord. **Secrets non régénérés** (votre choix) |
+| **Secrets publiés** | `docs/audit-securite-2026-11-14.md`, poussé sur GitHub, contenait les vraies valeurs de 7 secrets | Valeurs masquées ; historique de `main` et `vercel-ci/…` réécrit et poussé avec votre accord. **Secrets non régénérés** (votre choix) |
 | 2 tests en échec depuis 6.18 | CORS envoyé sans origine ; cookies non `Secure` hors production | CORS par origine ; cookies selon la configuration |
 | Corps des requêtes journalisé | Le journal d'accès pouvait contenir des données personnelles | Liste blanche d'en-têtes |
 | Génération Prisma | Échouait sur une installation neuve | Chargement tolérant |

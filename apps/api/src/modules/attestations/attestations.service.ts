@@ -5,8 +5,6 @@ import {
   type AttestationTemplate,
   type AttestationVerification,
   ErrorCode,
-  HR_ATTESTATION_VARIABLES,
-  type HrAttestationVariable,
   type IssuedAttestation,
   STANDARD_ATTESTATIONS,
   attestationSensitivity,
@@ -938,7 +936,3 @@ export class AttestationsService {
     });
   }
 }
-
-export const ATTESTATION_VARIABLE_LIST = Object.entries(HR_ATTESTATION_VARIABLES).map(
-  ([code, sensitivity]) => ({ code: code as HrAttestationVariable, sensitivity }),
-);

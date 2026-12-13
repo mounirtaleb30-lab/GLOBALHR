@@ -26,7 +26,6 @@
     "db:migrate:dev": "pnpm --filter @ghr/database migrate:dev",
     "db:seed": "pnpm --filter @ghr/database seed",
     "db:sync": "pnpm --filter @ghr/database sync",
-    "test-env": "node infra/cloudflare/test-env.mjs",
     "db:reset": "pnpm --filter @ghr/database migrate:reset",
     "secrets": "node infra/scripts/secrets.mjs",
     "secrets:rotate-master-key": "pnpm --filter @ghr/api build && pnpm --filter @ghr/api secrets:rotate-master-key",

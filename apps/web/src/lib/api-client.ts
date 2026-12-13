@@ -45,10 +45,6 @@ const REALMS = {
 export const realmOf = (path: string): Realm =>
   path.startsWith('/api/v1/platform/') ? 'platform' : 'tenant';
 
-export function hasPlatformSessionHint(): boolean {
-  return Boolean(readCookie(PLATFORM_COOKIES.csrf));
-}
-
 async function toApiError(response: Response): Promise<ApiError> {
   const problem = (await response.json().catch(() => null)) as Partial<ProblemDetails> | null;
   return new ApiError(

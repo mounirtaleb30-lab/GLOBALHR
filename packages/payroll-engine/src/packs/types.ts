@@ -34,7 +34,6 @@ export const HOST_INPUTS = {
   /** Jours d'absence non payés VALIDÉS dans le module Congés (types « non payé ») */
   LEAVE_UNPAID_DAYS: 'number',
 } as const;
-export type HostInput = keyof typeof HOST_INPUTS;
 
 interface Documented {
   label: PackLabels;

@@ -38,9 +38,6 @@ const optionalSecret = (v: unknown, field: string, max = 500): string | undefine
   return v;
 };
 
-export const isEmail = (v: string) => EMAIL.test(v);
-export const isHost = (v: string) => HOST.test(v);
-
 function smtpOf(v: unknown): SmtpConfig | null {
   if (v === null || v === undefined || v === false) return null;
   if (typeof v !== 'object') throw new ValidationError('smtp');

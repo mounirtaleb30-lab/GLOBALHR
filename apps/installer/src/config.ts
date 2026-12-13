@@ -17,7 +17,6 @@ import { join } from 'node:path';
  *  - state.json : configuration choisie, version installée, historique (aucun secret) ;
  *  - secrets.json : secrets de la pile (droits 600), jamais affichés ni journalisés.
  */
-export type InstallerMode = 'prod' | 'local' | 'dev';
 
 export interface SmtpConfig {
   host: string;

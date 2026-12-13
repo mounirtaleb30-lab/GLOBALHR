@@ -46,8 +46,6 @@ export type WorkflowNode =
   | (BaseNode & { type: 'action'; action: WorkflowAction; params: Record<string, string> })
   | (BaseNode & { type: 'end'; result: 'APPROVED' | 'REJECTED' });
 
-export type NodeType = WorkflowNode['type'];
-
 /**
  * Transition. `outcome` : APPROVED / REJECTED (approbation), TRUE / FALSE (condition) ;
  * absent pour les autres nœuds (sortie unique, ou toutes les branches d'un `parallel`).

@@ -12,17 +12,3 @@ backups
 
 # Identifiants générés par les tests E2E (compte de test)
 apps/e2e/.auth/
-
-# Compétences d'assistants IA (documents tiers, non formatés par ce dépôt)
-.agents
-.claude
-**/.agents
-**/.claude
-.aider-desk
-.crush
-.goose
-.windsurf
-**/.aider-desk
-**/.crush
-**/.goose
-**/.windsurf

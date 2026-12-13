@@ -52,3 +52,15 @@ apps/e2e/.auth/
 
 # Gabarits copiés au build de l'installateur (ADR-081)
 apps/installer/templates/
+
+# Assistants IA : compétences et réglages propres à chaque poste (jamais versionnés)
+.agents/
+.aider-desk/
+.claude/
+.crush/
+.goose/
+.windsurf/
+**/.agents/
+**/.claude/
+**/.windsurf/
+skills-lock.json

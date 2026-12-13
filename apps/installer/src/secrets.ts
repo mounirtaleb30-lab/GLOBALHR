@@ -33,9 +33,6 @@ export const DERIVED_SECRET_NAMES = [
   'mail_smtp_password',
 ] as const;
 
-export type SecretName =
-  (typeof STACK_SECRET_NAMES)[number] | (typeof DERIVED_SECRET_NAMES)[number];
-
 const password = () => randomBytes(24).toString('base64url');
 
 const GENERATORS: Record<(typeof STACK_SECRET_NAMES)[number], () => string> = {

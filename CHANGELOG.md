@@ -2,6 +2,10 @@
 
 Chaque version publiée (étiquette `vX.Y.Z`) produit les images `ghr-api`, `ghr-worker`, `ghr-web`, `ghr-migrate` et `ghr-installer`, leur inventaire de composants (SBOM), un rapport de vulnérabilités et les scripts `install.sh` / `install.ps1` (workflow Release, ADR-080, ADR-081).
 
+## Non publié
+
+- Nettoyage : édition Cloudflare retirée (payante), dossiers d'assistants IA sortis du dépôt, documentation périmée retirée, rapport d'audit archivé dans docs/, exports et dépendances inutilisés supprimés
+
 ## 0.2.1 — 2026-12-12
 
 - Hébergements de démonstration (Vercel, Railway, Aiven, Upstash) retirés ; le code reste sur GitHub (ADR-088)
