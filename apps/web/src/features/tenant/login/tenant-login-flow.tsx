@@ -20,6 +20,7 @@ import {
 import { PasswordStep } from '@/features/auth/password-step';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useBrandColor } from '@/lib/appearance';
+import { readStored, writeStored } from '@/lib/safe-storage';
 import { useApiErrorMessage } from '@/lib/use-api-error';
 import { brandingApi, tenantAuthApi } from '../api';
 
@@ -32,7 +33,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 function useLoginBranding(fromUrl: string | null) {
   const [slug, setSlug] = useState<string | null>(fromUrl);
   useEffect(() => {
-    if (!fromUrl) setSlug(window.localStorage.getItem(LAST_TENANT_KEY));
+    if (!fromUrl) setSlug(readStored(LAST_TENANT_KEY));
   }, [fromUrl]);
   const valid = slug && SLUG.test(slug) ? slug : null;
   const branding = useQuery({
@@ -77,7 +78,7 @@ function CredentialsStep({
   });
   useEffect(() => {
     if (!initialTenant) {
-      const last = window.localStorage.getItem(LAST_TENANT_KEY);
+      const last = readStored(LAST_TENANT_KEY);
       if (last) form.setValue('tenant', last);
     }
   }, [initialTenant, form]);
@@ -89,7 +90,7 @@ function CredentialsStep({
         setError(null);
         try {
           const result = await tenantAuthApi.login(values);
-          window.localStorage.setItem(LAST_TENANT_KEY, values.tenant);
+          writeStored(LAST_TENANT_KEY, values.tenant);
           onStep(result);
         } catch (e) {
           setError(errorMessage(e));
